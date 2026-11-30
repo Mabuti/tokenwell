@@ -381,6 +381,10 @@
   .model-bar-track { flex: 1; min-width: 20px; height: 5px; border-radius: 3px; background: var(--track); }
   .model-bar-fill { height: 100%; border-radius: 3px; transform-origin: left; animation: grow-x 700ms cubic-bezier(.16,1,.3,1) both; background: var(--accent); }
   .model-pct { width: 46px; text-align: right; color: var(--text-dim); font-variant-numeric: tabular-nums; font-size: var(--fs-micro); }
+  .project-usage-pager { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 6px; }
+  .project-usage-page-btn { border: 1px solid var(--border); border-radius: 6px; background: var(--bg-panel); color: var(--text-dim); padding: 4px 8px; font: inherit; font-size: var(--fs-micro); cursor: pointer; }
+  .project-usage-page-btn:disabled { color: var(--text-faint); cursor: default; opacity: 0.6; }
+  .project-usage-page-label { color: var(--text-faint); font-size: var(--fs-micro); }
 
   /* ---- activity ---- */
   .activity-panel { display: flex; flex-direction: column; gap: 6px; }

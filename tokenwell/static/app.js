@@ -2543,8 +2543,10 @@ function removeProfileFromDetail() {
 // ---- usage by project (experimental) ----
 
 const PROJECT_COLORS = ['#43C6FF', '#FF5FA6', '#35D07F', '#FFB020', '#C97BFF', '#2FD9C4', '#FF5C5C', '#5C5C63'];
+const PROJECT_PAGE_SIZE = 10;
 
 let _lastProjects = [];
+let _projectUsagePage = 1;
 
 function renderProjectUsageList(projects) {
   const el = document.getElementById('projectUsageList');
@@ -2553,9 +2555,14 @@ function renderProjectUsageList(projects) {
     setLiveHtml(el, `<div class="empty">${esc(t('empty.no_project_usage'))}</div>`);
     return;
   }
+  const pageCount = Math.ceil(projects.length / PROJECT_PAGE_SIZE);
+  _projectUsagePage = Math.min(_projectUsagePage, pageCount);
+  const startIndex = (_projectUsagePage - 1) * PROJECT_PAGE_SIZE;
+  const pageProjects = projects.slice(startIndex, startIndex + PROJECT_PAGE_SIZE);
   const mode = currentMetricMode('project');
-  setLiveHtml(el, projects.map((p, i) => {
-    const color = PROJECT_COLORS[i % PROJECT_COLORS.length];
+  const rows = pageProjects.map((p, pageIndex) => {
+    const globalIndex = startIndex + pageIndex;
+    const color = PROJECT_COLORS[globalIndex % PROJECT_COLORS.length];
     const valueText = mode === 'tokens' ? formatTokenCount(p.tokens) : `${p.percent}%`;
     return `
       <div class="model-row">
@@ -2564,8 +2571,24 @@ function renderProjectUsageList(projects) {
         <div class="model-bar-track"><div class="model-bar-fill" style="width:${p.percent}%;background:${color}"></div></div>
         <span class="model-pct mono-num">${valueText}</span>
       </div>`;
-  }).join(''));
+  }).join('');
+  const pager = projects.length > PROJECT_PAGE_SIZE ? `
+    <nav class="project-usage-pager" aria-label="${esc(t('project_usage.pagination'))}">
+      <button type="button" class="project-usage-page-btn" data-action="project-page-prev" aria-label="${esc(t('project_usage.previous_page'))}" ${_projectUsagePage === 1 ? 'disabled' : ''}>${esc(t('project_usage.previous'))}</button>
+      <span class="project-usage-page-label">${esc(t('project_usage.page_label').replace('{page}', _projectUsagePage).replace('{pages}', pageCount))}</span>
+      <button type="button" class="project-usage-page-btn" data-action="project-page-next" aria-label="${esc(t('project_usage.next_page'))}" ${_projectUsagePage === pageCount ? 'disabled' : ''}>${esc(t('project_usage.next'))}</button>
+    </nav>` : '';
+  setLiveHtml(el, rows + pager);
 }
+
+document.addEventListener('click', (e) => {
+  const button = e.target.closest('#projectUsageList [data-action^="project-page-"]');
+  if (!button || button.disabled) return;
+  if (button.dataset.action === 'project-page-prev') _projectUsagePage -= 1;
+  else if (button.dataset.action === 'project-page-next') _projectUsagePage += 1;
+  else return;
+  renderProjectUsageList(_lastProjects);
+});
 
 async function loadProjectUsage() {
   const el = document.getElementById('projectUsageList');
