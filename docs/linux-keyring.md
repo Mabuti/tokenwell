@@ -27,19 +27,14 @@ After a reboot (or, on a real desktop, sometimes after a suspend/resume), you ma
 - an **"Unlock Login Keyring"** dialog appearing repeatedly, or never appearing at all
   on a headless/WSL session where nothing can show it;
 - the dashboard stuck on **"Loading…"**;
-- every request failing with something like
-  `429 … every configured account is exhausted or cooling down`;
-- and, confusingly, running `tokenwell reauth` reports **"No OAuth Profile
-  currently needs re-authentication"** — while every request still 429s.
+- requests failing with **HTTP 503**, a credential-store error that names the
+  reason, and says this is not a quota problem.
 
-Read that last line for what it is: **nothing is actually exhausted.** The daemon
-cannot reach its own credential store, and it currently reports that failure the same
-way it reports a normal rate-limit cooldown, so accounts cycle
-`eligible → cooldown → eligible` forever instead of being marked as needing
-re-auth. `reauth` only acts on accounts already marked `auth_invalid`, so it has
-nothing to do and says so truthfully. This is a known defect in how the failure is
-classified, tracked for a fix — until it lands, treat "every account exhausted"
-immediately after a reboot as a locked-keyring symptom first, not a quota problem.
+**This is a credential-store problem, not exhausted quota.** Run `tokenwell doctor`
+to see the credential-store status in the shell and the daemon's latest check, including
+its reason and age. Follow the repair steps below. If the daemon was started outside your
+user session, run `tokenwell restart` after fixing the keyring so it inherits the session's
+Secret Service connection.
 
 ## Why it happens on WSL specifically
 
@@ -214,8 +209,8 @@ Save as `~/.config/systemd/user/tokenwell.service.d/keyring.conf`:
 
 ```ini
 # Drop-in: survives `tokenwell install`/updates regenerating the main
-# unit file. Start only after the login keyring is unlocked, or every request
-# 429s with a misleading "exhausted" message.
+# unit file. Start only after the login keyring is unlocked, or requests fail
+# with a credential-store error.
 [Unit]
 After=tokenwell-keyring-unlock.service
 Wants=tokenwell-keyring-unlock.service
@@ -226,7 +221,7 @@ Wants=tokenwell-keyring-unlock.service
 # immediately when already unlocked.
 [Service]
 # Leading "-": a failed unlock is logged and IGNORED, so the daemon still starts
-# (and 429s, as before) instead of crash-looping. Without the "-", the daemon
+# (and returns credential-store errors) instead of crash-looping. Without the "-", the daemon
 # unit's Restart=on-failure + StartLimitIntervalSec=0 would re-run this every 2s
 # forever on a wrong password.
 ExecStartPre=-%h/.local/bin/tokenwell-keyring-unlock

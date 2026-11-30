@@ -28,6 +28,7 @@ def test_set_token_calls_secret_tool_store_with_token_on_stdin():
     assert "service" in cmd and "tokenwell.oauth" in cmd
     assert "account" in cmd and "profile-1" in cmd
     assert kwargs["input"] == "secret-token"
+    assert kwargs["timeout"] == 120
 
 
 def test_get_token_calls_secret_tool_lookup_and_strips_output():
@@ -55,6 +56,15 @@ def test_get_token_raises_store_error_for_dbus_stderr_on_either_lookup():
              patch.object(backend.subprocess, "run", side_effect=responses):
             with pytest.raises(backend.SecretStoreError, match="Error connecting"):
                 backend.get_token("profile-1")
+
+
+def test_get_token_treats_cannot_autolaunch_as_store_error():
+    response = _ok(returncode=1)
+    response.stderr = "Cannot autolaunch D-Bus without X11 $DISPLAY"
+    with patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
+         patch.object(backend.subprocess, "run", return_value=response):
+        with pytest.raises(backend.SecretStoreError, match="Cannot autolaunch D-Bus"):
+            backend.get_token("profile-1")
 
 
 def test_get_token_warning_only_on_new_lookup_still_migrates_legacy():

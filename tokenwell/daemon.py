@@ -2876,7 +2876,7 @@ def _oauth_refresh_loop() -> None:
     a transient network failure can never crash the daemon."""
     while True:
         outage_latched = getattr(_gateway, "_store_outage_reason", None) is not None
-        time.sleep(30 if outage_latched else _OAUTH_REFRESH_LOOP_INTERVAL_SECONDS)
+        time.sleep(10 if outage_latched else _OAUTH_REFRESH_LOOP_INTERVAL_SECONDS)
         try:
             if getattr(_gateway, "_store_outage_reason", None) is not None:
                 _gateway.credential_store_status(force=True)

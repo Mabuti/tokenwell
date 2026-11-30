@@ -1449,7 +1449,18 @@ def test_unavailable_store_refuses_without_cooling_profile_and_records_once(pool
     assert len(outage_entries) == 1
 
 
-def test_clean_missing_credential_never_probes_daemon_store(pool_env, monkeypatch):
+def test_latched_outage_fast_fails_without_reading_profile_credential(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)]))
+    gw = Gateway(transport=lambda _req: pytest.fail("transport must not run"))
+    gw._store_outage_reason = "keyring locked"
+    monkeypatch.setattr(gateway_module.secret_store, "get_token",
+                        lambda _pid: pytest.fail("latched outage must not read credentials"))
+    result = gw.handle("POST", "/v1/messages", {}, b"{}")
+    assert result.status == 503
+    assert "keyring locked" in result.error_detail
+
+
+def test_clean_missing_credential_probes_daemon_store(pool_env, monkeypatch):
     save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)]))
     monkeypatch.setattr(gateway_module.secret_store, "get_token",
                         lambda _pid: (_ for _ in ()).throw(CredentialNotFoundError("missing")))
@@ -1458,8 +1469,73 @@ def test_clean_missing_credential_never_probes_daemon_store(pool_env, monkeypatc
                         lambda: probes.append(1) or (False, "locked"), raising=False)
     gw = Gateway(transport=lambda _req: pytest.fail("transport must not run"))
     result = gw.handle("POST", "/v1/messages", {}, b"{}")
+    assert result.error == "credential_store_unavailable"
+    assert result.status == 503
+    assert probes == [1]
+
+
+def test_empty_credential_miss_with_available_probe_keeps_not_found_behavior(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)]))
+    monkeypatch.setattr(gateway_module.secret_store, "get_token",
+                        lambda _pid: (_ for _ in ()).throw(CredentialNotFoundError("missing")))
+    monkeypatch.setattr(gateway_module.secret_store, "store_status", lambda: (True, "available"), raising=False)
+    gw = Gateway(transport=lambda _req: pytest.fail("transport must not run"))
+    result = gw.handle("POST", "/v1/messages", {}, b"{}")
+    assert result.status == 429
     assert result.error != "credential_store_unavailable"
-    assert probes == []
+
+
+@pytest.mark.parametrize(("store_available", "expected_status"), [(False, 503), (True, 429)])
+def test_linux_empty_stderr_lookup_uses_probe_as_authority(pool_env, monkeypatch,
+                                                            store_available, expected_status):
+    from tokenwell.secret_store import linux_secretservice
+    save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)]))
+    monkeypatch.setattr(linux_secretservice.shutil, "which", lambda _name: "/usr/bin/secret-tool")
+    monkeypatch.setattr(linux_secretservice.subprocess, "run", lambda *_args, **_kwargs:
+                        type("Result", (), {"returncode": 1, "stdout": "", "stderr": ""})())
+    monkeypatch.setattr(gateway_module.secret_store, "get_token", linux_secretservice.get_token)
+    monkeypatch.setattr(gateway_module.secret_store, "store_status",
+                        lambda: (store_available, "locked" if not store_available else "available"),
+                        raising=False)
+    gw = Gateway(transport=lambda _req: pytest.fail("transport must not run"))
+    assert gw.handle("POST", "/v1/messages", {}, b"{}").status == expected_status
+
+
+def test_unfinished_probe_timeout_never_returns_previous_cached_result(monkeypatch):
+    import threading
+    gw = Gateway()
+    now = gateway_module.time.monotonic()
+    gw._store_probe_result = (True, "available")
+    gw._store_probe_at = now
+    gw._store_probe_result_started_at = now
+    gw._store_probe_inflight = True
+    gw._store_probe_started_at = now + 0.001
+    gw._store_probe_done.clear()
+    monkeypatch.setattr(gateway_module, "_STORE_PROBE_WAIT_SECONDS", 0.01)
+    assert gw.credential_store_status(failed_at=now) == (False, "credential store did not answer in time")
+
+
+def test_older_probe_cannot_overwrite_successful_read_or_log_late_outage(monkeypatch):
+    import threading
+    from tokenwell import activity
+    entered, release = threading.Event(), threading.Event()
+    def slow_probe():
+        entered.set()
+        assert release.wait(1)
+        return False, "stale outage"
+    monkeypatch.setattr(gateway_module.secret_store, "store_status", slow_probe, raising=False)
+    gw = Gateway()
+    result = []
+    worker = threading.Thread(target=lambda: result.append(gw.credential_store_status(force=True)))
+    worker.start()
+    assert entered.wait(1)
+    gw.note_credential_read_success()
+    release.set()
+    worker.join(1)
+    assert not worker.is_alive()
+    assert gw.cached_credential_store_status() == (True, "available")
+    assert gw._store_outage_reason is None
+    assert not any("stale outage" in row.text for row in activity.list_events(100))
 
 
 def test_store_failure_after_available_probe_forces_fresh_probe(pool_env, monkeypatch):
@@ -1474,7 +1550,7 @@ def test_store_failure_after_available_probe_forces_fresh_probe(pool_env, monkey
     assert gw.credential_store_status(force=True) == (True, "available")
     reads["fail"] = True
     result = gw.handle("POST", "/v1/messages", {}, b"{}")
-    assert result.status == 429 or result.status == 503
+    assert result.status == 429
     assert probes == [1, 1]
 
 
@@ -1504,9 +1580,10 @@ def test_linux_no_bus_lookup_reaches_store_outage_response(pool_env, monkeypatch
 def test_concurrent_first_store_failures_share_probe_and_all_get_503(pool_env, monkeypatch):
     import threading
     save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)]))
+    reads_failed = threading.Barrier(2)
     entered, release = threading.Event(), threading.Event()
     monkeypatch.setattr(gateway_module.secret_store, "get_token",
-                        lambda _pid: (_ for _ in ()).throw(RuntimeError("lookup failed")))
+                        lambda _pid: (reads_failed.wait(1), (_ for _ in ()).throw(RuntimeError("lookup failed")))[1])
     def slow_probe():
         entered.set()
         assert release.wait(2)
@@ -1517,12 +1594,13 @@ def test_concurrent_first_store_failures_share_probe_and_all_get_503(pool_env, m
     first = threading.Thread(target=lambda: results.append(gw.handle("POST", "/v1/messages", {}, b"{}")))
     second = threading.Thread(target=lambda: results.append(gw.handle("POST", "/v1/messages", {}, b"{}")))
     first.start()
-    assert entered.wait(1)
     second.start()
+    assert entered.wait(1)
     second.join(0.1)
     assert second.is_alive()
     release.set()
     first.join(1)
+    second.join(4)
     assert not first.is_alive()
     assert len(results) == 2
     assert [result.status for result in results] == [503, 503]

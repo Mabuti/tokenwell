@@ -23,11 +23,13 @@ from __future__ import annotations
 import shutil
 import subprocess
 import logging
+import re
 from .errors import CredentialNotFoundError, SecretStoreError
 
 SERVICE = "tokenwell.oauth"
 LEGACY_SERVICE = "claude-unlimited.oauth"
 _SECRET_TOOL_TIMEOUT = 5
+_SECRET_TOOL_WRITE_TIMEOUT = 120
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -47,7 +49,7 @@ def set_token(profile_id: str, token: str) -> None:
     result = _run_secret_tool(
         ["secret-tool", "store", "--label", f"Tokenwell: {profile_id}",
          "service", SERVICE, "account", profile_id],
-        input=token, capture_output=True, text=True,
+        input=token, capture_output=True, text=True, timeout=_SECRET_TOOL_WRITE_TIMEOUT,
     )
     if result.returncode != 0:
         raise SecretStoreError(
@@ -60,11 +62,11 @@ def get_token(profile_id: str) -> str:
     result = _lookup(SERVICE, profile_id)
     if result.returncode == 0 and result.stdout:
         return result.stdout.strip()
-    if _is_store_error(result.stderr) or result.returncode != 1:
+    if _has_unexpected_stderr(result.stderr) or result.returncode != 1:
         raise SecretStoreError((result.stderr or result.stdout or
                                 f"secret-tool lookup exited {result.returncode}").strip())
     old = _lookup(LEGACY_SERVICE, profile_id)
-    if _is_store_error(old.stderr) or old.returncode not in (0, 1):
+    if _has_unexpected_stderr(old.stderr) or old.returncode not in (0, 1):
         raise SecretStoreError((old.stderr or old.stdout or
                                 f"secret-tool lookup exited {old.returncode}").strip())
     if old.returncode != 0 or not old.stdout:
@@ -106,7 +108,8 @@ def _lookup(service: str, profile_id: str):
 
 def _run_secret_tool(command, **kwargs):
     try:
-        return subprocess.run(command, timeout=_SECRET_TOOL_TIMEOUT, **kwargs)
+        timeout = kwargs.pop("timeout", _SECRET_TOOL_TIMEOUT)
+        return subprocess.run(command, timeout=timeout, **kwargs)
     except subprocess.TimeoutExpired as exc:
         raise SecretStoreError("credential store did not answer — keyring locked?") from exc
 
@@ -118,6 +121,11 @@ def _is_store_error(stderr: str) -> bool:
         "could not connect", "no secret service", "timed out", "timeout", "org.freedesktop.dbus.error.",
         "org.freedesktop.secret", "secret-tool: command not found",
     ))
+
+
+def _has_unexpected_stderr(stderr: str) -> bool:
+    return any(line.strip() and not re.match(r"^\(.*\): .*-WARNING \*\*", line.strip())
+               for line in (stderr or "").splitlines())
 
 
 def store_status() -> tuple[bool, str]:

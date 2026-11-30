@@ -335,6 +335,8 @@ def doctor(port: Optional[int] = None, *, quiet: bool = False) -> int:
                 ok = False
     except Exception:
         pass
+    if sys.platform == "darwin":
+        print("macOS note: a locked Keychain is not detected by the credential-store check.")
     if service_status["installed"]:
         print(f"Background service: installed — {'running' if service_status['running'] else 'NOT running'}"
               + (f" (pid {service_status['pid']})" if service_status["pid"] else ""))

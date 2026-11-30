@@ -331,7 +331,10 @@ cached check; it does not read or display any stored credential. Use
 **3. Make the keyring unlock itself.** Credentials live in the Linux Secret Service, and
 after every reboot the login keyring may be unavailable to a daemon started
 outside the user session — the daemon now reports this as a credential-store
-error instead of a quota error (see [Troubleshooting](#troubleshooting)). Follow
+error instead of a quota error. A failed request returns HTTP 503 with the
+credential-store reason, and `tokenwell doctor` shows the shell and daemon store
+status. If the daemon was started outside your session, run `tokenwell restart`
+after fixing the keyring (see [Troubleshooting](#troubleshooting)). Follow
 [`docs/linux-keyring.md`](docs/linux-keyring.md) end to end: it creates the keyring on
 first run, installs the unlock script, the unit that runs it before the daemon, and the
 drop-in that re-checks on every daemon start, and shows how to test it short of a reboot.
@@ -345,7 +348,8 @@ code in the terminal.
 If a "Choose password for new keyring" dialog (or similar) appears when you run
 `add-account`, cancel it and go back to step 3 — the keyring doesn't exist yet, and a
 password typed into that dialog is one nothing can supply at boot. After your next
-reboot, every account will look exhausted (see [Troubleshooting](#troubleshooting)).
+reboot, requests can return a credential-store error until the keyring is unlocked
+(see [Troubleshooting](#troubleshooting)).
 
 **Updating:** From a checkout, `git pull` then `./install.sh` again —
 `tokenwell restart` on its own only restarts the code that's already installed.
@@ -1369,6 +1373,8 @@ tokenwell status
 tokenwell doctor
 ```
 
+On macOS, the credential-store check does not detect a locked Keychain.
+
 If it's installed but stopped: `tokenwell service-start`. Logs are in
 `~/.tokenwell/logs/`.
 </details>
@@ -1411,14 +1417,16 @@ is installed, **Settings → Port** does the restart and the unit rewrite for yo
 </details>
 
 <details>
-<summary><b>After a reboot, every request fails "exhausted" and <code>cu reauth</code> says nothing needs re-auth (Linux / WSL)</b></summary>
+<summary><b>After a reboot, requests report a credential-store error (Linux / WSL)</b></summary>
 <br>
 
 On Linux and WSL the usual cause is that the login keyring is locked and nothing unlocked
-it at sign-in, so the daemon can't read its tokens. It treats that as the accounts cooling
-down, not as an auth problem — which is why `reauth` finds nothing to do. Fix:
-[`docs/linux-keyring.md`](docs/linux-keyring.md). Stop the daemon before restarting the
-keyring, or it can come back locked again.
+it at sign-in, so the daemon can't read its tokens. The request returns HTTP 503 with a
+credential-store error naming the reason; this is not a quota problem. Run
+`tokenwell doctor` to see the shell and daemon store status. Follow
+[`docs/linux-keyring.md`](docs/linux-keyring.md) to fix the keyring. Stop the daemon before
+restarting the keyring, or it can come back locked again; if the daemon was started outside
+your user session, run `tokenwell restart` after fixing it.
 </details>
 
 <details>
