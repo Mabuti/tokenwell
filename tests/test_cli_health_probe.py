@@ -1,0 +1,70 @@
+import http.client
+
+import pytest
+
+import tokenwell.cli as cli
+
+
+class Response:
+    def __init__(self, body):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return self.body
+
+
+def test_health_probe_bypasses_environment_proxy(monkeypatch):
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
+    seen = {}
+
+    class Opener:
+        def open(self, url, timeout):
+            seen["url"] = url
+            seen["timeout"] = timeout
+            return Response(b'{"status":"ok","version":"1.2.3"}')
+
+    def build_opener(*handlers):
+        seen["handlers"] = handlers
+        return Opener()
+
+    monkeypatch.setattr(cli.urllib.request, "build_opener", build_opener)
+    assert cli._running_version("127.0.0.1", 4317) == "1.2.3"
+    assert isinstance(seen["handlers"][0], cli.urllib.request.ProxyHandler)
+    assert seen["handlers"][0].proxies == {}
+    assert seen["url"] == "http://127.0.0.1:4317/health"
+
+
+@pytest.mark.parametrize("payload", [b"not json", b"\xff", b"[]", b"null", b'"ok"'])
+def test_bad_health_bodies_mean_no_daemon(monkeypatch, payload):
+    monkeypatch.setattr(cli, "_loopback_urlopen", lambda *a, **k: Response(payload))
+    assert cli._probe_health("127.0.0.1", 4317) is False
+    assert cli._running_version("127.0.0.1", 4317) is None
+
+
+@pytest.mark.parametrize("exc", [
+    http.client.HTTPException("bad protocol"),
+    UnicodeDecodeError("utf-8", b"x", 0, 1, "bad"),
+    ValueError("bad value"),
+    OSError("socket error"),
+])
+def test_health_transport_and_decode_errors_mean_no_daemon(monkeypatch, exc):
+    def fail(*args, **kwargs):
+        raise exc
+
+    monkeypatch.setattr(cli, "_loopback_urlopen", fail)
+    assert cli._probe_health("127.0.0.1", 4317) is False
+    assert cli._running_version("127.0.0.1", 4317) is None
+
+
+def test_health_without_version_is_tokenwell_like_for_status(monkeypatch):
+    monkeypatch.setattr(cli, "_loopback_urlopen", lambda *a, **k: Response(b'{"status":"ok"}'))
+    assert cli._running_version("127.0.0.1", 4317) == "unknown"
+    # Preserve the stricter contract used by existing callers.
+    monkeypatch.setattr(cli, "_loopback_urlopen", lambda *a, **k: Response(b'{"status":"ok"}'))
+    assert cli._probe_health("127.0.0.1", 4317) is False

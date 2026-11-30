@@ -325,7 +325,7 @@ def test_status_not_installed(monkeypatch, capsys):
     monkeypatch.setattr(daemon_installer, "status", lambda: {"installed": False, "running": False, "pid": None})
     assert cli.main(["status"]) == 0
     out = capsys.readouterr().out
-    assert "Not installed" in out
+    assert "Not installed" in out and "Nothing answered /health on port 4317" in out
 
 
 def test_status_installed_and_running(monkeypatch, capsys):
@@ -341,7 +341,8 @@ def test_status_installed_not_running(monkeypatch, capsys):
     monkeypatch.setattr(daemon_installer, "status", lambda: {"installed": True, "running": False, "pid": None})
     assert cli.main(["status"]) == 0
     out = capsys.readouterr().out
-    assert "not currently running" in out.lower()
+    assert "nothing answered /health on port 4317" in out.lower()
+    assert "tokenwell service-start" in out
 
 
 def test_status_running_service_and_health_shows_version_dashboard(monkeypatch, capsys):
@@ -359,6 +360,7 @@ def test_status_service_running_without_health(monkeypatch, capsys):
     assert cli.main(["status"]) == 0
     out = capsys.readouterr().out
     assert "service reports running" in out.lower() and "nothing answers /health" in out
+    assert "pid 88" in out
 
 
 def test_status_daemon_answers_but_service_manager_reports_not_running(monkeypatch, capsys):
@@ -404,6 +406,20 @@ def test_status_reports_version_mismatch_and_probe_receives_resolved_port(monkey
     out = capsys.readouterr().out
     assert "restart the daemon to pick it up" in out
     assert calls == [(cli.LOOPBACK_HOST, 5103, 1.0)]
+
+
+@pytest.mark.parametrize("installed,running", [(False, False), (True, False), (True, True)])
+@pytest.mark.parametrize("reported,mismatch", [(cli.__version__, False), ("9.8.7", True)])
+def test_status_version_sentence_in_each_service_branch(
+        monkeypatch, capsys, installed, running, reported, mismatch):
+    monkeypatch.setattr(daemon_installer, "status", lambda: {
+        "installed": installed, "running": running, "pid": 88 if running else None,
+    })
+    monkeypatch.setattr(cli, "_running_version", lambda *a, **k: reported)
+    assert cli.status(4317) == 0
+    out = capsys.readouterr().out
+    sentence = f"Version {cli.__version__} is installed; restart the daemon to pick it up."
+    assert (sentence in out) is mismatch
 
 
 def test_install_success(monkeypatch, capsys):

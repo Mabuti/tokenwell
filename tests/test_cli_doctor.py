@@ -29,16 +29,20 @@ def test_doctor_reports_notifications_availability(env, capsys):
 
 def test_doctor_reports_service_not_installed(env, monkeypatch, capsys):
     monkeypatch.setattr(daemon_installer, "status", lambda: {"installed": False, "running": False, "pid": None})
+    monkeypatch.setattr(cli, "_running_version", lambda *a, **k: None)
     cli.doctor()
     out = capsys.readouterr().out
     assert "Background service: not installed" in out
+    assert "Daemon /health: nothing answered" in out
 
 
 def test_doctor_reports_service_installed_and_running(env, monkeypatch, capsys):
     monkeypatch.setattr(daemon_installer, "status", lambda: {"installed": True, "running": True, "pid": 42})
+    monkeypatch.setattr(cli, "_running_version", lambda *a, **k: "1.2.3")
     cli.doctor()
     out = capsys.readouterr().out
     assert "Background service: installed — running (pid 42)" in out
+    assert "Daemon /health: answering — version 1.2.3" in out
 
 
 def test_doctor_reports_available_languages(env, capsys):

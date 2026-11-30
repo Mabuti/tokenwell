@@ -12,6 +12,7 @@ goes through the Dashboard, over the same config.py and secret_store.
 from __future__ import annotations
 
 import argparse
+import http.client
 import errno
 import json
 import uuid
@@ -74,14 +75,25 @@ def _run_tool(argv: list, **kw):
     return subprocess.run([exe, *argv[1:]], **kw)
 
 
+def _loopback_urlopen(url: str, timeout: float):
+    """Open a local daemon URL without consulting proxy environment settings."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    return opener.open(url, timeout=timeout)
+
+
+_HEALTH_ERRORS = (urllib.error.URLError, TimeoutError, json.JSONDecodeError,
+                  ConnectionError, http.client.HTTPException, UnicodeDecodeError,
+                  ValueError, OSError)
+
+
 def _probe_health(host: str, port: int, timeout: float = 1.0) -> bool:
     """True only if something at host:port answers like this daemon's
     /health, not merely that the port is open."""
     try:
-        with urllib.request.urlopen(f"http://{host}:{port}/health", timeout=timeout) as resp:
+        with _loopback_urlopen(f"http://{host}:{port}/health", timeout=timeout) as resp:
             body = json.loads(resp.read())
-            return body.get("status") == "ok" and "version" in body
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, ConnectionError):
+            return isinstance(body, dict) and body.get("status") == "ok" and "version" in body
+    except _HEALTH_ERRORS:
         return False
 
 
@@ -93,11 +105,11 @@ def _running_version(host: str, port: int, timeout: float = 1.0) -> Optional[str
     after an install — "is the one that is up the one just installed?" is the
     right one."""
     try:
-        with urllib.request.urlopen(f"http://{host}:{port}/health", timeout=timeout) as resp:
+        with _loopback_urlopen(f"http://{host}:{port}/health", timeout=timeout) as resp:
             body = json.loads(resp.read())
-            if body.get("status") == "ok":
-                return body.get("version")
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, ConnectionError):
+            if isinstance(body, dict) and body.get("status") == "ok":
+                return body.get("version") or "unknown"
+    except _HEALTH_ERRORS:
         pass
     return None
 
@@ -272,6 +284,8 @@ def doctor(*, quiet: bool = False) -> int:
     print(f"Desktop notifications: {'OK — ' + notif_via + ' found' if notif_ok else notif_via + ' not found on PATH — unavailable'}")
 
     service_status = daemon_installer.status()
+    health_version = _running_version(LOOPBACK_HOST, resolve_port(None), timeout=1.0)
+    print(f"Daemon /health: {'answering — version ' + health_version if health_version is not None else 'nothing answered'}")
     if service_status["installed"]:
         print(f"Background service: installed — {'running' if service_status['running'] else 'NOT running'}"
               + (f" (pid {service_status['pid']})" if service_status["pid"] else ""))
@@ -297,15 +311,14 @@ def status(port: int) -> int:
             if running_version != __version__:
                 print(f"Version {__version__} is installed; restart the daemon to pick it up.")
             return 0
-        print(
+        print(f"Nothing answered /health on port {port}. " +
             "Not installed as a background service. Run `tokenwell install` to have "
             "it start automatically on login, or `tokenwell start` to run it in the "
-            "foreground of this terminal for now."
-        )
+            "foreground of this terminal for now.")
         return 0
     if s["running"]:
         if running_version is None:
-            print(f"Service reports running, but nothing answers /health on port {port} (still starting, wrong port, or hung).")
+            print(f"Service reports running (pid {s['pid']}), but nothing answers /health on port {port} (still starting, wrong port, or hung).")
         else:
             print(f"Installed and running — pid {s['pid']}. Version {running_version}. Dashboard: http://{LOOPBACK_HOST}:{port}/")
             if running_version != __version__:
@@ -318,7 +331,8 @@ def status(port: int) -> int:
             if running_version != __version__:
                 print(f"Version {__version__} is installed; restart the daemon to pick it up.")
         else:
-            print("Installed, but not currently running. Run `tokenwell service-start` to start it.")
+            print(f"Nothing answered /health on port {port}. Installed, but not currently running. "
+                  "Run `tokenwell service-start` to start it.")
     return 0
 
 
