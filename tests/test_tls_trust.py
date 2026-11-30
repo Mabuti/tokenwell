@@ -271,7 +271,7 @@ def test_setup_failure_never_raises(monkeypatch):
 def test_main_sets_up_trust_before_anything_else(monkeypatch):
     calls = []
     monkeypatch.setattr(tls_trust, "ensure_ca_bundle", lambda: calls.append("tls"))
-    monkeypatch.setattr(cli, "status", lambda port: calls.append("status") or 0)
+    monkeypatch.setattr(cli, "status", lambda port, **kwargs: calls.append("status") or 0)
 
     assert cli.main(["status"]) == 0
     assert calls == ["tls", "status"]

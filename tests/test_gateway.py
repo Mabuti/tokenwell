@@ -1437,6 +1437,7 @@ def test_unavailable_store_refuses_without_cooling_profile_and_records_once(pool
     assert "retry-after" not in first.headers
     assert first.error == "credential_store_unavailable"
     assert "not a quota problem" in first.error_detail
+    assert second.error == "credential_store_unavailable"
     after = {pid: (rt.state, rt.cooldown_until, rt.last_usage_percent_7d)
              for pid, rt in gw.runtime_snapshot().items()}
     assert after == before

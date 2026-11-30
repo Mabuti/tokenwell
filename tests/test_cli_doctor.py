@@ -19,6 +19,9 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(daemon_installer, "status",
                         lambda: {"installed": False, "running": False, "pid": None})
     monkeypatch.setattr(cli.hud_installer, "is_supported", lambda: False)
+    monkeypatch.setattr("tokenwell.secret_store.store_status", lambda: (True, "available"))
+    monkeypatch.setattr(cli, "_classify_health", lambda *a, **k: "nothing")
+    monkeypatch.setattr(cli, "_running_version", lambda *a, **k: None)
 
 
 def test_doctor_reports_notifications_availability(env, capsys):
@@ -27,13 +30,23 @@ def test_doctor_reports_notifications_availability(env, capsys):
     assert "Desktop notifications:" in out
 
 
+def test_doctor_marks_unavailable_credential_store_as_attention(env, monkeypatch, capsys):
+    monkeypatch.setattr("tokenwell.secret_store.store_status",
+                        lambda: (False, "keyring locked"))
+    assert cli.doctor(5001) == 1
+    out = capsys.readouterr().out
+    assert "Credential store: NOT available — keyring locked" in out
+    assert "Daemon /health on port 5001:" in out
+    assert "NEEDS ATTENTION" in out
+
+
 def test_doctor_reports_service_not_installed(env, monkeypatch, capsys):
     monkeypatch.setattr(daemon_installer, "status", lambda: {"installed": False, "running": False, "pid": None})
     monkeypatch.setattr(cli, "_running_version", lambda *a, **k: None)
     cli.doctor()
     out = capsys.readouterr().out
     assert "Background service: not installed" in out
-    assert "Daemon /health: nothing answered" in out
+    assert "Daemon /health on port 4317: nothing answered" in out
 
 
 def test_doctor_reports_service_installed_and_running(env, monkeypatch, capsys):
@@ -42,7 +55,7 @@ def test_doctor_reports_service_installed_and_running(env, monkeypatch, capsys):
     cli.doctor()
     out = capsys.readouterr().out
     assert "Background service: installed — running (pid 42)" in out
-    assert "Daemon /health: answering — version 1.2.3" in out
+    assert "Daemon /health on port 4317: answering — version 1.2.3" in out
 
 
 def test_doctor_reports_available_languages(env, capsys):

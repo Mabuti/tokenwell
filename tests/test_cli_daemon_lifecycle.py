@@ -39,6 +39,7 @@ def _serving(monkeypatch, *versions):
         return seq.pop(0) if len(seq) > 1 else seq[0]
 
     monkeypatch.setattr(cli, "_running_version", probe)
+    monkeypatch.setattr(cli, "_classify_health", lambda *a, **k: "nothing")
 
 
 def test_start_when_already_running_is_a_friendly_noop(monkeypatch, capsys):
@@ -143,6 +144,8 @@ def test_code_starts_daemon_when_not_running(monkeypatch):
         return len(probe_calls) > 1  # down on the first check, up from then on
 
     monkeypatch.setattr(cli, "_probe_health", fake_probe)
+    monkeypatch.setattr(daemon_installer, "status",
+                        lambda: {"installed": False, "running": False, "pid": None})
     spawn_calls = []
     monkeypatch.setattr(cli, "_spawn_background_daemon", lambda port: spawn_calls.append(port))
     monkeypatch.setattr(cli, "_fetch_placeholder_token", lambda host, port: "tok-456")
@@ -156,6 +159,33 @@ def test_code_starts_daemon_when_not_running(monkeypatch):
     (binary, argv), = exec_calls
     assert os.path.basename(binary) == "claude"
     assert argv[0] == "claude"
+
+
+@pytest.mark.parametrize("service,expected", [
+    ({"installed": True, "running": True, "pid": 10}, "no-start"),
+    ({"installed": True, "running": False, "pid": None}, "start-service"),
+    ({"installed": True, "running": False, "pid": None, "manager_reachable": False}, "spawn"),
+])
+def test_ensure_daemon_uses_linux_service_state(monkeypatch, capsys, service, expected):
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+    monkeypatch.setattr(cli, "_probe_health", lambda *a, **k: False)
+    monkeypatch.setattr(daemon_installer, "status", lambda: service)
+    starts, spawns = [], []
+    monkeypatch.setattr(daemon_installer, "start", lambda: starts.append(True))
+    monkeypatch.setattr(cli, "_spawn_background_daemon", lambda port: spawns.append(port))
+    monkeypatch.setattr(cli.time, "sleep", lambda _seconds: None)
+    probes = iter([False] * 31 if expected == "no-start" else [False, True])
+    monkeypatch.setattr(cli, "_probe_health", lambda *a, **k: next(probes, False))
+    if expected == "no-start":
+        assert cli._ensure_daemon(4317) is False
+        assert not starts and not spawns
+    elif expected == "start-service":
+        assert cli._ensure_daemon(4317) is True
+        assert starts == [True] and not spawns
+    else:
+        assert cli._ensure_daemon(4317) is True
+        assert not starts and spawns == [4317]
+        assert "outside the service manager" in capsys.readouterr().err
 
 
 def test_background_daemon_spawn_is_unbuffered_on_windows(monkeypatch, tmp_path):
@@ -424,8 +454,16 @@ def test_status_reports_version_mismatch_and_probe_receives_resolved_port(monkey
     monkeypatch.setenv("TOKENWELL_PORT", "6001")
     assert cli.main(["status", "--port", "5103"]) == 0
     out = capsys.readouterr().out
-    assert "restart the daemon to pick it up" in out
+    assert "run `tokenwell restart` to pick it up" in out
     assert calls == [(cli.LOOPBACK_HOST, 5103, 1.0)]
+
+
+def test_status_with_explicit_port_points_to_matching_doctor_command(monkeypatch, capsys):
+    _serving(monkeypatch, "1.2.3")
+    monkeypatch.setattr(daemon_installer, "status",
+                        lambda: {"installed": False, "running": False, "pid": None})
+    assert cli.main(["status", "--port", "5001"]) == 0
+    assert "tokenwell doctor --port 5001" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("installed,running", [(False, False), (True, False), (True, True)])
@@ -438,7 +476,7 @@ def test_status_version_sentence_in_each_service_branch(
     monkeypatch.setattr(cli, "_running_version", lambda *a, **k: reported)
     assert cli.status(4317) == 0
     out = capsys.readouterr().out
-    sentence = f"Version {cli.__version__} is installed; restart the daemon to pick it up."
+    sentence = f"Package version {cli.__version__} is installed; run `tokenwell restart` to pick it up."
     assert (sentence in out) is mismatch
 
 
@@ -743,7 +781,7 @@ def test_status_reports_nothing_answered_without_health_version(monkeypatch, cap
     })
     assert cli.status(5001) == 0
     out = capsys.readouterr().out
-    assert "Nothing answered /health on port 5001." in out
+    assert "Something answered on port 5001, but it is not a Tokenwell daemon." in out
     assert "unknown" not in out.lower()
 
 
@@ -848,7 +886,7 @@ def test_every_port_taking_subcommand_uses_the_guarded_resolver():
 
     source = inspect.getsource(cli.main)
     assert "resolve_port(args.port)" not in source
-    assert source.count("_resolve_port_or_exit(args.port)") == 9
+    assert source.count("_resolve_port_or_exit(args.port)") == 10
 
 
 def test_a_good_port_flag_still_resolves():

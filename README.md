@@ -323,12 +323,15 @@ the service wasn't registered and step 3 has nothing to attach to. Check
 `tokenwell install` before going on.
 
 The dashboard usually won't open by itself under WSL (no `xdg-open` on a stock distro) —
-open the printed URL in a Windows browser. And read `doctor`'s "Secret store: OK" narrowly: it means the
-backend imports, not that a keyring is running. Step 3 is still required.
+open the printed URL in a Windows browser. `tokenwell doctor` checks whether
+the credential store answers from the daemon's environment; it does not read
+or display any stored credential. Use `tokenwell doctor --port N` when the
+daemon is configured on a non-default port.
 
 **3. Make the keyring unlock itself.** Credentials live in the Linux Secret Service, and
-after every reboot the login keyring comes up locked — which looks like every account
-being exhausted (see [Troubleshooting](#troubleshooting)). Follow
+after every reboot the login keyring may be unavailable to a daemon started
+outside the user session — the daemon now reports this as a credential-store
+error instead of a quota error (see [Troubleshooting](#troubleshooting)). Follow
 [`docs/linux-keyring.md`](docs/linux-keyring.md) end to end: it creates the keyring on
 first run, installs the unlock script, the unit that runs it before the daemon, and the
 drop-in that re-checks on every daemon start, and shows how to test it short of a reboot.
