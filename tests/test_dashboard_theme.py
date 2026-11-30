@@ -93,3 +93,25 @@ def test_dashboard_csp_is_unchanged():
     actual = "".join(re.findall(r'"([^"]*)"', block.group(1)))
     expected = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     assert actual == expected
+
+
+def test_rune_components_are_rendered_by_dashboard():
+    app = APP.read_text()
+    html = HTML.read_text()
+    assert 'role="progressbar"' in app and "'#'.repeat" in app
+    assert "function beginConfirmHold()" in app and "submitConfirmModal();" in app
+    assert "confirmHoldButton.addEventListener('pointerdown'" in app
+    assert 'content: "▲ "' in html
+    assert ".panel-title" in html and "background: var(--bg-panel)" in html
+    assert ".p-card::before" in html and 'data-legend="${esc(p.name)}"' in app
+    assert '[aria-invalid="true"]' in html and ".field-error::before" in html
+    assert "'.'.repeat" in app  # ASCII empty segment is present in the meter renderer.
+
+
+def test_series_color_palettes_do_not_repeat():
+    app = APP.read_text()
+    for name in ("PROJECT_COLORS", "MODEL_COLORS"):
+        match = re.search(rf"const {name} = \[([^]]*)\]\.map", app)
+        assert match, name
+        colors = re.findall(r"'(--[a-z-]+)'", match.group(1))
+        assert len(colors) == len(set(colors)), (name, colors)

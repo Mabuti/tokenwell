@@ -1124,6 +1124,66 @@
   .toggle:not(.off)::before { content: "[x]"; color: var(--accent); }
   .toggle-knob { display: none; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
+  /* Rune Terminal component and state layer */
+  body, .mono, input, select, textarea, button { font-family: var(--font); }
+  .page-title { border-bottom: 2px solid var(--text); padding-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+  .page-title::after { flex: 1; width: auto; }
+  .btn:not(.primary):not(.danger):not(.warn), .project-usage-page-btn, .filter-chip,
+  .set-nav-item, .seg-btn:not(.on), .seg2-item:not(.on), .mini-chart-opt:not(.on), .mini-metric-opt:not(.on) { color: var(--second); }
+  .btn:not(:disabled):not([aria-disabled="true"]), button:not(:disabled):not([aria-disabled="true"]),
+  [role="button"]:not([aria-disabled="true"]) { box-shadow: 4px 4px 0 var(--text); }
+  .btn:active, button:active, [role="button"]:active { transform: translate(4px,4px); box-shadow: none; }
+  .btn:disabled, button:disabled, [aria-disabled="true"], input:disabled, select:disabled, textarea:disabled,
+  .toggle[aria-disabled="true"] { border: 1px dashed var(--text-dim) !important; color: var(--text-dim) !important; text-decoration: line-through; box-shadow: none !important; cursor: not-allowed; }
+  .rail-item, .set-nav-item { position: relative; }
+  .rail-item::before, .set-nav-item::before { content: "  "; white-space: pre; color: var(--text-dim); }
+  .rail-item.active::before, .set-nav-item.active::before, [aria-current="page"]::before { content: "> "; color: var(--accent); }
+  .panel, .p-card, .side-card, .chart-card, .cost-card, .stat-chip, .section, .activity-row,
+  .table, .dropdown, .context-menu, .select-pop { border: 2px solid var(--text); }
+  .panel-title, .chart-title, .section-title { display: flex; align-items: center; gap: 8px; color: var(--text); width: fit-content; padding: 0 6px; background: var(--bg-panel); position: relative; z-index: 1; }
+  .panel-title { margin-left: 8px; margin-right: 8px; }
+  .p-card { position: relative; margin-top: 10px; }
+  .p-card::before { content: "[ " attr(data-legend) " ]"; position: absolute; top: -10px; left: 9px; padding: 0 5px; background: var(--bg-panel); color: var(--text); font-weight: 700; }
+  .panel-title::before, .chart-title::before, .section-title::before { content: "[ "; color: var(--text-dim); }
+  .panel-title::after, .chart-title::after, .section-title::after { content: " ]"; color: var(--text-dim); }
+  .p-card:hover, .activity-row:hover, .model-row:hover, .stats-r:hover, .table tr:hover,
+  .activity-row:focus-within, .model-row:focus-within { background: var(--text); color: var(--bg) !important; }
+  .p-card:hover *, .activity-row:hover *, .model-row:hover *, .stats-r:hover *, .table tr:hover *,
+  .activity-row:focus-within *, .model-row:focus-within * { color: var(--bg) !important; border-color: var(--bg) !important; }
+  .status-pill::before, .status-tag.good::before, .status-tag.bad::before, .p-status-word.good::before,
+  .p-status-word.bad::before { content: "■ "; color: currentColor; }
+  .warn-tag::before, .p-status-word.warn::before, .status-tag.warn::before { content: "▲ "; color: var(--warn); }
+  .status-pill, .status-tag, .p-status-word, .warn-tag, .credits-pill, .plan-badge { color: var(--text); }
+  .banner, .settings-error, .alert, .connection-banner { border: 2px dashed var(--bad); }
+  .banner::before, .settings-error::before, .alert::before, .connection-banner::before { content: "! "; color: var(--bad); font-weight: 700; }
+  .empty, .stats-empty { border: 2px dashed var(--text-dim); text-align: center; text-transform: none; }
+  .empty::first-line, .stats-empty::first-line { text-transform: uppercase; }
+  .loading::after, [data-loading="true"]::after { content: " █"; color: currentColor; animation: rune-blink 1s steps(1) infinite; }
+  .toggle { display: inline-flex; align-items: center; border: 1px dashed var(--text); color: var(--text); padding: 3px 6px; box-shadow: 4px 4px 0 var(--text); }
+  .toggle::before { content: "[ ]"; }
+  .toggle:not(.off)::before { content: "[x]"; color: var(--good); }
+  .toggle-knob { display: none; }
+  .modal-scrim { background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: none; }
+  .modal { border: 2px solid var(--text); box-shadow: 6px 6px 0 var(--text); }
+  .modal-title { border-bottom: 2px solid var(--text); padding-bottom: 8px; }
+  .ascii-progress { display: inline-block; color: var(--meter-fill, var(--accent)); font-family: var(--font); white-space: nowrap; }
+  .rune-meter { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+  .rune-meter .bar-threshold-tag { color: var(--text-dim); font-size: var(--fs-micro); }
+  .model-row .ascii-progress { flex: 1; min-width: 0; overflow: hidden; }
+  .toast-icon { font-weight: 700; font-family: var(--font); }
+  .toast-container { top: 16px; right: 16px; bottom: auto; }
+  .toast { border: 2px solid var(--text); box-shadow: 4px 4px 0 var(--text); animation: rune-drop .35s ease-out; }
+  .js-tooltip, .stats-tip, .activity-time-tip { border: 2px solid var(--text); box-shadow: 4px 4px 0 var(--text); }
+  .field-group, .field-row, .input-row { position: relative; }
+  .field-label, .field-title { display: inline-block; background: var(--bg-panel); padding: 0 5px; color: var(--text-dim); text-transform: uppercase; }
+  input, select, textarea, .text-input, .select-input { border: 2px solid var(--text); }
+  [aria-invalid="true"] { border-color: var(--bad) !important; }
+  .field-error { display: block; color: var(--bad); margin-top: 4px; }
+  .field-error::before { content: "! "; font-weight: 700; }
+  :where(button,a,input,select,textarea,[tabindex],[role="button"]):focus-visible { outline: 3px solid var(--second) !important; outline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) { .loading::after, [data-loading="true"]::after { animation: none; } }
+
 </style>
 </head>
 <body>
@@ -3020,8 +3080,8 @@
     <input class="confirm-input" id="confirm_input" autocomplete="off" spellcheck="false" data-i18n-aria-label="modal.confirm.input_label">
     <div class="confirm-hint" data-i18n="modal.confirm.hint">Type the profile name to confirm</div>
     <div class="modal-actions">
-      <div class="btn" id="confirmCancelBtn" data-i18n="modal.cancel">Cancel</div>
-      <div class="btn danger" id="confirmActionBtn"></div>
+      <button type="button" class="btn" id="confirmCancelBtn" data-i18n="modal.cancel">Cancel</button>
+      <button type="button" class="btn danger" id="confirmActionBtn"></button>
     </div>
   </div>
 </div>

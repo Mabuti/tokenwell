@@ -567,9 +567,29 @@ document.addEventListener('keydown', (e) => {
 
 // Re-apply to anything JS renders, and keep aria-checked in step with the
 // `.off` class that the toggles actually use.
+function syncFieldError(field) {
+  if (!(field instanceof Element) || !field.matches('input,select,textarea')) return;
+  if (field.getAttribute('aria-invalid') !== 'true') return;
+  let error = field.parentElement?.querySelector(`.field-error[data-for="${CSS.escape(field.id || '')}"]`);
+  if (!error) {
+    error = document.createElement('span');
+    error.className = 'field-error';
+    error.dataset.for = field.id || 'field';
+    error.id = `field-error-${field.id || Math.random().toString(36).slice(2, 9)}`;
+    error.setAttribute('role', 'alert');
+    field.insertAdjacentElement('afterend', error);
+  }
+  error.textContent = field.dataset.error || field.validationMessage || 'Invalid value';
+  const described = new Set((field.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
+  described.add(error.id);
+  field.setAttribute('aria-describedby', [...described].join(' '));
+}
+
 function startA11yObserver() {
   applyA11ySemantics(document);
   applyInputLabels(document);
+  document.addEventListener('invalid', (event) => syncFieldError(event.target), true);
+  document.addEventListener('input', (event) => { if (event.target.getAttribute?.('aria-invalid') === 'true') syncFieldError(event.target); }, true);
   const observer = new MutationObserver((records) => {
     for (const record of records) {
       if (record.type === 'attributes') {
@@ -681,10 +701,10 @@ function startModalA11yObserver() {
 }
 
 const TOAST_ICONS = {
-  info: { icon: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/>', color: 'var(--accent)', bg: 'var(--accent-soft)' },
-  success: { icon: '<path d="M20 6 9 17l-5-5"/>', color: 'var(--good)', bg: 'var(--good-soft)' },
-  warn: { icon: '<path d="M12 9v4m0 4h.01M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>', color: 'var(--warn)', bg: 'var(--warn-soft)' },
-  error: { icon: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>', color: 'var(--bad)', bg: 'var(--bad-soft)' },
+  info: { glyph: 'i', color: 'var(--accent)', bg: 'var(--accent-soft)' },
+  success: { glyph: '■', color: 'var(--good)', bg: 'var(--good-soft)' },
+  warn: { glyph: '▲', color: 'var(--warn)', bg: 'var(--warn-soft)' },
+  error: { glyph: '■', color: 'var(--bad)', bg: 'var(--bad-soft)' },
 };
 
 // At most this many toasts on screen at once. Without a cap a burst (every
@@ -704,9 +724,7 @@ function showToast(type, title, sub, { duration } = { duration: 5000 }) {
   const el = document.createElement('div');
   el.className = 'toast';
   el.innerHTML = `
-    <div class="toast-icon" style="background:${spec.bg};color:${spec.color}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${spec.icon}</svg>
-    </div>
+    <div class="toast-icon" aria-hidden="true" style="background:${spec.bg};color:${spec.color}">${spec.glyph}</div>
     <div class="toast-body">
       <div class="toast-title">${esc(title)}</div>
       ${sub ? `<div class="toast-sub">${esc(sub)}</div>` : ''}
@@ -1447,21 +1465,12 @@ function barTagStyle(pct) {
 // other. Both tags take pre-formatted text, so this serves a percentage
 // (renderUsageBar) and a raw token count (renderTokenBudgetBar) alike.
 function _renderBarVisual(pct, thresholdPct, has, color, usageText, thresholdText) {
-  const hasThreshold = thresholdPct !== null && thresholdPct !== undefined;
-  const thresholdTag = hasThreshold
-    ? `<div class="bar-threshold-tag" style="${barTagStyle(thresholdPct)}">${thresholdText}</div>` : '';
-  const thresholdMarker = hasThreshold
-    ? `<div class="bar-threshold" style="left:${Math.min(100, thresholdPct)}%"></div>` : '';
-  const fill = has ? `<div class="bar-fill" style="width:${Math.min(100, pct)}%;background:${color}"></div>` : '';
-  const usageTag = has
-    ? `<div class="bar-usage-tag" style="${barTagStyle(pct)};color:${color}">${usageText}</div>`
-    : `<div class="bar-usage-tag not-observed">${usageText}</div>`;
-  return `
-      <div class="bar-visual">
-        ${thresholdTag}
-        <div class="bar-track">${fill}${thresholdMarker}</div>
-        ${usageTag}
-      </div>`;
+  const value = Math.max(0, Math.min(100, Number(pct) || 0));
+  const filled = Math.round(value / 10);
+  const bar = `[${'#'.repeat(filled)}${'.'.repeat(10 - filled)}] ${has ? `${value}%` : usageText}`;
+  const threshold = thresholdPct !== null && thresholdPct !== undefined
+    ? `<span class="bar-threshold-tag">${thresholdText}</span>` : '';
+  return `<div class="bar-visual rune-meter">${threshold}<span class="ascii-progress" role="progressbar" aria-label="${esc(usageText)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${has ? value : 0}" style="--meter-fill:${color}">${bar}</span></div>`;
 }
 
 // resetsAt (ISO string or null) is optional and per-window — a 5h bar and a
@@ -1771,7 +1780,7 @@ function renderProfileCard(p) {
   const reauthClass = needsReauth ? ' needs-reauth' : '';
 
   return `
-    <div class="p-card ${isActive ? 'active-card' : ''}${tagClass}${reauthClass}" data-id="${esc(p.id)}"${tagStyle}>
+    <div class="p-card ${isActive ? 'active-card' : ''}${tagClass}${reauthClass}" data-id="${esc(p.id)}" data-legend="${esc(p.name)}"${tagStyle}>
       <div class="p-top">
         <div class="p-icon${tagClass}${p.kind === 'codex' ? ' kind-codex' : ''}${p.kind === 'oauth' ? ' kind-claude' : ''}">${kindIcon(p)}</div>
         <span class="p-name">${esc(p.name)}</span>
@@ -2315,7 +2324,10 @@ function openConfirmModal({ title, body, confirmText, actionLabel, onConfirm, hi
   document.getElementById('confirm_input').placeholder = confirmText;
   document.getElementById('confirm_input').dataset.expected = confirmText;
   document.querySelector('.confirm-hint').textContent = hint || `${t('modal.confirm.hint_prefix')} "${confirmText}" ${t('modal.confirm.hint_suffix')}`;
-  document.getElementById('confirmActionBtn').textContent = actionLabel;
+  const actionButton = document.getElementById('confirmActionBtn');
+  actionButton.textContent = actionLabel;
+  actionButton.dataset.actionLabel = actionLabel;
+  actionButton.dataset.holdReady = '0';
   _confirmCallback = onConfirm;
   document.getElementById('confirmScrim').classList.add('open');
 }
@@ -2326,6 +2338,7 @@ function closeConfirmModal() {
 }
 
 async function submitConfirmModal() {
+  if (document.getElementById('confirmActionBtn').dataset.holdReady !== '1') return;
   const input = document.getElementById('confirm_input');
   if (input.value !== input.dataset.expected) {
     input.style.borderColor = 'var(--bad)';
@@ -2543,7 +2556,7 @@ function removeProfileFromDetail() {
 
 // ---- usage by project (experimental) ----
 
-const PROJECT_COLORS = ['--second', '--bad', '--good', '--accent', '--second', '--codex', '--bad', '--text-dim'].map(statsCssVar);
+const PROJECT_COLORS = ['--second', '--accent', '--good', '--bad', '--codex', '--text-dim'].map(statsCssVar);
 const PROJECT_PAGE_SIZE = 10;
 
 let _lastProjects = [];
@@ -2582,7 +2595,7 @@ function renderProjectUsageList(projects) {
       <div class="model-row">
         <span class="model-dot" style="background:${color}"></span>
         <span class="model-name" title="${esc(p.project_id)}">${esc(p.display_name)}</span>
-        <div class="model-bar-track"><div class="model-bar-fill" style="width:${p.percent}%;background:${color}"></div></div>
+        <span class="ascii-progress" role="progressbar" aria-label="${esc(p.display_name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0, Math.min(100, p.percent))}" style="--meter-fill:${color}">[${'#'.repeat(Math.round(Math.max(0, Math.min(100, p.percent)) / 10))}${'.'.repeat(10 - Math.round(Math.max(0, Math.min(100, p.percent)) / 10))}] ${p.percent}%</span>
         <span class="model-pct mono-num">${valueText}</span>
       </div>`;
   }).join('');
@@ -2633,7 +2646,7 @@ async function loadProjectUsage() {
 // Ordered so any two adjacent entries sit in different hue families;
 // same-family neighbors are hard to tell apart as adjacent donut slices.
 // Gray stays last as the lowest-priority overflow color.
-const MODEL_COLORS = ['--second', '--bad', '--good', '--accent', '--second', '--codex', '--bad', '--text-dim'].map(statsCssVar);
+const MODEL_COLORS = ['--second', '--accent', '--good', '--bad', '--codex', '--text-dim'].map(statsCssVar);
 
 function formatTokenCount(n) {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
@@ -4217,6 +4230,18 @@ function wireScrimClickOutside(scrimEl, closeFn) {
 // stuck in the dialog. Closes ONE modal per press — the last opened — so a
 // confirm layered over a detail view does not dismiss both at once.
 document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab') return;
+  const open = [...document.querySelectorAll('.modal-scrim.open')].at(-1);
+  const modal = open?.querySelector('.modal');
+  if (!modal) return;
+  const items = [...modal.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])')].filter((item) => item.getClientRects().length);
+  if (!items.length) { e.preventDefault(); modal.focus(); return; }
+  const first = items[0], last = items[items.length - 1];
+  if (e.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+});
+
+document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   for (let i = _dismissibleModals.length - 1; i >= 0; i--) {
     const { scrimEl, closeFn } = _dismissibleModals[i];
@@ -4932,7 +4957,39 @@ wireScrimClickOutside(document.getElementById('profileDetailScrim'), closeProfil
 
 // Confirm modal
 document.getElementById('confirmCancelBtn').addEventListener('click', closeConfirmModal);
-document.getElementById('confirmActionBtn').addEventListener('click', submitConfirmModal);
+const confirmHoldButton = document.getElementById('confirmActionBtn');
+confirmHoldButton.type = 'button';
+let confirmHoldTimer = null;
+let confirmHoldStarted = 0;
+function cancelConfirmHold() {
+  if (confirmHoldTimer) clearInterval(confirmHoldTimer);
+  confirmHoldTimer = null;
+  confirmHoldStarted = 0;
+  confirmHoldButton.dataset.holdReady = '0';
+  confirmHoldButton.textContent = confirmHoldButton.dataset.actionLabel || '';
+}
+function beginConfirmHold() {
+  if (document.getElementById('confirm_input').value !== document.getElementById('confirm_input').dataset.expected) return;
+  cancelConfirmHold();
+  confirmHoldStarted = Date.now();
+  confirmHoldTimer = setInterval(() => {
+    const progress = Math.min(100, Math.floor((Date.now() - confirmHoldStarted) / 9));
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) confirmHoldButton.textContent = `${confirmHoldButton.dataset.actionLabel} ${progress}%`;
+    if (progress >= 100) {
+      clearInterval(confirmHoldTimer);
+      confirmHoldTimer = null;
+      confirmHoldButton.dataset.holdReady = '1';
+      submitConfirmModal();
+    }
+  }, 30);
+}
+confirmHoldButton.addEventListener('pointerdown', (event) => { if (event.button === 0) beginConfirmHold(); });
+confirmHoldButton.addEventListener('pointerup', cancelConfirmHold);
+confirmHoldButton.addEventListener('pointerleave', cancelConfirmHold);
+confirmHoldButton.addEventListener('pointercancel', cancelConfirmHold);
+confirmHoldButton.addEventListener('keydown', (event) => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); if (!confirmHoldTimer) beginConfirmHold(); } });
+confirmHoldButton.addEventListener('keyup', (event) => { if (event.key === ' ' || event.key === 'Enter') cancelConfirmHold(); });
+confirmHoldButton.addEventListener('click', (event) => { event.preventDefault(); });
 wireScrimClickOutside(document.getElementById('confirmScrim'), closeConfirmModal);
 
 document.querySelectorAll('.add-profile-btn').forEach((btn) => btn.addEventListener('click', openModal));
