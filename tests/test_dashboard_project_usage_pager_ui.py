@@ -11,8 +11,8 @@ _APP_JS = (daemon._STATIC_DIR / "app.js").read_text(encoding="utf-8")
 
 def _function_body(source, name):
     start = source.index(f"function {name}(")
-    next_function = source.find("\nfunction ", start + 1)
-    return source[start:] if next_function == -1 else source[start:next_function]
+    end = source.find("\n}\n", start) + 2
+    return source[start:end]
 
 
 def test_project_page_size_is_ten():
@@ -35,6 +35,27 @@ def test_project_usage_pager_only_renders_above_page_size():
     assert "aria-label=" in body
     assert "_projectUsagePage === 1 ? 'disabled' : ''" in body
     assert "_projectUsagePage === pageCount ? 'disabled' : ''" in body
+
+
+def test_project_usage_page_is_clamped_when_project_list_shrinks():
+    body = _function_body(_APP_JS, "renderProjectUsageList")
+    assert "_projectUsagePage = Math.min(_projectUsagePage, pageCount)" in body
+
+
+def test_language_change_renders_project_list_only_after_first_load():
+    body = _function_body(_APP_JS, "setLanguage")
+    assert "if (typeof _projectUsageHasLoaded !== 'undefined' && _projectUsageHasLoaded)" in body
+    assert "renderProjectUsageList(_lastProjects)" in body
+    load_body = _APP_JS[_APP_JS.index("async function loadProjectUsage()") :]
+    assert load_body.index("_projectUsageHasLoaded = true") < load_body.index("renderProjectUsageList(projects)")
+
+
+def test_pager_click_restores_focus_after_rerender():
+    start = _APP_JS.index("document.addEventListener('click', (e) => {", _APP_JS.index("function renderProjectUsageList"))
+    end = _APP_JS.index("\n});", start) + len("\n});")
+    body = _APP_JS[start:end]
+    assert "sameButton && !sameButton.disabled" in body
+    assert "focusTarget.focus({ preventScroll: true })" in body
 
 
 def test_pager_click_renders_cached_projects_without_fetching():

@@ -200,6 +200,7 @@ async function setLanguage(code, { persist } = { persist: true }) {
   renderLauncherRows();
   renderParityRows();
   renderParityGrid();
+  if (typeof _projectUsageHasLoaded !== 'undefined' && _projectUsageHasLoaded) renderProjectUsageList(_lastProjects);
   // The 1M verdict is built in JS, so repaint it with the new strings too.
   if (typeof _lastContext1mPreview !== 'undefined' && _lastContext1mPreview) {
     renderContext1mVerdict(_lastContext1mPreview);
@@ -2547,6 +2548,7 @@ const PROJECT_PAGE_SIZE = 10;
 
 let _lastProjects = [];
 let _projectUsagePage = 1;
+let _projectUsageHasLoaded = false;
 
 function renderProjectUsageList(projects) {
   const el = document.getElementById('projectUsageList');
@@ -2556,6 +2558,7 @@ function renderProjectUsageList(projects) {
     return;
   }
   const pageCount = Math.ceil(projects.length / PROJECT_PAGE_SIZE);
+  // Keep the selected page across refreshes; clamp it if the list shrinks instead of resetting to page 1.
   _projectUsagePage = Math.min(_projectUsagePage, pageCount);
   const startIndex = (_projectUsagePage - 1) * PROJECT_PAGE_SIZE;
   const pageProjects = projects.slice(startIndex, startIndex + PROJECT_PAGE_SIZE);
@@ -2588,6 +2591,12 @@ document.addEventListener('click', (e) => {
   else if (button.dataset.action === 'project-page-next') _projectUsagePage += 1;
   else return;
   renderProjectUsageList(_lastProjects);
+  const sameButton = document.querySelector(`#projectUsageList [data-action="${button.dataset.action}"]`);
+  const otherAction = button.dataset.action === 'project-page-prev' ? 'project-page-next' : 'project-page-prev';
+  const focusTarget = sameButton && !sameButton.disabled
+    ? sameButton
+    : document.querySelector(`#projectUsageList [data-action="${otherAction}"]:not(:disabled)`);
+  if (focusTarget) focusTarget.focus({ preventScroll: true });
 });
 
 async function loadProjectUsage() {
@@ -2596,6 +2605,7 @@ async function loadProjectUsage() {
   try {
     const { projects } = await api('/api/usage/projects');
     _lastProjects = projects;
+    _projectUsageHasLoaded = true;
     renderProjectUsageList(projects);
   } catch (e) {
     setLiveHtml(el, `<div class="empty">${esc(e.message)}</div>`);
