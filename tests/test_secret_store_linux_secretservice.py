@@ -83,7 +83,7 @@ def test_secret_tool_timeout_is_store_error():
          patch.object(backend.subprocess, "run", side_effect=subprocess.TimeoutExpired("secret-tool", 5)) as run:
         with pytest.raises(backend.SecretStoreError, match="keyring locked"):
             backend.get_token("profile-1")
-    assert run.call_args.kwargs["timeout"] == 5
+    assert run.call_args.kwargs["timeout"] == 30
 
 
 def test_get_token_plain_misses_on_both_services_remain_not_found():
@@ -229,3 +229,12 @@ def test_failed_verify_clears_new_entry_so_second_read_uses_legacy():
         state["legacy"] = True
         assert backend.get_token("profile-1") == "legacy-token"
     assert state["new"] is False
+
+
+def test_secret_tool_probe_classifies_connection_stderr_as_unreachable():
+    for stderr in ("Cannot autolaunch D-Bus", "Could not connect", "unexpected provider failure"):
+        response = _ok(returncode=1)
+        response.stderr = stderr
+        with patch.object(backend.shutil, "which", side_effect=lambda name: None if name == "gdbus" else "/usr/bin/secret-tool"), \
+             patch.object(backend.subprocess, "run", return_value=response):
+            assert backend.store_status() == (False, stderr)

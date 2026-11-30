@@ -29,6 +29,7 @@ from .errors import CredentialNotFoundError, SecretStoreError
 SERVICE = "tokenwell.oauth"
 LEGACY_SERVICE = "claude-unlimited.oauth"
 _SECRET_TOOL_TIMEOUT = 5
+_SECRET_TOOL_LOOKUP_TIMEOUT = 30
 _SECRET_TOOL_WRITE_TIMEOUT = 120
 _LOGGER = logging.getLogger(__name__)
 
@@ -103,7 +104,7 @@ def get_token_new(profile_id: str) -> str:
 
 def _lookup(service: str, profile_id: str):
     return _run_secret_tool(["secret-tool", "lookup", "service", service, "account", profile_id],
-                            capture_output=True, text=True)
+                            capture_output=True, text=True, timeout=_SECRET_TOOL_LOOKUP_TIMEOUT)
 
 
 def _run_secret_tool(command, **kwargs):
@@ -129,6 +130,11 @@ def _has_unexpected_stderr(stderr: str) -> bool:
 
 
 def store_status() -> tuple[bool, str]:
+    kind, reason = store_status_detail()
+    return kind == "available", reason
+
+
+def store_status_detail() -> tuple[str, str]:
     gdbus = shutil.which("gdbus")
     if gdbus is not None:
         try:
@@ -139,39 +145,39 @@ def store_status() -> tuple[bool, str]:
                  "org.freedesktop.Secret.Collection", "Locked"],
                 capture_output=True, text=True, timeout=3)
         except subprocess.TimeoutExpired:
-            return False, "Secret Service did not answer within 3 s"
+            return "unreachable", "Secret Service did not answer within 3 s"
         except OSError:
-            return False, "Secret Service not reachable (no session bus?)"
+            return "unreachable", "Secret Service not reachable (no session bus?)"
         if result.returncode != 0:
             error = (result.stderr or "Secret Service not reachable").strip()
             if _missing_default_alias(error):
                 return _secret_tool_probe()
             if _bus_unavailable(error):
-                return False, error
+                return "unreachable", error
             return _secret_tool_probe()
         if "true" in result.stdout.lower():
-            return False, "login keyring is locked"
+            return "locked", "login keyring is locked"
         if "false" in result.stdout.lower():
-            return True, "available"
+            return "available", "available"
         return _secret_tool_probe()
     return _secret_tool_probe()
 
 
-def _secret_tool_probe() -> tuple[bool, str]:
+def _secret_tool_probe() -> tuple[str, str]:
     if shutil.which("secret-tool") is None:
-        return False, "secret-tool not installed"
+        return "unreachable", "secret-tool not installed"
     try:
         result = subprocess.run(["secret-tool", "lookup", "service", "tokenwell.availability-probe",
                                  "account", "probe"], capture_output=True, text=True, timeout=3)
     except subprocess.TimeoutExpired:
-        return False, "credential store did not answer within 3 s — keyring locked?"
+        return "unreachable", "credential store did not answer within 3 s"
     except OSError:
-        return False, "Secret Service not reachable (no session bus?)"
-    if _is_store_error(result.stderr):
-        return False, (result.stderr or "Secret Service not reachable (no session bus?)").strip()
+        return "unreachable", "Secret Service not reachable (no session bus?)"
+    if _has_unexpected_stderr(result.stderr) or _is_store_error(result.stderr):
+        return "unreachable", (result.stderr or "Secret Service not reachable (no session bus?)").strip()
     # An absent probe item and non-connectivity provider responses both prove
     # that the D-Bus call reached a store; neither establishes an outage.
-    return True, "available"
+    return "available", "available"
 
 
 def _missing_default_alias(error: str) -> bool:

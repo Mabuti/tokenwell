@@ -16,17 +16,23 @@ _SYSTEM = platform.system()
 
 if _SYSTEM == "Darwin":
     from .macos_keychain import delete_token, get_token, has_token, set_token, store_status
+    def store_status_detail():
+        available, reason = store_status()
+        return ("available" if available else "unreachable"), reason
     # Human-readable name of the loaded backend, so callers (doctor) report the
     # truth instead of hardcoding one platform's name — that message claimed
     # "macOS Keychain" on every OS.
     BACKEND_NAME = "macOS Keychain"
 elif _SYSTEM == "Linux":
     # UNVERIFIED — see linux_secretservice.py's module docstring.
-    from .linux_secretservice import delete_token, get_token, has_token, set_token, store_status
+    from .linux_secretservice import delete_token, get_token, has_token, set_token, store_status, store_status_detail
     BACKEND_NAME = "Linux Secret Service (libsecret)"
 elif _SYSTEM == "Windows":
     # UNVERIFIED — see windows_dpapi.py's module docstring.
     from .windows_dpapi import delete_token, get_token, has_token, set_token, store_status
+    def store_status_detail():
+        available, reason = store_status()
+        return ("available" if available else "unreachable"), reason
     BACKEND_NAME = "Windows DPAPI"
 else:
     raise RuntimeError(
@@ -36,5 +42,5 @@ else:
         "to add one."
     )
 
-__all__ = ["set_token", "get_token", "delete_token", "has_token", "store_status",
+__all__ = ["set_token", "get_token", "delete_token", "has_token", "store_status", "store_status_detail",
            "SecretStoreError", "CredentialNotFoundError", "BACKEND_NAME"]

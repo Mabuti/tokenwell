@@ -1376,38 +1376,34 @@ def test_is_idle_reflects_real_usage():
 # --- a credential store that will not answer is transient, not "exhausted" ---
 
 
-def test_a_keychain_failure_cools_the_profile_down_instead_of_exhausting_it(pool_env, monkeypatch):
-    """A locked Keychain says nothing about an account's quota.
-
-    This used to report QuotaExhausted(resets_at=None), and
-    recover_expired_cooldowns() only recovers an EXHAUSTED Profile that HAS a
-    reset time — so a Keychain locked for a few seconds removed a healthy
-    account from rotation until the next daemon restart, labelled "exhausted"
-    on the Dashboard."""
+def test_locked_store_refuses_without_profile_cooldown_or_rotation(pool_env, monkeypatch):
     save_pool(Pool(profiles=[
         Profile(id="a", name="A", kind="oauth", priority=1, automatic=True, enabled=True),
         Profile(id="b", name="B", kind="oauth", priority=2, automatic=True, enabled=True),
     ]))
-
-    class LockedForA:
-        def get_token(self, profile_id):
-            if profile_id == "a":
-                raise RuntimeError("User interaction is not allowed (keychain locked)")
-            return "tok-b"
-
-    monkeypatch.setattr(gateway_module, "secret_store", LockedForA())
-    gw = Gateway(transport=lambda req: fake_response(
-        200, {"anthropic-ratelimit-unified-5h-utilization": "0.1",
-              "anthropic-ratelimit-unified-5h-reset": "1787191800"}))
-
+    monkeypatch.setattr(gateway_module.secret_store, "get_token",
+                        lambda _pid: (_ for _ in ()).throw(RuntimeError("locked")), raising=False)
+    monkeypatch.setattr(gateway_module.secret_store, "store_status",
+                        lambda: (False, "login keyring is locked"), raising=False)
+    gw = Gateway(transport=lambda _req: pytest.fail("locked store must not rotate"))
+    before = {pid: (rt.state, rt.cooldown_until) for pid, rt in gw.runtime_snapshot().items()}
     result = gw.handle("POST", "/v1/messages", {}, b"{}")
-    assert result.status == 200 and result.profile_id == "b"  # rotated past it
+    assert result.status == 503
+    assert result.headers == {"x-should-retry": "false"}
+    assert "login keyring is locked and must be unlocked" in result.error_detail
+    assert {pid: (rt.state, rt.cooldown_until) for pid, rt in gw.runtime_snapshot().items()} == before
+    gw.handle("POST", "/v1/messages", {}, b"{}")
 
-    runtime = gw.runtime_snapshot()["a"]
-    assert runtime.state == ProfileState.COOLDOWN
-    # The property that matters: a deadline exists, so it comes back by itself.
-    assert runtime.cooldown_until is not None
-    assert runtime.state != ProfileState.EXHAUSTED
+
+def test_locked_probe_and_successful_read_serves_normally(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)]))
+    monkeypatch.setattr(gateway_module.secret_store, "store_status",
+                        lambda: (False, "login keyring is locked"), raising=False)
+    monkeypatch.setattr(gateway_module.secret_store, "get_token", lambda _pid: "credential", raising=False)
+    gw = Gateway(transport=lambda _req: fake_response(200))
+    assert gw.credential_store_status(force=True) == (False, "login keyring is locked")
+    assert gw.handle("POST", "/v1/messages", {}, b"{}").status == 200
+    assert gw._store_outage_reason is None
 
 
 def test_unavailable_store_refuses_without_cooling_profile_and_records_once(pool_env, monkeypatch):
@@ -1625,8 +1621,7 @@ def test_store_recovery_serves_immediately_and_records_recovery(pool_env, monkey
     assert gw.runtime_snapshot()["a"].state == ProfileState.ELIGIBLE
     from tokenwell import activity
     entries = activity.list_events(100)
-    assert sum("Credential store unavailable" in row.text for row in entries) == 1
-    assert sum("Credential store available again" in row.text for row in entries) == 1
+    assert sum("Credential store locked" in row.text for row in entries) == 1
 
 
 # --- a codex account must be able to self-heal, exactly like an oauth one ---

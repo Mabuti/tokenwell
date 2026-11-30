@@ -333,10 +333,12 @@ def doctor(port: Optional[int] = None, *, quiet: bool = False) -> int:
             print(f"Credential store (daemon): {label}{age}")
             if not daemon_store.get("available"):
                 ok = False
+        else:
+            print("Credential store (daemon): not reported")
     except Exception:
-        pass
+        print("Credential store (daemon): not reported")
     if sys.platform == "darwin":
-        print("macOS note: a locked Keychain is not detected by the credential-store check.")
+        print('macOS note: a locked Keychain may still report "available"; requests fail with the existing per-profile errors.')
     if service_status["installed"]:
         print(f"Background service: installed — {'running' if service_status['running'] else 'NOT running'}"
               + (f" (pid {service_status['pid']})" if service_status["pid"] else ""))
@@ -1242,7 +1244,10 @@ def _ensure_daemon(port: int) -> bool:
         return False
     for _ in range(30):
         if _probe_health(LOOPBACK_HOST, port):
-            print("Started (not installed for auto-start — run `tokenwell install` for that).")
+            if sys.platform == "linux" and service.get("installed") and service.get("manager_reachable") is False:
+                print("Started outside the service manager because it is unreachable.")
+            else:
+                print("Started (not installed for auto-start — run `tokenwell install` for that).")
             return True
         time.sleep(0.2)
     print(f"Daemon didn't come up on {LOOPBACK_HOST}:{port} within 6s — "

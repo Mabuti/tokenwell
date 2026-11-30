@@ -1373,10 +1373,12 @@ tokenwell status
 tokenwell doctor
 ```
 
-On macOS, the credential-store check does not detect a locked Keychain.
+On macOS, the credential-store check can report `available` while Keychain is locked. In that case, requests fail with the existing per-profile errors; unlock Keychain and retry.
 
 If it's installed but stopped: `tokenwell service-start`. Logs are in
 `~/.tokenwell/logs/`.
+
+When the Linux credential store is unreachable, the daemon checks again every 10 seconds. After fixing it, requests can continue to fail for up to one check interval; retry after a few seconds.
 </details>
 
 <details>
