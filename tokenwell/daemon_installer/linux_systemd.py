@@ -309,9 +309,16 @@ def status() -> dict:
     except DaemonInstallerError:
         # systemd disappeared but the unit file is still on disk — report
         # not-running rather than crashing the caller.
-        return {"installed": True, "running": False, "pid": None}
+        return {"installed": True, "running": False, "pid": None, "manager_reachable": False}
     if result.returncode != 0:
-        return {"installed": True, "running": False, "pid": None}
+        diagnostic = (result.stderr or result.stdout or "").lower()
+        unreachable = any(marker in diagnostic for marker in (
+            "failed to connect to bus", "no medium found", "not been booted with systemd",
+        ))
+        result_state = {"installed": True, "running": False, "pid": None}
+        if unreachable:
+            result_state["manager_reachable"] = False
+        return result_state
 
     props = {}
     for line in result.stdout.splitlines():
@@ -332,9 +339,9 @@ def status() -> dict:
 def start() -> None:
     if not is_installed():
         raise DaemonInstallerError("Not installed — run `tokenwell install` first.")
-    result = _run_systemctl("restart", UNIT_NAME)  # restart, not start: idempotent either way, matches launchd's kickstart -k
+    result = _run_systemctl("start", UNIT_NAME)
     if result.returncode != 0:
-        raise DaemonInstallerError(f"systemctl --user restart failed: {(result.stderr or result.stdout).strip()}")
+        raise DaemonInstallerError(f"systemctl --user start failed: {(result.stderr or result.stdout).strip()}")
 
 
 def stop() -> None:

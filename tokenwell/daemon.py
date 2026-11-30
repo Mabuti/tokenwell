@@ -739,6 +739,8 @@ def _proxy_error_payload(result) -> tuple:
         # wording, so it is relayed RAW — invalid_request_error, no
         # [tokenwell] prefix.
         error_type = "invalid_request_error"
+    elif result.error == "credential_store_unavailable":
+        error_type = "api_error"
     elif result.status == 429:
         # An empty pool is THIS daemon out of accounts, not Anthropic being
         # overloaded, so it must not be dressed as provider overload: a client
@@ -2895,6 +2897,10 @@ def run_foreground(host: str = LOOPBACK_HOST, port: int = DEFAULT_PORT) -> None:
             file=sys.stderr,
         )
         raise
+    try:
+        _gateway.credential_store_status(force=True)
+    except Exception:
+        _LOGGER.exception("Credential store status probe failed")
     if config.MIGRATED_LEGACY_APP_DIR:
         try:
             daemon_installer.rewrite_service_paths_after_migration()

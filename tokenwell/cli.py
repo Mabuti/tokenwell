@@ -230,7 +230,12 @@ def doctor(*, quiet: bool = False) -> int:
     try:
         import tokenwell.secret_store as _ss
 
-        print(f"Secret store: OK — {_ss.BACKEND_NAME} backend loaded")
+        available, reason = _ss.store_status()
+        if available:
+            print(f"Credential store: available ({_ss.BACKEND_NAME})")
+        else:
+            print(f"Credential store: NOT available — {reason}")
+            ok = False
     except Exception as exc:
         print(f"Secret store: MISSING — {exc}")
         ok = False
@@ -1139,6 +1144,39 @@ def _ensure_daemon(port: int) -> bool:
     if _probe_health(LOOPBACK_HOST, port):
         return True
     print(f"Daemon isn't running on {LOOPBACK_HOST}:{port} yet — starting it now…")
+    if sys.platform == "linux":
+        try:
+            service = daemon_installer.status()
+        except Exception:
+            service = {"installed": False, "running": False, "manager_reachable": False}
+        if service.get("manager_reachable", True) is False:
+            print("Warning: starting daemon outside the service manager; stored credentials may be unreadable until your user session is up.",
+                  file=sys.stderr)
+        elif service.get("installed"):
+            if service.get("running"):
+                # A running service with no health response may be starting,
+                # hung, or serving a different port. Never start/restart or
+                # spawn over it here.
+                for _ in range(30):
+                    if _probe_health(LOOPBACK_HOST, port):
+                        return True
+                    time.sleep(0.2)
+                print("Service manager reports daemon running, but /health did not answer. "
+                      "Check the service logs and run `tokenwell status`.", file=sys.stderr)
+                return False
+            else:
+                try:
+                    daemon_installer.start()
+                    for _ in range(30):
+                        if _probe_health(LOOPBACK_HOST, port):
+                            print("Started the installed service.")
+                            return True
+                        time.sleep(0.2)
+                    print(f"Installed service did not answer /health on port {port} within 6s.", file=sys.stderr)
+                    return False
+                except Exception as exc:
+                    print(f"Could not start the installed service: {exc}", file=sys.stderr)
+                    return False
     try:
         _spawn_background_daemon(port)
     except OSError as exc:

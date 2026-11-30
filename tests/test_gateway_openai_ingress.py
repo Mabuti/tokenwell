@@ -1061,6 +1061,26 @@ def test_a_credential_read_failure_is_a_503_not_a_429(pool_env, monkeypatch):
     assert result.error == gateway_module.OPENAI_ERROR_CODEX_UNAVAILABLE
 
 
+def test_store_outage_reason_is_in_openai_ingress_credential_error(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[_codex("c1")]))
+    up = Upstream(monkeypatch, {})
+
+    class UnreachableStore:
+        def get_token(self, _profile_id):
+            raise RuntimeError("backend failed")
+
+        def store_status(self):
+            return False, "Secret Service not reachable (no session bus?)"
+
+    monkeypatch.setattr(gateway_module, "secret_store", UnreachableStore())
+    gw = Gateway(transport=_no_transport)
+    result = gw.handle("POST", "/v1/responses", _session("s1"), BODY)
+    assert result.status == 503
+    assert result.error == gateway_module.OPENAI_ERROR_CODEX_UNAVAILABLE
+    assert "Secret Service not reachable" in result.error_detail
+    assert up.requests == []
+
+
 # ---- F6/F7: in-flight accounting -----------------------------------------------------
 
 def test_a_result_discarded_unread_releases_its_slot_and_closes_the_upstream(pool_env, monkeypatch):

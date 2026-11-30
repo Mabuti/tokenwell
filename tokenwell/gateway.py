@@ -33,6 +33,7 @@ from urllib.parse import unquote
 
 from . import activity, eco, gpt_windows, speech, connectors, notifications, oauth_credential, oauth_login, openai_bridge, openai_credential, openai_models, openai_observation, openai_translate, project_attribution, project_usage, runtime_state, secret_store, usage_history, usage_probe, usage_tracking, wire_formats
 from . import profiles as profile_repo
+from .secret_store.errors import CredentialNotFoundError
 from .config import Pool, Profile, load_pool
 from .observation import AuthInvalid, ModelWindow, ProviderUnavailable, QuotaExhausted, ShortRateLimit, Unknown, UsageSnapshot, classify
 from .proxy import build_upstream_request, filter_response_headers, request_model, rewrite_model
@@ -1355,6 +1356,10 @@ class Gateway:
 
     def __init__(self, transport: Callable = real_send):
         self._lock = threading.Lock()
+        self._store_probe_lock = threading.Lock()
+        self._store_probe_at = 0.0
+        self._store_probe_result = (True, "available")
+        self._store_outage_reason: Optional[str] = None
         self._runtime: dict[str, ProfileRuntime] = {}
         self._current_profile_id: Optional[str] = None
         self._transport = transport
@@ -1517,6 +1522,43 @@ class Gateway:
         persisted = runtime_state.load()
         self._persisted_profiles: dict = persisted["profiles"]
         self._current_profile_id = persisted["current_profile_id"]
+
+    def credential_store_status(self, *, force: bool = False) -> tuple[bool, str]:
+        """Return cached daemon-wide credential-store health and record transitions."""
+        with self._store_probe_lock:
+            now = time.monotonic()
+            if force or now - self._store_probe_at >= 5.0:
+                probe = getattr(secret_store, "store_status", None)
+                self._store_probe_result = probe() if callable(probe) else (True, "available")
+                self._store_probe_at = now
+                available, reason = self._store_probe_result
+                previous = self._store_outage_reason
+                if not available and previous is None:
+                    self._store_outage_reason = reason
+                    activity.record("error", f"Credential store unavailable — {reason}")
+                elif available and previous is not None:
+                    self._store_outage_reason = None
+                    activity.record("config", "Credential store available again")
+            return self._store_probe_result
+
+    def _note_store_read_succeeded(self) -> None:
+        """A successful credential read proves recovery without another probe."""
+        with self._store_probe_lock:
+            if self._store_outage_reason is not None:
+                self._store_outage_reason = None
+                self._store_probe_result = (True, "available")
+                self._store_probe_at = time.monotonic()
+                activity.record("config", "Credential store available again")
+
+    @staticmethod
+    def _credential_store_unavailable(reason: str) -> "GatewayResult":
+        message = ("[tokenwell] Tokenwell cannot read stored account credentials: "
+                   f"{reason}. This is not a quota problem. Fix the credential store "
+                   "(on Linux: the login keyring / Secret Service in the daemon's session), "
+                   "then retry. `tokenwell doctor` shows the store status.")
+        return GatewayResult(status=503, headers={"x-should-retry": "false"},
+                             body_chunks=None, profile_id=None,
+                             error="credential_store_unavailable", error_detail=message)
 
     def _sync_snapshot(self, pool: Pool, requested_effort: Optional[str] = None,
                        requested_model: Optional[str] = None) -> PoolSnapshot:
@@ -2000,7 +2042,14 @@ class Gateway:
 
                 try:
                     credential = secret_store.get_token(profile.id)
-                except Exception:
+                    self._note_store_read_succeeded()
+                except Exception as exc:
+                    if isinstance(exc, CredentialNotFoundError):
+                        self._note_store_read_succeeded()
+                    if not isinstance(exc, CredentialNotFoundError):
+                        store_available, store_reason = self.credential_store_status()
+                        if not store_available:
+                            return self._credential_store_unavailable(store_reason)
                     # NOT QuotaExhausted, which this used to report. A credential
                     # store that will not answer is transient — a locked Keychain,
                     # a daemon started before first unlock — and says nothing about
@@ -2868,7 +2917,15 @@ class Gateway:
                 first_profile_id = profile.id
             try:
                 credential = secret_store.get_token(profile.id)
-            except Exception:
+                self._note_store_read_succeeded()
+            except Exception as exc:
+                if isinstance(exc, CredentialNotFoundError):
+                    self._note_store_read_succeeded()
+                if not isinstance(exc, CredentialNotFoundError):
+                    store_available, store_reason = self.credential_store_status()
+                    if not store_available:
+                        last_failure = f"credential_store:{store_reason}"
+                        break
                 # Transient (a locked keychain), not quota — same as handle().
                 with self._lock:
                     self._observe(profile.id, ProviderUnavailable(retry_after_seconds=None), now)
@@ -3310,9 +3367,11 @@ class Gateway:
             if last_failure == "network":
                 status, code = 502, OPENAI_ERROR_UPSTREAM_UNREACHABLE
                 message = f"Tokenwell could not reach OpenAI for {name}, the account this session is pinned to."
-            elif last_failure == "credential":
+            elif last_failure == "credential" or (last_failure or "").startswith("credential_store:"):
                 status, code = 503, OPENAI_ERROR_CODEX_UNAVAILABLE
-                message = f"Tokenwell could not read the stored credential for {name}, the account this session is pinned to."
+                message = (f"Tokenwell cannot read stored account credentials: {last_failure.split(':', 1)[1]}."
+                           if (last_failure or "").startswith("credential_store:") else
+                           f"Tokenwell could not read the stored credential for {name}, the account this session is pinned to.")
                 self._set_retry_after(error_headers, [rt] if rt is not None else [], now)
             elif pinned is None:
                 message = "The Tokenwell account this session is pinned to no longer exists."
@@ -3348,12 +3407,14 @@ class Gateway:
             spent = [rt for rt in candidates if rt.state in (ProfileState.EXHAUSTED, ProfileState.DRAINING)]
             if not enabled:
                 pass  # the 400 above: nothing here can ever serve it
-            elif last_failure == "credential" or cooling:
+            elif last_failure == "credential" or (last_failure or "").startswith("credential_store:") or cooling:
                 # Transient: a cooldown ends by itself, and the Codex CLI
                 # retries a 503. A 429 would stop the turn over seconds.
                 status, code = 503, OPENAI_ERROR_CODEX_UNAVAILABLE
                 self._set_retry_after(error_headers, cooling, now)
-                if last_failure == "credential":
+                if (last_failure or "").startswith("credential_store:"):
+                    message = f"Tokenwell cannot read stored account credentials: {last_failure.split(':', 1)[1]}."
+                elif last_failure == "credential":
                     message = "Tokenwell could not read a stored Codex/ChatGPT credential just now."
                 else:
                     message = "Every Codex/ChatGPT account in Tokenwell that can serve is briefly cooling down."

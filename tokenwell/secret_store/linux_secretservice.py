@@ -23,14 +23,11 @@ from __future__ import annotations
 import shutil
 import subprocess
 import logging
+from .errors import CredentialNotFoundError, SecretStoreError
 
 SERVICE = "tokenwell.oauth"
 LEGACY_SERVICE = "claude-unlimited.oauth"
 _LOGGER = logging.getLogger(__name__)
-
-
-class SecretStoreError(RuntimeError):
-    pass
 
 
 def _require_secret_tool() -> None:
@@ -64,7 +61,7 @@ def get_token(profile_id: str) -> str:
         return result.stdout.strip()
     old = _lookup(LEGACY_SERVICE, profile_id)
     if old.returncode != 0 or not old.stdout:
-        raise SecretStoreError(f"No stored credential found for profile {profile_id!r}.")
+        raise CredentialNotFoundError(f"No stored credential found for profile {profile_id!r}.")
     token = old.stdout.strip()
     try:
         set_token(profile_id, token)
@@ -98,6 +95,21 @@ def get_token_new(profile_id: str) -> str:
 def _lookup(service: str, profile_id: str):
     return subprocess.run(["secret-tool", "lookup", "service", service, "account", profile_id],
                           capture_output=True, text=True)
+
+
+def store_status() -> tuple[bool, str]:
+    if shutil.which("secret-tool") is None:
+        return False, "secret-tool not installed"
+    try:
+        result = subprocess.run(["secret-tool", "lookup", "service", "tokenwell.availability-probe",
+                                 "account", "probe"], capture_output=True, text=True, timeout=3)
+    except subprocess.TimeoutExpired:
+        return False, "credential store did not answer within 3 s — keyring locked?"
+    except OSError:
+        return False, "Secret Service not reachable (no session bus?)"
+    if result.returncode == 1 and not result.stderr:
+        return True, "available"
+    return False, "Secret Service not reachable (no session bus?)"
 
 
 def _clear_new_after_failed_migration(profile_id: str) -> None:

@@ -1409,6 +1409,66 @@ def test_a_keychain_failure_cools_the_profile_down_instead_of_exhausting_it(pool
     assert runtime.state != ProfileState.EXHAUSTED
 
 
+def test_unavailable_store_refuses_without_cooling_profile_and_records_once(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[
+        Profile(id=pid, name=pid, kind="oauth", priority=index, automatic=True, enabled=True)
+        for index, pid in enumerate(("a", "b", "c", "d"), 1)
+    ] + [
+        Profile(id=pid, name=pid, kind="codex", auth_mode="chatgpt_subscription",
+                automatic=True, enabled=False)
+        for pid in ("cx1", "cx2")
+    ]))
+    monkeypatch.setattr(gateway_module.secret_store, "get_token",
+                        lambda _pid: (_ for _ in ()).throw(RuntimeError("backend failed")), raising=False)
+    probes = []
+    monkeypatch.setattr(gateway_module.secret_store, "store_status",
+                        lambda: probes.append(1) or (False, "Secret Service not reachable"), raising=False)
+    gw = Gateway(transport=lambda _req: pytest.fail("transport must not run"))
+    gw._sync_snapshot(gateway_module.load_pool())
+    gw._runtime["d"].state = ProfileState.DRAINING
+    gw._runtime["d"].last_usage_percent_7d = 95.0
+    before = {pid: (rt.state, rt.cooldown_until, rt.last_usage_percent_7d)
+              for pid, rt in gw.runtime_snapshot().items()}
+
+    first = gw.handle("POST", "/v1/messages", {}, b"{}")
+    second = gw.handle("POST", "/v1/messages", {}, b"{}", forced_profile_id="a")
+    assert first.status == second.status == 503
+    assert first.headers == {"x-should-retry": "false"}
+    assert "retry-after" not in first.headers
+    assert first.error == "credential_store_unavailable"
+    assert "not a quota problem" in first.error_detail
+    after = {pid: (rt.state, rt.cooldown_until, rt.last_usage_percent_7d)
+             for pid, rt in gw.runtime_snapshot().items()}
+    assert after == before
+    assert probes == [1]
+    from tokenwell import activity
+    outage_entries = [row for row in activity.list_events(100)
+                      if "Credential store unavailable" in row.text]
+    assert len(outage_entries) == 1
+
+
+def test_store_recovery_serves_immediately_and_records_recovery(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)]))
+    available = {"value": False}
+    monkeypatch.setattr(gateway_module.secret_store, "store_status",
+                        lambda: (available["value"], "available" if available["value"] else "keyring locked"),
+                        raising=False)
+    monkeypatch.setattr(gateway_module.secret_store, "get_token",
+                        lambda _pid: "token" if available["value"] else
+                        (_ for _ in ()).throw(RuntimeError("locked")), raising=False)
+    gw = Gateway(transport=lambda _req: fake_response(200))
+    assert gw.handle("POST", "/v1/messages", {}, b"{}").status == 503
+    gw._store_probe_at -= 6
+    available["value"] = True
+    result = gw.handle("POST", "/v1/messages", {}, b"{}")
+    assert result.status == 200
+    assert gw.runtime_snapshot()["a"].state == ProfileState.ELIGIBLE
+    from tokenwell import activity
+    entries = activity.list_events(100)
+    assert sum("Credential store unavailable" in row.text for row in entries) == 1
+    assert sum("Credential store available again" in row.text for row in entries) == 1
+
+
 # --- a codex account must be able to self-heal, exactly like an oauth one ---
 
 

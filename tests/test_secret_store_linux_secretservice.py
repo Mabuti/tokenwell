@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from tokenwell.secret_store import CredentialNotFoundError
 from tokenwell.secret_store import linux_secretservice as backend
 
 
@@ -42,8 +43,26 @@ def test_get_token_calls_secret_tool_lookup_and_strips_output():
 def test_get_token_raises_when_lookup_fails():
     with patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
          patch.object(backend.subprocess, "run", return_value=_ok(stdout="", returncode=1)):
-        with pytest.raises(backend.SecretStoreError):
+        with pytest.raises(CredentialNotFoundError):
             backend.get_token("profile-1")
+
+
+def test_availability_probe_treats_empty_miss_as_available_without_writing():
+    with patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
+         patch.object(backend.subprocess, "run", return_value=_ok(returncode=1)) as run:
+        assert backend.store_status() == (True, "available")
+    assert run.call_args.args[0] == ["secret-tool", "lookup", "service",
+                                    "tokenwell.availability-probe", "account", "probe"]
+    assert run.call_args.kwargs["timeout"] == 3
+
+
+def test_availability_probe_reports_timeout_and_missing_tool():
+    import subprocess
+    with patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
+         patch.object(backend.subprocess, "run", side_effect=subprocess.TimeoutExpired("secret-tool", 3)):
+        assert backend.store_status()[0] is False
+    with patch.object(backend.shutil, "which", return_value=None):
+        assert backend.store_status() == (False, "secret-tool not installed")
 
 
 def test_missing_secret_tool_raises_clear_error_not_a_crash():

@@ -291,6 +291,15 @@ def test_status_not_running_when_inactive():
     assert s == {"installed": True, "running": False, "pid": None}
 
 
+def test_status_marks_unreachable_user_bus():
+    backend.UNIT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    backend.UNIT_PATH.write_text("unit")
+    with patch.object(backend, "_run_systemctl",
+                      return_value=MagicMock(returncode=1, stdout="",
+                                             stderr="Failed to connect to bus: No medium found")):
+        assert backend.status()["manager_reachable"] is False
+
+
 def test_start_requires_installed():
     with pytest.raises(backend.DaemonInstallerError):
         backend.start()

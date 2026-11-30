@@ -7,7 +7,9 @@ half then failed (locked Keychain, disk full, permission denial).
 
 import subprocess
 from unittest.mock import MagicMock, patch
+import pytest
 
+from tokenwell.secret_store import CredentialNotFoundError
 from tokenwell.secret_store import macos_keychain
 
 
@@ -21,6 +23,22 @@ def test_set_token_calls_add_with_update_flag_only_no_delete_first():
     assert args[:2] == ["security", "add-generic-password"]
     assert "-U" in args
     assert "delete-generic-password" not in args
+
+
+def test_get_token_raises_credential_not_found_after_both_services_miss():
+    miss = subprocess.CalledProcessError(44, ["security", "find-generic-password"])
+    with patch.object(macos_keychain, "_get_service_token", side_effect=miss), \
+         pytest.raises(CredentialNotFoundError):
+        macos_keychain.get_token("missing")
+
+
+def test_store_status_is_conservative_and_does_not_read_credentials():
+    with patch.object(macos_keychain.shutil, "which", return_value="/usr/bin/security"), \
+         patch.object(macos_keychain.subprocess, "run") as run:
+        assert macos_keychain.store_status() == (True, "available")
+    assert run.call_args.args[0] == ["security", "default-keychain"]
+    with patch.object(macos_keychain.shutil, "which", return_value=None):
+        assert macos_keychain.store_status()[0] is False
 
 
 def test_set_token_does_not_swallow_a_real_add_failure():
