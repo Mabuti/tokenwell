@@ -321,6 +321,7 @@ def test_install_port_precedence_env_var_used_when_no_explicit_flag(monkeypatch)
 
 
 def test_status_not_installed(monkeypatch, capsys):
+    _serving(monkeypatch, None)
     monkeypatch.setattr(daemon_installer, "status", lambda: {"installed": False, "running": False, "pid": None})
     assert cli.main(["status"]) == 0
     out = capsys.readouterr().out
@@ -328,18 +329,68 @@ def test_status_not_installed(monkeypatch, capsys):
 
 
 def test_status_installed_and_running(monkeypatch, capsys):
+    _serving(monkeypatch, None)
     monkeypatch.setattr(daemon_installer, "status", lambda: {"installed": True, "running": True, "pid": 999})
     assert cli.main(["status"]) == 0
     out = capsys.readouterr().out
-    assert "999" in out
-    assert "running" in out.lower()
+    assert "service reports running" in out.lower()
 
 
 def test_status_installed_not_running(monkeypatch, capsys):
+    _serving(monkeypatch, None)
     monkeypatch.setattr(daemon_installer, "status", lambda: {"installed": True, "running": False, "pid": None})
     assert cli.main(["status"]) == 0
     out = capsys.readouterr().out
     assert "not currently running" in out.lower()
+
+
+def test_status_running_service_and_health_shows_version_dashboard(monkeypatch, capsys):
+    _serving(monkeypatch, __version__)
+    monkeypatch.setattr(daemon_installer, "status", lambda: {"installed": True, "running": True, "pid": 88})
+    assert cli.main(["status", "--port", "5102"]) == 0
+    out = capsys.readouterr().out
+    assert "pid 88" in out and f"Version {__version__}" in out
+    assert "http://127.0.0.1:5102/" in out
+
+
+def test_status_service_running_without_health(monkeypatch, capsys):
+    _serving(monkeypatch, None)
+    monkeypatch.setattr(daemon_installer, "status", lambda: {"installed": True, "running": True, "pid": 88})
+    assert cli.main(["status"]) == 0
+    out = capsys.readouterr().out
+    assert "service reports running" in out.lower() and "nothing answers /health" in out
+
+
+def test_status_daemon_answers_outside_service(monkeypatch, capsys):
+    _serving(monkeypatch, "9.8.7")
+    monkeypatch.setattr(daemon_installer, "status", lambda: {"installed": True, "running": False, "pid": None})
+    assert cli.main(["status"]) == 0
+    out = capsys.readouterr().out
+    assert "version 9.8.7" in out and "requests are being served" in out
+    assert "not currently running" not in out
+
+
+def test_status_daemon_answering_when_service_not_installed(monkeypatch, capsys):
+    _serving(monkeypatch, "9.8.7")
+    monkeypatch.setattr(daemon_installer, "status", lambda: {"installed": False, "running": False, "pid": None})
+    assert cli.main(["status"]) == 0
+    out = capsys.readouterr().out
+    assert "version 9.8.7" in out and "requests are being served" in out
+    assert "Not installed as a background service" not in out
+
+
+def test_status_reports_version_mismatch_and_probe_receives_resolved_port(monkeypatch, capsys):
+    calls = []
+    def probe(host, port, timeout=1.0):
+        calls.append((host, port, timeout))
+        return "9.8.7"
+    monkeypatch.setattr(cli, "_running_version", probe)
+    monkeypatch.setattr(daemon_installer, "status", lambda: {"installed": True, "running": True, "pid": 88})
+    monkeypatch.setenv("TOKENWELL_PORT", "6001")
+    assert cli.main(["status", "--port", "5103"]) == 0
+    out = capsys.readouterr().out
+    assert "restart the daemon to pick it up" in out
+    assert calls == [(cli.LOOPBACK_HOST, 5103, 1.0)]
 
 
 def test_install_success(monkeypatch, capsys):
@@ -702,7 +753,7 @@ def test_every_port_taking_subcommand_uses_the_guarded_resolver():
 
     source = inspect.getsource(cli.main)
     assert "resolve_port(args.port)" not in source
-    assert source.count("_resolve_port_or_exit(args.port)") == 8
+    assert source.count("_resolve_port_or_exit(args.port)") == 9
 
 
 def test_a_good_port_flag_still_resolves():

@@ -285,10 +285,17 @@ def doctor(*, quiet: bool = False) -> int:
     return 0 if ok else 1
 
 
-def status() -> int:
+def status(port: int) -> int:
     _banner()
     s = daemon_installer.status()
+    running_version = _running_version(LOOPBACK_HOST, port, timeout=1.0)
     if not s["installed"]:
+        if running_version is not None:
+            print(f"A Tokenwell daemon (version {running_version}) is answering at http://{LOOPBACK_HOST}:{port}/, "
+                  "started outside the background service; requests are being served.")
+            if running_version != __version__:
+                print(f"Version {__version__} is installed; restart the daemon to pick it up.")
+            return 0
         print(
             "Not installed as a background service. Run `tokenwell install` to have "
             "it start automatically on login, or `tokenwell start` to run it in the "
@@ -296,9 +303,20 @@ def status() -> int:
         )
         return 0
     if s["running"]:
-        print(f"Installed and running — pid {s['pid']}.")
+        if running_version is None:
+            print(f"Service reports running, but nothing answers /health on port {port} (still starting, wrong port, or hung).")
+        else:
+            print(f"Installed and running — pid {s['pid']}. Version {running_version}. Dashboard: http://{LOOPBACK_HOST}:{port}/")
+            if running_version != __version__:
+                print(f"Version {__version__} is installed; restart the daemon to pick it up.")
     else:
-        print("Installed, but not currently running. Run `tokenwell service-start` to start it.")
+        if running_version is not None:
+            print(f"A Tokenwell daemon (version {running_version}) is answering at http://{LOOPBACK_HOST}:{port}/, "
+                  "started outside the background service; requests are being served.")
+            if running_version != __version__:
+                print(f"Version {__version__} is installed; restart the daemon to pick it up.")
+        else:
+            print("Installed, but not currently running. Run `tokenwell service-start` to start it.")
     return 0
 
 
@@ -2783,7 +2801,8 @@ def main(argv=None) -> int:
     start_p.add_argument("--port", type=int, default=None)
     start_p.add_argument("--quiet", action="store_true", default=argparse.SUPPRESS,
                          help="suppress the interactive launch mark")
-    sub.add_parser("status", help="check whether the daemon is running")
+    status_p = sub.add_parser("status", help="check whether the daemon is running")
+    status_p.add_argument("--port", type=int, default=None)
     doctor_p = sub.add_parser("doctor", help="verify installation and configuration")
     doctor_p.add_argument("--quiet", action="store_true", default=argparse.SUPPRESS,
                           help="suppress the interactive launch mark")
@@ -2867,7 +2886,7 @@ def main(argv=None) -> int:
     if args.cmd == "start":
         return start(_resolve_port_or_exit(args.port), quiet=args.quiet)
     if args.cmd == "status":
-        return status()
+        return status(_resolve_port_or_exit(args.port))
     if args.cmd == "doctor":
         return doctor(quiet=args.quiet)
     if args.cmd in ("add-account", "ac"):
