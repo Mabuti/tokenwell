@@ -508,9 +508,19 @@ function applyA11ySemantics(root) {
   for (const el of nodes) {
     const isSwitch = el.matches(SWITCH_SELECTOR);
     if (isSwitch) {
-      // `.off` is how this codebase stores a toggle's state, so it is also
-      // the source of truth for aria-checked.
-      el.setAttribute('aria-checked', el.classList.contains('off') ? 'false' : 'true');
+      // `.off` remains the state source for existing handlers. Keep a real
+      // native checkbox in the control so its state remains form-readable.
+      let checkbox = el.querySelector(':scope > .rt-switch-control');
+      if (!checkbox) {
+        checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'rt-switch-control';
+        checkbox.tabIndex = -1;
+        checkbox.setAttribute('aria-hidden', 'true');
+        el.prepend(checkbox);
+      }
+      checkbox.checked = !el.classList.contains('off');
+      el.setAttribute('aria-checked', checkbox.checked ? 'true' : 'false');
     }
     // A real <button> already has all of this; adding role/tabindex to one is
     // noise at best and wrong at worst.
@@ -1951,7 +1961,6 @@ function renderProfileTableRow(p) {
     // color rule (weeklyBarColor) instead of the 5h column's
     // threshold-relative one.
     const fillColor = isWeekly ? weeklyBarColor(p.status_word, pct) : barColor(p.status_word, pct, p.switch_threshold);
-    const marker = isWeekly ? '' : `<div class="bar-threshold" style="left:${Math.min(100, p.switch_threshold)}%"></div>`;
     // Only show a label word when there is a real one (a codex window
     // duration) — the column header already says "5h"/"7d" for oauth, and
     // this column is narrow.
@@ -1962,10 +1971,9 @@ function renderProfileTableRow(p) {
     const resetTitle = resetsAt ? ` title="${esc(formatResetTooltip(resetsAt))}"` : '';
     return has
       ? `<div class="bar-cell"${resetTitle}><div class="bar-label-row">${labelSpan}<span class="mono-num" style="color:${fillColor}">${pct}%</span></div>
-          <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, pct)}%;background:${fillColor}"></div>
-          ${marker}</div></div>`
+          ${_renderBarVisual(pct, isWeekly ? null : p.switch_threshold, true, fillColor, `${pct}%`, isWeekly ? '' : `${p.switch_threshold}%`)}</div>`
       : `<div class="bar-cell"${resetTitle}><div class="bar-label-row">${labelSpan}<span class="mono-num" style="color:var(--text-faint);font-size:10px;">${esc(emptyLabel || t('profile.not_observed'))}</span></div>
-          <div class="bar-track">${marker}</div></div>`;
+          ${_renderBarVisual(0, isWeekly ? null : p.switch_threshold, false, fillColor, esc(emptyLabel || t('profile.not_observed')), '')}</div>`;
   };
 
   // API keys have no session-based rate-limit window, so tokens and
@@ -2773,7 +2781,7 @@ function renderModelSplit(modelSplit) {
         return `<div class="model-row">
           <span class="model-dot" style="background:${color}"></span>
           <span class="model-name">${esc(m.model)}</span>
-          <div class="model-bar-track"><div class="model-bar-fill" data-tooltip="${tip}" style="width:${m.percent}%;background:${color}"></div></div>
+          <span class="ascii-progress" role="progressbar" aria-label="${esc(m.model)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0, Math.min(100, m.percent))}" data-tooltip="${tip}" style="--meter-fill:${color}">[${'#'.repeat(Math.round(Math.max(0, Math.min(100, m.percent)) / 10))}${'.'.repeat(10 - Math.round(Math.max(0, Math.min(100, m.percent)) / 10))}] ${m.percent}%</span>
           <span class="model-pct mono-num">${valueText(m)}</span>
         </div>`;
       }).join(''));

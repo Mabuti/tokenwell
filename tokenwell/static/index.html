@@ -1159,18 +1159,32 @@
   .banner::before, .settings-error::before, .alert::before, .connection-banner::before { content: "! "; color: var(--bad); font-weight: 700; }
   .empty, .stats-empty { border: 2px dashed var(--text-dim); text-align: center; text-transform: none; }
   .empty::first-line, .stats-empty::first-line { text-transform: uppercase; }
-  .loading::after, [data-loading="true"]::after { content: " █"; color: currentColor; animation: rune-blink 1s steps(1) infinite; }
+  .loading::after, [data-loading="true"]::after, .empty[data-i18n="empty.loading"]::after { content: " █"; color: currentColor; animation: rune-blink 1s steps(1) infinite; }
   .toggle { display: inline-flex; align-items: center; border: 1px dashed var(--text); color: var(--text); padding: 3px 6px; box-shadow: 4px 4px 0 var(--text); }
   .toggle::before { content: "[ ]"; }
   .toggle:not(.off)::before { content: "[x]"; color: var(--good); }
   .toggle-knob { display: none; }
   .modal-scrim { background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: none; }
+  .modal-scrim.open:has(~ .modal-scrim.open) { visibility: hidden; pointer-events: none; }
   .modal { border: 2px solid var(--text); box-shadow: 6px 6px 0 var(--text); }
   .modal-title { border-bottom: 2px solid var(--text); padding-bottom: 8px; }
   .ascii-progress { display: inline-block; color: var(--meter-fill, var(--accent)); font-family: var(--font); white-space: nowrap; }
   .rune-meter { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
   .rune-meter .bar-threshold-tag { color: var(--text-dim); font-size: var(--fs-micro); }
   .model-row .ascii-progress { flex: 1; min-width: 0; overflow: hidden; }
+  .stats-r .top { gap: 4px; }
+  .stats-r .top b { display: flex; align-items: baseline; flex: 1; min-width: 0; }
+  .stats-r .top b::after { content: " ................................"; overflow: hidden; color: var(--text-dim); white-space: nowrap; }
+  .stats-r .top { gap: 4px; }
+  .stats-r .top b { display: flex; align-items: baseline; flex: 1; min-width: 0; }
+  .stats-r .top b::after { content: " ................................"; overflow: hidden; color: var(--text-dim); white-space: nowrap; }
+  .rt-switch-control { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .field-group:has(> .field-label > input), .field-group:has(> .field-label + input), .field-row:has(input), .input-row:has(input) { position: relative; }
+  .field-group:has(> .field-label + input) > .field-label,
+  .field-group:has(> .field-label + select) > .field-label,
+  .field-group:has(> .field-label + textarea) > .field-label,
+  .field-row:has(> .field-label + input) > .field-label,
+  .input-row:has(> .field-label + input) > .field-label { position: absolute; z-index: 1; top: 0; left: 8px; transform: translateY(-50%); font-size: 10px; }
   .toast-icon { font-weight: 700; font-family: var(--font); }
   .toast-container { top: 16px; right: 16px; bottom: auto; }
   .toast { border: 2px solid var(--text); box-shadow: 4px 4px 0 var(--text); animation: rune-drop .35s ease-out; }
@@ -1182,7 +1196,7 @@
   .field-error { display: block; color: var(--bad); margin-top: 4px; }
   .field-error::before { content: "! "; font-weight: 700; }
   :where(button,a,input,select,textarea,[tabindex],[role="button"]):focus-visible { outline: 3px solid var(--second) !important; outline-offset: 3px; }
-  @media (prefers-reduced-motion: reduce) { .loading::after, [data-loading="true"]::after { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .loading::after, [data-loading="true"]::after, .empty[data-i18n="empty.loading"]::after { animation: none; } }
 
 </style>
 </head>

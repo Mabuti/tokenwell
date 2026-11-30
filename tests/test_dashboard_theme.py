@@ -106,6 +106,8 @@ def test_rune_components_are_rendered_by_dashboard():
     assert ".p-card::before" in html and 'data-legend="${esc(p.name)}"' in app
     assert '[aria-invalid="true"]' in html and ".field-error::before" in html
     assert "'.'.repeat" in app  # ASCII empty segment is present in the meter renderer.
+    assert "rt-switch-control" in app and "empty[data-i18n=\"empty.loading\"]::after" in html
+    assert ".stats-r .top b::after" in html and ".modal-scrim.open:has(~ .modal-scrim.open)" in html
 
 
 def test_series_color_palettes_do_not_repeat():
