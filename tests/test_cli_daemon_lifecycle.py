@@ -53,6 +53,26 @@ def test_start_when_already_running_is_a_friendly_noop(monkeypatch, capsys):
     assert "Already running" in out
 
 
+def test_start_launches_when_health_reply_has_no_version(monkeypatch, capsys):
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return b'{"status":"ok"}'
+
+    monkeypatch.setattr(cli, "_loopback_urlopen", lambda *a, **k: Response())
+    monkeypatch.setattr(cli, "_banner", lambda: None)
+    launches = []
+    monkeypatch.setattr(cli, "run_foreground", lambda **kw: launches.append(kw))
+    assert cli.main(["start"]) == 0
+    assert launches == [{"host": cli.LOOPBACK_HOST, "port": cli.DEFAULT_PORT}]
+    assert "Starting daemon" in capsys.readouterr().out
+
+
 def test_start_port_in_use_by_something_else_is_a_friendly_error(monkeypatch, capsys):
     _serving(monkeypatch, None)
 
@@ -679,6 +699,52 @@ def test_install_stops_a_daemon_already_holding_the_port(monkeypatch, capsys):
     assert cli.main(["install", "--port", "4317"]) == 0
     assert "service" in stopped and 4317 in stopped
     assert "0.0.1-old" in capsys.readouterr().out
+
+
+def test_install_does_not_stop_responder_without_health_version(monkeypatch):
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return b'{"status":"ok"}'
+
+    monkeypatch.setattr(cli, "_loopback_urlopen", lambda *a, **k: Response())
+    monkeypatch.setattr(cli, "_banner", lambda: None)
+    stopped = []
+    installs = []
+    monkeypatch.setattr(daemon_installer, "stop", lambda: stopped.append("service"))
+    monkeypatch.setattr(cli, "_stop_running_daemon", lambda *a, **k: stopped.append("process"))
+    monkeypatch.setattr(daemon_installer, "install", lambda port: installs.append(port))
+    monkeypatch.setattr(cli, "_wait_for_version", lambda *a, **k: None)
+    assert cli.install(5000) == 1
+    assert stopped == []
+    assert installs == [5000]
+
+
+def test_status_reports_nothing_answered_without_health_version(monkeypatch, capsys):
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return b'{"status":"ok"}'
+
+    monkeypatch.setattr(cli, "_loopback_urlopen", lambda *a, **k: Response())
+    monkeypatch.setattr(cli, "_banner", lambda: None)
+    monkeypatch.setattr(daemon_installer, "status", lambda: {
+        "installed": False, "running": False, "pid": None,
+    })
+    assert cli.status(5001) == 0
+    out = capsys.readouterr().out
+    assert "Nothing answered /health on port 5001." in out
+    assert "unknown" not in out.lower()
 
 
 def test_install_reports_failure_when_an_old_version_still_serves(monkeypatch, capsys):

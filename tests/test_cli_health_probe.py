@@ -62,9 +62,13 @@ def test_health_transport_and_decode_errors_mean_no_daemon(monkeypatch, exc):
     assert cli._running_version("127.0.0.1", 4317) is None
 
 
-def test_health_without_version_is_tokenwell_like_for_status(monkeypatch):
+def test_health_without_version_means_no_daemon(monkeypatch):
     monkeypatch.setattr(cli, "_loopback_urlopen", lambda *a, **k: Response(b'{"status":"ok"}'))
-    assert cli._running_version("127.0.0.1", 4317) == "unknown"
-    # Preserve the stricter contract used by existing callers.
-    monkeypatch.setattr(cli, "_loopback_urlopen", lambda *a, **k: Response(b'{"status":"ok"}'))
+    assert cli._running_version("127.0.0.1", 4317) is None
+    assert cli._probe_health("127.0.0.1", 4317) is False
+
+
+def test_health_with_non_ok_status_means_no_daemon(monkeypatch):
+    monkeypatch.setattr(cli, "_loopback_urlopen", lambda *a, **k: Response(b'{"status":"starting","version":"1.2.3"}'))
+    assert cli._running_version("127.0.0.1", 4317) is None
     assert cli._probe_health("127.0.0.1", 4317) is False

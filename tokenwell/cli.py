@@ -92,7 +92,8 @@ def _probe_health(host: str, port: int, timeout: float = 1.0) -> bool:
     try:
         with _loopback_urlopen(f"http://{host}:{port}/health", timeout=timeout) as resp:
             body = json.loads(resp.read())
-            return isinstance(body, dict) and body.get("status") == "ok" and "version" in body
+            return (isinstance(body, dict) and body.get("status") == "ok"
+                    and isinstance(body.get("version"), str) and bool(body["version"]))
     except _HEALTH_ERRORS:
         return False
 
@@ -107,8 +108,9 @@ def _running_version(host: str, port: int, timeout: float = 1.0) -> Optional[str
     try:
         with _loopback_urlopen(f"http://{host}:{port}/health", timeout=timeout) as resp:
             body = json.loads(resp.read())
-            if isinstance(body, dict) and body.get("status") == "ok":
-                return body.get("version") or "unknown"
+            if (isinstance(body, dict) and body.get("status") == "ok"
+                    and isinstance(body.get("version"), str) and body["version"]):
+                return body["version"]
     except _HEALTH_ERRORS:
         pass
     return None
@@ -2817,7 +2819,7 @@ def main(argv=None) -> int:
     start_p.add_argument("--port", type=int, default=None)
     start_p.add_argument("--quiet", action="store_true", default=argparse.SUPPRESS,
                          help="suppress the interactive launch mark")
-    status_p = sub.add_parser("status", help="check whether the daemon is running")
+    status_p = sub.add_parser("status", help="report service manager and /health probe status")
     status_p.add_argument("--port", type=int, default=None,
                           help="daemon port (resolution: flag > TOKENWELL_PORT > settings > default)")
     doctor_p = sub.add_parser("doctor", help="verify installation and configuration")
