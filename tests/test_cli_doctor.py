@@ -19,7 +19,7 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(daemon_installer, "status",
                         lambda: {"installed": False, "running": False, "pid": None})
     monkeypatch.setattr(cli.hud_installer, "is_supported", lambda: False)
-    monkeypatch.setattr("tokenwell.secret_store.store_status", lambda: (True, "available"))
+    monkeypatch.setattr("tokenwell.secret_store.store_status_detail", lambda: ("available", "available"))
     monkeypatch.setattr(cli, "_classify_health", lambda *a, **k: "nothing")
     monkeypatch.setattr(cli, "_running_version", lambda *a, **k: None)
 
@@ -31,13 +31,15 @@ def test_doctor_reports_notifications_availability(env, capsys):
 
 
 def test_doctor_marks_unavailable_credential_store_as_attention(env, monkeypatch, capsys):
-    monkeypatch.setattr("tokenwell.secret_store.store_status",
-                        lambda: (False, "keyring locked"))
+    monkeypatch.setattr("tokenwell.secret_store.store_status_detail",
+                        lambda: ("locked", "keyring locked"))
+    monkeypatch.setattr(cli, "_health_payload", lambda *a, **k: None)
     assert cli.doctor(5001) == 1
     out = capsys.readouterr().out
     assert "Credential store (this shell): NOT available — keyring locked" in out
     assert "Daemon /health on port 5001:" in out
     assert "NEEDS ATTENTION" in out
+    assert "Live proxy: not ready" in out
 
 
 def test_doctor_daemon_store_outage_is_needs_attention(env, monkeypatch, capsys):
@@ -52,10 +54,13 @@ def test_doctor_daemon_store_outage_is_needs_attention(env, monkeypatch, capsys)
                                    "reason": "locked", "checked_at": "2026-11-30T12:00:00+00:00"}}).encode()
         yield Response()
     monkeypatch.setattr(cli, "_loopback_urlopen", health)
+    monkeypatch.setattr(cli, "_health_payload", lambda *a, **k: {
+        "credential_store": {"available": False, "kind": "unreachable", "reason": "bus down"}})
     assert cli.doctor() == 1
     out = capsys.readouterr().out
     assert "Credential store (daemon): NOT available — locked" in out
     assert "checked " in out and "NEEDS ATTENTION" in out
+    assert "Live proxy: not ready" in out
 
 
 def test_doctor_reports_service_not_installed(env, monkeypatch, capsys):

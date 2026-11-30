@@ -117,6 +117,15 @@ def _probe_health(host: str, port: int, timeout: float = 1.0) -> bool:
         return False
 
 
+def _health_payload(host: str, port: int, timeout: float = 1.0):
+    try:
+        with _loopback_urlopen(f"http://{host}:{port}/health", timeout=timeout) as resp:
+            body = json.loads(resp.read())
+            return body if _is_tokenwell_health_body(body) else None
+    except _HEALTH_ERRORS:
+        return None
+
+
 def _running_version(host: str, port: int, timeout: float = 1.0) -> Optional[str]:
     """The version a daemon at host:port reports, or None if none answers.
 
@@ -249,14 +258,14 @@ def doctor(port: Optional[int] = None, *, quiet: bool = False) -> int:
     try:
         import tokenwell.secret_store as _ss
 
-        available, reason = _ss.store_status()
-        if available:
+        kind, reason = _ss.store_status_detail()
+        if kind == "available":
             print(f"Credential store (this shell): available ({_ss.BACKEND_NAME})")
         else:
             print(f"Credential store (this shell): NOT available — {reason}")
             ok = False
     except Exception as exc:
-        print(f"Credential store (this shell): MISSING — {exc}")
+        print(f"Credential store (this shell): state unknown — {exc}")
         ok = False
 
     ensure_app_dir()
@@ -286,7 +295,11 @@ def doctor(port: Optional[int] = None, *, quiet: bool = False) -> int:
     elif not launchers.missing:
         print("CLI launchers: OK — tokenwell and cu both on PATH")
 
-    print("Live proxy: ready — rotation, credential substitution, and usage tracking active.")
+    health = _health_payload(LOOPBACK_HOST, port)
+    daemon_store = health.get("credential_store") if health else None
+    print("Live proxy: {} — rotation, credential substitution, and usage tracking {}.".format(
+        "ready" if ok and (not daemon_store or daemon_store.get("available")) else "not ready",
+        "active" if ok and (not daemon_store or daemon_store.get("available")) else "may be unavailable"))
 
     if hud_installer.is_supported():
         # Also the least surprising place to repair it: someone running
@@ -1203,7 +1216,7 @@ def _ensure_daemon(port: int) -> bool:
         except Exception:
             service = {"installed": False, "running": False, "manager_reachable": False}
         if service.get("manager_reachable", True) is False:
-            print("Warning: starting daemon outside the service manager; stored credentials may be unreadable until your user session is up.",
+            print("Warning: starting outside the service manager. If no session bus is present, the daemon cannot read credentials until restarted with `tokenwell restart` after the session is up.",
                   file=sys.stderr)
         elif service.get("installed"):
             if service.get("running"):
@@ -1219,6 +1232,7 @@ def _ensure_daemon(port: int) -> bool:
                 return False
             else:
                 try:
+                    # daemon_installer.start() is a restart, so call only after status() reports not running.
                     daemon_installer.start()
                     for _ in range(30):
                         if _probe_health(LOOPBACK_HOST, port):
@@ -1233,11 +1247,11 @@ def _ensure_daemon(port: int) -> bool:
     try:
         try:
             import tokenwell.secret_store as _ss
-            available, reason = _ss.store_status()
-            if not available:
-                print(f"Warning: credential store unavailable ({reason}); requests will fail with a credential-store error until it is fixed.", file=sys.stderr)
+            kind, reason = _ss.store_status_detail()
+            if kind != "available":
+                print(f"Warning: credential store unavailable ({reason}); daemon started without a session bus stays unable to read credentials until restarted with `tokenwell restart` after the session is up.", file=sys.stderr)
         except Exception as exc:
-            print(f"Warning: credential store check failed ({exc}); requests will fail with a credential-store error until it is fixed.", file=sys.stderr)
+            print(f"Warning: credential store state is unknown ({exc}).", file=sys.stderr)
         _spawn_background_daemon(port)
     except OSError as exc:
         print(f"Could not start the daemon: {exc}", file=sys.stderr)

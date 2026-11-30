@@ -24,12 +24,12 @@ import shutil
 import subprocess
 import logging
 import re
+import os
 from .errors import CredentialNotFoundError, SecretStoreError
 
 SERVICE = "tokenwell.oauth"
 LEGACY_SERVICE = "claude-unlimited.oauth"
 _SECRET_TOOL_TIMEOUT = 5
-_SECRET_TOOL_LOOKUP_TIMEOUT = 30
 _SECRET_TOOL_WRITE_TIMEOUT = 120
 _LOGGER = logging.getLogger(__name__)
 
@@ -103,8 +103,9 @@ def get_token_new(profile_id: str) -> str:
 
 
 def _lookup(service: str, profile_id: str):
+    timeout = 30 if (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) else 5
     return _run_secret_tool(["secret-tool", "lookup", "service", service, "account", profile_id],
-                            capture_output=True, text=True, timeout=_SECRET_TOOL_LOOKUP_TIMEOUT)
+                            capture_output=True, text=True, timeout=timeout)
 
 
 def _run_secret_tool(command, **kwargs):

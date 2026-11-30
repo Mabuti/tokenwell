@@ -905,7 +905,8 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             store_status = _gateway.cached_credential_store_status()
             if store_status is not None:
                 checked_at = _gateway.credential_store_checked_at()
-                payload["credential_store"] = {"available": store_status[0], "reason": store_status[1],
+                payload["credential_store"] = {"available": store_status[0] == "available",
+                                                "kind": store_status[0], "reason": store_status[1],
                                                 "checked_at": (datetime.fromtimestamp(checked_at, timezone.utc)
                                                                .isoformat() if checked_at is not None else None)}
             self._send_json(200, payload)
@@ -2875,11 +2876,8 @@ def _oauth_refresh_loop() -> None:
     Runs for the life of the daemon process. Every call is best-effort, so
     a transient network failure can never crash the daemon."""
     while True:
-        outage_latched = getattr(_gateway, "_store_outage_reason", None) is not None
-        time.sleep(10 if outage_latched else _OAUTH_REFRESH_LOOP_INTERVAL_SECONDS)
+        time.sleep(_OAUTH_REFRESH_LOOP_INTERVAL_SECONDS)
         try:
-            if getattr(_gateway, "_store_outage_reason", None) is not None:
-                _gateway.credential_store_status(force=True)
             _gateway.runtime_snapshot()
         except Exception:
             pass

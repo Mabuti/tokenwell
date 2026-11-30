@@ -348,8 +348,9 @@ code in the terminal.
 If a "Choose password for new keyring" dialog (or similar) appears when you run
 `add-account`, cancel it and go back to step 3 — the keyring doesn't exist yet, and a
 password typed into that dialog is one nothing can supply at boot. After your next
-reboot, requests can return a credential-store error until the keyring is unlocked
-(see [Troubleshooting](#troubleshooting)).
+reboot, requests can return a credential-store error until the keyring is unlocked.
+Unreachable stores are rechecked every 10 seconds and recover within about 10 seconds
+after Secret Service responds (see [Troubleshooting](#troubleshooting)).
 
 **Updating:** From a checkout, `git pull` then `./install.sh` again —
 `tokenwell restart` on its own only restarts the code that's already installed.
@@ -1378,7 +1379,7 @@ On macOS, the credential-store check can report `available` while Keychain is lo
 If it's installed but stopped: `tokenwell service-start`. Logs are in
 `~/.tokenwell/logs/`.
 
-When the Linux credential store is unreachable, the daemon checks again every 10 seconds. After fixing it, requests can continue to fail for up to one check interval; retry after a few seconds.
+Credential-store checks have three outcomes: available, locked, or unreachable. Locked means the login keyring must be unlocked; that request fails without cooling or rotating the account. Unreachable means the daemon cannot reach the store; it latches the outage and retries every 10 seconds. After the store recovers, requests resume within about 10 seconds. Linux and WSL secret lookups wait up to 30 seconds when `DISPLAY` or `WAYLAND_DISPLAY` is set (to allow an unlock prompt), and 5 seconds without a display.
 </details>
 
 <details>

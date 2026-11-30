@@ -32,17 +32,31 @@ def test_set_token_calls_secret_tool_store_with_token_on_stdin():
 
 
 def test_get_token_calls_secret_tool_lookup_and_strips_output():
-    with patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
+    with patch.dict("os.environ", {"DISPLAY": "", "WAYLAND_DISPLAY": ""}, clear=True), \
+         patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
          patch.object(backend.subprocess, "run", return_value=_ok(stdout="secret-token\n")) as mock_run:
         result = backend.get_token("profile-1")
 
     assert result == "secret-token"
     args = mock_run.call_args.args[0]
     assert args == ["secret-tool", "lookup", "service", "tokenwell.oauth", "account", "profile-1"]
+    assert mock_run.call_args.kwargs["timeout"] == 5
+
+
+@pytest.mark.parametrize(("env", "expected"), [({"DISPLAY": ":0"}, 30),
+                                                  ({"WAYLAND_DISPLAY": "wayland-0"}, 30),
+                                                  ({"DISPLAY": "", "WAYLAND_DISPLAY": ""}, 5)])
+def test_lookup_timeout_depends_on_display(env, expected):
+    with patch.dict("os.environ", env, clear=True), \
+         patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
+         patch.object(backend.subprocess, "run", return_value=_ok(stdout="token")) as run:
+        backend.get_token("profile-1")
+    assert run.call_args.kwargs["timeout"] == expected
 
 
 def test_get_token_raises_when_lookup_fails():
-    with patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
+    with patch.dict("os.environ", {"DISPLAY": "", "WAYLAND_DISPLAY": ""}), \
+         patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
          patch.object(backend.subprocess, "run", return_value=_ok(stdout="", returncode=1)):
         with pytest.raises(CredentialNotFoundError):
             backend.get_token("profile-1")
@@ -52,7 +66,8 @@ def test_get_token_raises_store_error_for_dbus_stderr_on_either_lookup():
     for failed_lookup in (0, 1):
         responses = [_ok(returncode=1), _ok(returncode=1)]
         responses[failed_lookup].stderr = "Error connecting: No such file or directory"
-        with patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
+        with patch.dict("os.environ", {"DISPLAY": "", "WAYLAND_DISPLAY": ""}), \
+             patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
              patch.object(backend.subprocess, "run", side_effect=responses):
             with pytest.raises(backend.SecretStoreError, match="Error connecting"):
                 backend.get_token("profile-1")
@@ -79,11 +94,12 @@ def test_get_token_warning_only_on_new_lookup_still_migrates_legacy():
 
 def test_secret_tool_timeout_is_store_error():
     import subprocess
-    with patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
+    with patch.dict("os.environ", {"DISPLAY": "", "WAYLAND_DISPLAY": ""}, clear=True), \
+         patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
          patch.object(backend.subprocess, "run", side_effect=subprocess.TimeoutExpired("secret-tool", 5)) as run:
         with pytest.raises(backend.SecretStoreError, match="keyring locked"):
             backend.get_token("profile-1")
-    assert run.call_args.kwargs["timeout"] == 30
+    assert run.call_args.kwargs["timeout"] == 5
 
 
 def test_get_token_plain_misses_on_both_services_remain_not_found():
