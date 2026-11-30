@@ -1584,3 +1584,5 @@ MIT (<a href="tokenwell/static/vendor/LICENSE">license</a>).</sub>
 <br>
 If this saves you a session, <a href="https://ko-fi.com/devdock">buy me a coffee</a> ☕
 </div>
+
+Dashboard typography uses JetBrains Mono v2.304, distributed under the SIL Open Font License; see `tokenwell/static/vendor/OFL.txt`.

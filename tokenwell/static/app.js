@@ -984,7 +984,7 @@ function statsAxisLabel(iso, granularity) {
 }
 
 function statsCssVar(name) {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888';
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || 'currentColor';
 }
 
 /// Resolves a series colour to a real value: the chart library paints to canvas, where a
@@ -2543,7 +2543,7 @@ function removeProfileFromDetail() {
 
 // ---- usage by project (experimental) ----
 
-const PROJECT_COLORS = ['#43C6FF', '#FF5FA6', '#35D07F', '#FFB020', '#C97BFF', '#2FD9C4', '#FF5C5C', '#5C5C63'];
+const PROJECT_COLORS = ['--second', '--bad', '--good', '--accent', '--second', '--codex', '--bad', '--text-dim'].map(statsCssVar);
 const PROJECT_PAGE_SIZE = 10;
 
 let _lastProjects = [];
@@ -2633,7 +2633,7 @@ async function loadProjectUsage() {
 // Ordered so any two adjacent entries sit in different hue families;
 // same-family neighbors are hard to tell apart as adjacent donut slices.
 // Gray stays last as the lowest-priority overflow color.
-const MODEL_COLORS = ['#43C6FF', '#FF5FA6', '#35D07F', '#FFB020', '#C97BFF', '#2FD9C4', '#FF5C5C', '#5C5C63'];
+const MODEL_COLORS = ['--second', '--bad', '--good', '--accent', '--second', '--codex', '--bad', '--text-dim'].map(statsCssVar);
 
 function formatTokenCount(n) {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
@@ -2806,7 +2806,7 @@ function renderHeatmap(hourly) {
   setLiveHtml(el, hourly.map((v, i) => {
     const t = v / max;
     const alpha = (0.08 + t * 0.75).toFixed(2);
-    return `<div class="heat-cell" style="background:rgba(67,198,255,${alpha});animation-delay:${i * 12}ms" data-tooltip="${i}:00 · ${v}"></div>`;
+    return `<div class="heat-cell" style="background:color-mix(in srgb,var(--second) ${alpha * 100}%,transparent);animation-delay:${i * 12}ms" data-tooltip="${i}:00 · ${v}"></div>`;
   }).join(''));
 }
 
@@ -3039,7 +3039,7 @@ async function loadUsageSummary() {
 
 // ---- activity ----
 
-const CATEGORY_COLORS = { rotation: '#FFB020', session: '#43C6FF', config: '#35D07F', error: '#FF5C5C' };
+const CATEGORY_COLORS = { rotation: statsCssVar('--accent'), session: statsCssVar('--second'), config: statsCssVar('--good'), error: statsCssVar('--bad') };
 const CATEGORY_ICONS = {
   rotation: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg>',
   session: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/></svg>',
@@ -3048,7 +3048,7 @@ const CATEGORY_ICONS = {
 };
 
 function renderActivityRow(ev, { compact }) {
-  const color = CATEGORY_COLORS[ev.category] || '#6E6E76';
+  const color = CATEGORY_COLORS[ev.category] || statsCssVar('--text-dim');
   const icon = CATEGORY_ICONS[ev.category] || '';
   const fullTimestamp = esc(new Date(ev.timestamp).toLocaleString());
   const relativeTime = esc(formatPastRelative(ev.timestamp));

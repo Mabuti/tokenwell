@@ -1,0 +1,95 @@
+"""Static guardrails for the Rune Terminal dashboard theme."""
+import math
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).parents[1]
+HTML = ROOT / "tokenwell/static/index.html"
+APP = ROOT / "tokenwell/static/app.js"
+CHARTS = ROOT / "tokenwell/static/vendor/charts.css"
+PROFILES = ROOT / "tokenwell/profiles.py"
+
+
+def _tokens():
+    source = HTML.read_text()
+    dark = re.search(r":root\s*\{(.*?)\n\s*\}", source, re.S).group(1)
+    light = re.search(r"html\.light-theme,\s*\.app\.light-theme\s*\{(.*?)\n\s*\}", source, re.S).group(1)
+    def parse(block):
+        return {k: v for k, v in re.findall(r"(--[\w-]+)\s*:\s*(#[0-9A-Fa-f]{6})", block)}
+    return parse(dark), parse(light), source
+
+
+def _luminance(color):
+    channels = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in channels]
+    return .2126 * linear[0] + .7152 * linear[1] + .0722 * linear[2]
+
+
+def _contrast(a, b):
+    high, low = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (high + .05) / (low + .05)
+
+
+def test_required_theme_contrast():
+    dark, light, _ = _tokens()
+    for theme in (dark, light):
+        for key in ("--text", "--text-dim", "--accent", "--good", "--bad"):
+            for surface in ("--bg", "--bg-panel"):
+                assert _contrast(theme[key], theme[surface]) >= 4.5, (key, surface, theme)
+        assert _contrast(theme["--accent-ink"], theme["--accent"]) >= 4.5
+        assert _contrast(theme["--bg"], theme["--text"]) >= 4.5
+        for surface in ("--bg", "--bg-panel"):
+            assert _contrast(theme["--second"], theme[surface]) >= 3, ("--second", surface, theme)
+
+
+def test_no_nonzero_border_radius():
+    for path in (HTML, APP, CHARTS):
+        source = path.read_text()
+        for match in re.finditer(r"border-radius\s*:\s*([^;}]+)", source, re.I):
+            value = match.group(1).strip()
+            assert value in {"0", "0px", "0%", "0em", "0rem", "0 !important", "0px !important"}, (path, value)
+
+
+def test_colors_are_tokens_or_provider_identity():
+    dark, light, html = _tokens()
+    token_block = re.search(r":root\s*\{.*?\n\s*\}\s*html\.light-theme,\s*\.app\.light-theme\s*\{.*?\n\s*\}", html, re.S)
+    assert token_block
+    tag_colors = tuple(re.findall(r'"(#[0-9A-Fa-f]{6})"', re.search(r"_TAG_COLORS\s*=\s*\(([^)]*)\)", PROFILES.read_text()).group(1)))
+    js_tags = tuple(re.findall(r'"(#[0-9A-Fa-f]{6})"|\'(#[0-9A-Fa-f]{6})\'', re.search(r"const TAG_COLORS\s*=\s*\[([^]]*)\]", APP.read_text()).group(1)))
+    js_tags = tuple(a or b for a, b in js_tags)
+    assert js_tags == tag_colors
+    provider_colors = {"#D97757", "#C9D2D5", "#3E4A4F"}
+    for path in (HTML, APP, CHARTS):
+        source = path.read_text()
+        if path == HTML:
+            source = source[:token_block.start()] + source[token_block.end():]
+        if path == APP:
+            source = re.sub(r"const TAG_COLORS\s*=\s*\[[^]]*\]", "", source)
+        colors = set(re.findall(r"#[0-9a-fA-F]{3,8}\b", source))
+        assert colors <= provider_colors, (path, colors - provider_colors)
+        assert not re.search(r"\brgb\s*\(", source), path
+    assert dark["--claude"] == "#D97757" and dark["--codex"] == "#C9D2D5"
+    assert light["--claude"] == "#D97757" and light["--codex"] == "#3E4A4F"
+
+
+def test_fonts_are_local_and_present():
+    source = HTML.read_text()
+    faces = re.findall(r"@font-face\s*\{[^}]*\}", source, re.S)
+    assert len(faces) >= 2
+    named = []
+    for face in faces:
+        match = re.search(r"url\(['\"]([^'\"]+)['\"]\)", face)
+        assert match and match.group(1).startswith("/vendor/"), face
+        path = ROOT / "tokenwell/static" / match.group(1).lstrip("/")
+        assert path.is_file(), path
+        named.append(path)
+    assert {path.name for path in named} >= {"JetBrainsMono-Regular.woff2", "JetBrainsMono-Bold.woff2"}
+
+
+def test_dashboard_csp_is_unchanged():
+    source = (ROOT / "tokenwell/daemon.py").read_text()
+    block = re.search(r'"Content-Security-Policy"\s*:\s*\((.*?)\),', source, re.S)
+    assert block
+    actual = "".join(re.findall(r'"([^"]*)"', block.group(1)))
+    expected = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    assert actual == expected
