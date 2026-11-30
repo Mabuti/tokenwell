@@ -200,7 +200,7 @@ async function setLanguage(code, { persist } = { persist: true }) {
   renderLauncherRows();
   renderParityRows();
   renderParityGrid();
-  if (typeof _projectUsageHasLoaded !== 'undefined' && _projectUsageHasLoaded) renderProjectUsageList(_lastProjects);
+  if (typeof _projectUsageHasLoaded !== 'undefined' && _projectUsageHasLoaded && !_projectUsageShowingError) renderProjectUsageList(_lastProjects);
   // The 1M verdict is built in JS, so repaint it with the new strings too.
   if (typeof _lastContext1mPreview !== 'undefined' && _lastContext1mPreview) {
     renderContext1mVerdict(_lastContext1mPreview);
@@ -2549,10 +2549,16 @@ const PROJECT_PAGE_SIZE = 10;
 let _lastProjects = [];
 let _projectUsagePage = 1;
 let _projectUsageHasLoaded = false;
+let _projectUsageShowingError = false;
 
 function renderProjectUsageList(projects) {
   const el = document.getElementById('projectUsageList');
   if (!el) return;
+  const activeElement = document.activeElement;
+  const focusedPagerButton = activeElement && el.contains(activeElement)
+    ? activeElement.closest('.project-usage-pager [data-action^="project-page-"]')
+    : null;
+  const focusedPagerAction = focusedPagerButton ? focusedPagerButton.dataset.action : null;
   if (!projects.length) {
     setLiveHtml(el, `<div class="empty">${esc(t('empty.no_project_usage'))}</div>`);
     return;
@@ -2582,6 +2588,14 @@ function renderProjectUsageList(projects) {
       <button type="button" class="project-usage-page-btn" data-action="project-page-next" aria-label="${esc(t('project_usage.next_page'))}" ${_projectUsagePage === pageCount ? 'disabled' : ''}>${esc(t('project_usage.next'))}</button>
     </nav>` : '';
   setLiveHtml(el, rows + pager);
+  if (focusedPagerAction) {
+    const sameButton = el.querySelector(`[data-action="${focusedPagerAction}"]`);
+    const otherAction = focusedPagerAction === 'project-page-prev' ? 'project-page-next' : 'project-page-prev';
+    const focusTarget = sameButton && !sameButton.disabled
+      ? sameButton
+      : el.querySelector(`[data-action="${otherAction}"]:not(:disabled)`);
+    if (focusTarget) focusTarget.focus({ preventScroll: true });
+  }
 }
 
 document.addEventListener('click', (e) => {
@@ -2591,12 +2605,6 @@ document.addEventListener('click', (e) => {
   else if (button.dataset.action === 'project-page-next') _projectUsagePage += 1;
   else return;
   renderProjectUsageList(_lastProjects);
-  const sameButton = document.querySelector(`#projectUsageList [data-action="${button.dataset.action}"]`);
-  const otherAction = button.dataset.action === 'project-page-prev' ? 'project-page-next' : 'project-page-prev';
-  const focusTarget = sameButton && !sameButton.disabled
-    ? sameButton
-    : document.querySelector(`#projectUsageList [data-action="${otherAction}"]:not(:disabled)`);
-  if (focusTarget) focusTarget.focus({ preventScroll: true });
 });
 
 async function loadProjectUsage() {
@@ -2606,8 +2614,10 @@ async function loadProjectUsage() {
     const { projects } = await api('/api/usage/projects');
     _lastProjects = projects;
     _projectUsageHasLoaded = true;
+    _projectUsageShowingError = false;
     renderProjectUsageList(projects);
   } catch (e) {
+    _projectUsageShowingError = true;
     setLiveHtml(el, `<div class="empty">${esc(e.message)}</div>`);
   }
 }

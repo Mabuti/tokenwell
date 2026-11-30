@@ -44,18 +44,30 @@ def test_project_usage_page_is_clamped_when_project_list_shrinks():
 
 def test_language_change_renders_project_list_only_after_first_load():
     body = _function_body(_APP_JS, "setLanguage")
-    assert "if (typeof _projectUsageHasLoaded !== 'undefined' && _projectUsageHasLoaded)" in body
+    assert "if (typeof _projectUsageHasLoaded !== 'undefined' && _projectUsageHasLoaded && !_projectUsageShowingError)" in body
     assert "renderProjectUsageList(_lastProjects)" in body
     load_body = _APP_JS[_APP_JS.index("async function loadProjectUsage()") :]
     assert load_body.index("_projectUsageHasLoaded = true") < load_body.index("renderProjectUsageList(projects)")
+    assert "_projectUsageShowingError = false" in load_body
+    assert "_projectUsageShowingError = true" in load_body
 
 
-def test_pager_click_restores_focus_after_rerender():
+def test_project_usage_renderer_restores_focus_only_when_pager_had_focus():
+    body = _function_body(_APP_JS, "renderProjectUsageList")
+    assert "document.activeElement" in body
+    assert "el.contains(activeElement)" in body
+    assert "activeElement.closest('.project-usage-pager [data-action^=\"project-page-\"]')" in body
+    assert "const focusedPagerAction = focusedPagerButton ? focusedPagerButton.dataset.action : null" in body
+    assert "sameButton && !sameButton.disabled" in body
+    assert "focusTarget.focus({ preventScroll: true })" in body
+
+
+def test_pager_click_uses_renderer_focus_restore():
     start = _APP_JS.index("document.addEventListener('click', (e) => {", _APP_JS.index("function renderProjectUsageList"))
     end = _APP_JS.index("\n});", start) + len("\n});")
     body = _APP_JS[start:end]
-    assert "sameButton && !sameButton.disabled" in body
-    assert "focusTarget.focus({ preventScroll: true })" in body
+    assert "renderProjectUsageList(_lastProjects)" in body
+    assert "focus(" not in body
 
 
 def test_pager_click_renders_cached_projects_without_fetching():
