@@ -47,8 +47,25 @@ def test_get_token_raises_when_lookup_fails():
             backend.get_token("profile-1")
 
 
-def test_availability_probe_treats_empty_miss_as_available_without_writing():
+def test_get_token_raises_store_error_for_dbus_stderr_on_either_lookup():
+    for failed_lookup in (0, 1):
+        responses = [_ok(returncode=1), _ok(returncode=1)]
+        responses[failed_lookup].stderr = "Error connecting: No such file or directory"
+        with patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
+             patch.object(backend.subprocess, "run", side_effect=responses):
+            with pytest.raises(backend.SecretStoreError, match="Error connecting"):
+                backend.get_token("profile-1")
+
+
+def test_get_token_plain_misses_on_both_services_remain_not_found():
     with patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
+         patch.object(backend.subprocess, "run", side_effect=[_ok(returncode=1), _ok(returncode=1)]):
+        with pytest.raises(CredentialNotFoundError):
+            backend.get_token("profile-1")
+
+
+def test_availability_probe_treats_empty_miss_as_available_without_writing():
+    with patch.object(backend.shutil, "which", side_effect=lambda name: None if name == "gdbus" else "/usr/bin/secret-tool"), \
          patch.object(backend.subprocess, "run", return_value=_ok(returncode=1)) as run:
         assert backend.store_status() == (True, "available")
     assert run.call_args.args[0] == ["secret-tool", "lookup", "service",
@@ -63,6 +80,27 @@ def test_availability_probe_reports_timeout_and_missing_tool():
         assert backend.store_status()[0] is False
     with patch.object(backend.shutil, "which", return_value=None):
         assert backend.store_status() == (False, "secret-tool not installed")
+
+
+@pytest.mark.parametrize(("stdout", "stderr", "returncode", "expected"), [
+    ("(true,)", "", 0, (False, "login keyring is locked")),
+    ("(false,)", "", 0, (True, "available")),
+    ("", "Cannot autolaunch D-Bus", 1, (False, "Cannot autolaunch D-Bus")),
+])
+def test_dbus_probe_lock_state(stdout, stderr, returncode, expected):
+    with patch.object(backend.shutil, "which", side_effect=lambda name: "/usr/bin/" + name), \
+         patch.object(backend.subprocess, "run", return_value=_ok(stdout=stdout, returncode=returncode)) as run:
+        run.return_value.stderr = stderr
+        assert backend.store_status() == expected
+    assert run.call_args.args[0][0] == "/usr/bin/gdbus"
+    assert run.call_args.kwargs["timeout"] == 3
+
+
+def test_dbus_probe_falls_back_to_secret_tool_when_gdbus_missing():
+    with patch.object(backend.shutil, "which", side_effect=lambda name: None if name == "gdbus" else "/usr/bin/secret-tool"), \
+         patch.object(backend.subprocess, "run", return_value=_ok(returncode=1)) as run:
+        assert backend.store_status() == (True, "available")
+    assert run.call_args.args[0][0] == "secret-tool"
 
 
 def test_missing_secret_tool_raises_clear_error_not_a_crash():

@@ -901,7 +901,11 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
 
         if path == "/health":
-            self._send_json(200, {"status": "ok", "version": __version__})
+            payload = {"status": "ok", "version": __version__}
+            store_status = _gateway.cached_credential_store_status()
+            if store_status is not None:
+                payload["credential_store"] = {"available": store_status[0], "reason": store_status[1]}
+            self._send_json(200, payload)
             return
 
         if (path.rstrip("/") or "/") in _VIEW_ROUTES:

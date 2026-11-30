@@ -251,12 +251,12 @@ def doctor(port: Optional[int] = None, *, quiet: bool = False) -> int:
 
         available, reason = _ss.store_status()
         if available:
-            print(f"Credential store: available ({_ss.BACKEND_NAME})")
+            print(f"Credential store (this shell): available ({_ss.BACKEND_NAME})")
         else:
-            print(f"Credential store: NOT available — {reason}")
+            print(f"Credential store (this shell): NOT available — {reason}")
             ok = False
     except Exception as exc:
-        print(f"Secret store: MISSING — {exc}")
+        print(f"Credential store (this shell): MISSING — {exc}")
         ok = False
 
     ensure_app_dir()
@@ -316,6 +316,15 @@ def doctor(port: Optional[int] = None, *, quiet: bool = False) -> int:
                     if _classify_health(LOOPBACK_HOST, port) == "other" else "nothing answered")
     print(f"Daemon /health on port {port}: {health_state}"
           + (f" — version {health_version}" if health_version is not None else ""))
+    try:
+        with _loopback_urlopen(f"http://{LOOPBACK_HOST}:{port}/health", timeout=1.0) as response:
+            daemon_health = json.loads(response.read())
+        daemon_store = daemon_health.get("credential_store")
+        if daemon_store is not None:
+            label = "available" if daemon_store.get("available") else f"NOT available — {daemon_store.get('reason', 'unknown')}"
+            print(f"Credential store (daemon): {label}")
+    except Exception:
+        pass
     if service_status["installed"]:
         print(f"Background service: installed — {'running' if service_status['running'] else 'NOT running'}"
               + (f" (pid {service_status['pid']})" if service_status["pid"] else ""))
@@ -1208,6 +1217,13 @@ def _ensure_daemon(port: int) -> bool:
                     print(f"Could not start the installed service: {exc}", file=sys.stderr)
                     return False
     try:
+        try:
+            import tokenwell.secret_store as _ss
+            available, reason = _ss.store_status()
+            if not available:
+                print(f"Warning: credential store unavailable ({reason}); requests will fail with a credential-store error until it is fixed.", file=sys.stderr)
+        except Exception as exc:
+            print(f"Warning: credential store check failed ({exc}); requests will fail with a credential-store error until it is fixed.", file=sys.stderr)
         _spawn_background_daemon(port)
     except OSError as exc:
         print(f"Could not start the daemon: {exc}", file=sys.stderr)

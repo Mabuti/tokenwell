@@ -1358,7 +1358,8 @@ class Gateway:
         self._lock = threading.Lock()
         self._store_probe_lock = threading.Lock()
         self._store_probe_at = 0.0
-        self._store_probe_result = (True, "available")
+        self._store_probe_result = None
+        self._store_probe_inflight = False
         self._store_outage_reason: Optional[str] = None
         self._runtime: dict[str, ProfileRuntime] = {}
         self._current_profile_id: Optional[str] = None
@@ -1525,13 +1526,27 @@ class Gateway:
 
     def credential_store_status(self, *, force: bool = False) -> tuple[bool, str]:
         """Return cached daemon-wide credential-store health and record transitions."""
+        probe = getattr(secret_store, "store_status", None)
         with self._store_probe_lock:
             now = time.monotonic()
-            if force or now - self._store_probe_at >= 5.0:
-                probe = getattr(secret_store, "store_status", None)
-                self._store_probe_result = probe() if callable(probe) else (True, "available")
-                self._store_probe_at = now
-                available, reason = self._store_probe_result
+            stale = self._store_probe_result is None or force or now - self._store_probe_at >= 5.0
+            if stale and not self._store_probe_inflight:
+                self._store_probe_inflight = True
+                run_probe = True
+                cached = self._store_probe_result
+            else:
+                run_probe = False
+                cached = self._store_probe_result
+        if run_probe:
+            try:
+                result = probe() if callable(probe) else (True, "available")
+            except Exception as exc:
+                result = (False, str(exc) or "credential store probe failed")
+            with self._store_probe_lock:
+                self._store_probe_result = result
+                self._store_probe_at = time.monotonic()
+                self._store_probe_inflight = False
+                available, reason = result
                 previous = self._store_outage_reason
                 if not available and previous is None:
                     self._store_outage_reason = reason
@@ -1539,16 +1554,14 @@ class Gateway:
                 elif available and previous is not None:
                     self._store_outage_reason = None
                     activity.record("config", "Credential store available again")
-            return self._store_probe_result
+                return result
+        # A concurrent caller never waits for a potentially slow OS probe.
+        return cached if cached is not None else (True, "unknown")
 
-    def _note_store_read_succeeded(self) -> None:
-        """A successful credential read proves recovery without another probe."""
+    def cached_credential_store_status(self):
+        """Return last completed probe without triggering or waiting for one."""
         with self._store_probe_lock:
-            if self._store_outage_reason is not None:
-                self._store_outage_reason = None
-                self._store_probe_result = (True, "available")
-                self._store_probe_at = time.monotonic()
-                activity.record("config", "Credential store available again")
+            return self._store_probe_result
 
     @staticmethod
     def _credential_store_unavailable(reason: str) -> "GatewayResult":
@@ -2042,14 +2055,10 @@ class Gateway:
 
                 try:
                     credential = secret_store.get_token(profile.id)
-                    self._note_store_read_succeeded()
                 except Exception as exc:
-                    if isinstance(exc, CredentialNotFoundError):
-                        self._note_store_read_succeeded()
-                    if not isinstance(exc, CredentialNotFoundError):
-                        store_available, store_reason = self.credential_store_status()
-                        if not store_available:
-                            return self._credential_store_unavailable(store_reason)
+                    store_available, store_reason = self.credential_store_status()
+                    if not store_available:
+                        return self._credential_store_unavailable(store_reason)
                     # NOT QuotaExhausted, which this used to report. A credential
                     # store that will not answer is transient — a locked Keychain,
                     # a daemon started before first unlock — and says nothing about
@@ -2917,15 +2926,13 @@ class Gateway:
                 first_profile_id = profile.id
             try:
                 credential = secret_store.get_token(profile.id)
-                self._note_store_read_succeeded()
             except Exception as exc:
-                if isinstance(exc, CredentialNotFoundError):
-                    self._note_store_read_succeeded()
-                if not isinstance(exc, CredentialNotFoundError):
-                    store_available, store_reason = self.credential_store_status()
-                    if not store_available:
-                        last_failure = f"credential_store:{store_reason}"
-                        break
+                store_available, store_reason = self.credential_store_status()
+                if not store_available:
+                    # The prefix is an internal sentinel paired with startswith
+                    # checks in _openai_ingress_refusal; the suffix carries reason.
+                    last_failure = f"credential_store:{store_reason}"
+                    break
                 # Transient (a locked keychain), not quota — same as handle().
                 with self._lock:
                     self._observe(profile.id, ProviderUnavailable(retry_after_seconds=None), now)
@@ -3357,8 +3364,14 @@ class Gateway:
         "nothing here can ever serve you"; 429 is shown once — right only for
         "every account is out of quota"; 5xx is retried (~30 times over ~25 s
         for a 503) — right for a cooldown or a keychain hiccup that clears in
-        seconds, and for a network failure."""
+        seconds, and for a network failure. A credential-store outage is a 400
+        because the Codex CLI otherwise retries it despite showing it only once."""
         status, code, message, error_headers = 400, OPENAI_ERROR_NO_CODEX_PROFILE, _MESSAGE_NO_CODEX_PROFILE, {}
+        if (last_failure or "").startswith("credential_store:"):
+            # Codex retries 5xx aggressively but presents 400 once, verbatim.
+            message = f"Tokenwell cannot read stored account credentials: {last_failure.split(':', 1)[1]}."
+            return GatewayResult(status=400, headers={}, body_chunks=None, profile_id=None,
+                                  error=OPENAI_ERROR_BAD_REQUEST, error_detail=message)
         if forced_profile_id is not None:
             pinned = pool.get(forced_profile_id)
             name = pinned.name if pinned is not None else forced_profile_id

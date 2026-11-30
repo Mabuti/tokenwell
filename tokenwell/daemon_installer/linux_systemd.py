@@ -339,9 +339,9 @@ def status() -> dict:
 def start() -> None:
     if not is_installed():
         raise DaemonInstallerError("Not installed — run `tokenwell install` first.")
-    result = _run_systemctl("start", UNIT_NAME)
+    result = _run_systemctl("restart", UNIT_NAME)
     if result.returncode != 0:
-        raise DaemonInstallerError(f"systemctl --user start failed: {(result.stderr or result.stdout).strip()}")
+        raise DaemonInstallerError(f"systemctl --user restart failed: {(result.stderr or result.stdout).strip()}")
 
 
 def stop() -> None:

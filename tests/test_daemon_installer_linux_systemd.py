@@ -305,6 +305,14 @@ def test_start_requires_installed():
         backend.start()
 
 
+def test_start_issues_restart(monkeypatch):
+    monkeypatch.setattr(backend, "is_installed", lambda: True)
+    calls = []
+    monkeypatch.setattr(backend, "_run_systemctl", lambda *args: calls.append(args) or _ok())
+    backend.start()
+    assert calls == [("restart", backend.UNIT_NAME)]
+
+
 def test_stop_requires_installed():
     with pytest.raises(backend.DaemonInstallerError):
         backend.stop()

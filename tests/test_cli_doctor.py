@@ -35,7 +35,7 @@ def test_doctor_marks_unavailable_credential_store_as_attention(env, monkeypatch
                         lambda: (False, "keyring locked"))
     assert cli.doctor(5001) == 1
     out = capsys.readouterr().out
-    assert "Credential store: NOT available — keyring locked" in out
+    assert "Credential store (this shell): NOT available — keyring locked" in out
     assert "Daemon /health on port 5001:" in out
     assert "NEEDS ATTENTION" in out
 

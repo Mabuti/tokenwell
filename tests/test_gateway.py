@@ -1448,6 +1448,55 @@ def test_unavailable_store_refuses_without_cooling_profile_and_records_once(pool
     assert len(outage_entries) == 1
 
 
+def test_linux_no_bus_lookup_reaches_store_outage_response(pool_env, monkeypatch):
+    from tokenwell.secret_store import linux_secretservice
+    save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)]))
+    monkeypatch.setattr(linux_secretservice.shutil, "which", lambda _name: "/usr/bin/secret-tool")
+    def no_bus(*_args, **_kwargs):
+        return type("Result", (), {"returncode": 1, "stdout": "",
+                                    "stderr": "Error connecting: No such file or directory"})()
+    monkeypatch.setattr(linux_secretservice.subprocess, "run", no_bus)
+    monkeypatch.setattr(gateway_module.secret_store, "get_token", linux_secretservice.get_token)
+    monkeypatch.setattr(gateway_module.secret_store, "store_status", lambda: (False, "no session bus"), raising=False)
+    with pytest.raises(linux_secretservice.SecretStoreError, match="Error connecting"):
+        linux_secretservice.get_token("a")
+    gw = Gateway(transport=lambda _req: pytest.fail("transport must not run"))
+    gw._sync_snapshot(gateway_module.load_pool())
+    before = {pid: (rt.state, rt.cooldown_until) for pid, rt in gw.runtime_snapshot().items()}
+    result = gw.handle("POST", "/v1/messages", {}, b"{}")
+    assert result.status == 503
+    assert result.headers == {"x-should-retry": "false"}
+    assert "retry-after" not in result.headers
+    assert result.error == "credential_store_unavailable"
+    assert {pid: (rt.state, rt.cooldown_until) for pid, rt in gw.runtime_snapshot().items()} == before
+
+
+def test_probe_does_not_block_concurrent_request_threads(pool_env, monkeypatch):
+    import threading
+    save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)]))
+    entered, release = threading.Event(), threading.Event()
+    monkeypatch.setattr(gateway_module.secret_store, "get_token",
+                        lambda _pid: (_ for _ in ()).throw(RuntimeError("lookup failed")))
+    def slow_probe():
+        entered.set()
+        assert release.wait(2)
+        return False, "keyring locked"
+    monkeypatch.setattr(gateway_module.secret_store, "store_status", slow_probe, raising=False)
+    gw = Gateway(transport=lambda _req: pytest.fail("transport must not run"))
+    results = []
+    first = threading.Thread(target=lambda: results.append(gw.handle("POST", "/v1/messages", {}, b"{}")))
+    second = threading.Thread(target=lambda: results.append(gw.handle("POST", "/v1/messages", {}, b"{}")))
+    first.start()
+    assert entered.wait(1)
+    second.start()
+    second.join(1)
+    assert not second.is_alive()
+    release.set()
+    first.join(1)
+    assert not first.is_alive()
+    assert len(results) == 2
+
+
 def test_store_recovery_serves_immediately_and_records_recovery(pool_env, monkeypatch):
     save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)]))
     available = {"value": False}
@@ -1461,6 +1510,7 @@ def test_store_recovery_serves_immediately_and_records_recovery(pool_env, monkey
     assert gw.handle("POST", "/v1/messages", {}, b"{}").status == 503
     gw._store_probe_at -= 6
     available["value"] = True
+    assert gw.credential_store_status() == (True, "available")
     result = gw.handle("POST", "/v1/messages", {}, b"{}")
     assert result.status == 200
     assert gw.runtime_snapshot()["a"].state == ProfileState.ELIGIBLE

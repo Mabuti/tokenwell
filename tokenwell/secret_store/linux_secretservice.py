@@ -59,7 +59,13 @@ def get_token(profile_id: str) -> str:
     result = _lookup(SERVICE, profile_id)
     if result.returncode == 0 and result.stdout:
         return result.stdout.strip()
+    if result.stderr or result.returncode != 1:
+        raise SecretStoreError((result.stderr or result.stdout or
+                                f"secret-tool lookup exited {result.returncode}").strip())
     old = _lookup(LEGACY_SERVICE, profile_id)
+    if old.stderr or old.returncode not in (0, 1):
+        raise SecretStoreError((old.stderr or old.stdout or
+                                f"secret-tool lookup exited {old.returncode}").strip())
     if old.returncode != 0 or not old.stdout:
         raise CredentialNotFoundError(f"No stored credential found for profile {profile_id!r}.")
     token = old.stdout.strip()
@@ -98,6 +104,26 @@ def _lookup(service: str, profile_id: str):
 
 
 def store_status() -> tuple[bool, str]:
+    gdbus = shutil.which("gdbus")
+    if gdbus is not None:
+        try:
+            result = subprocess.run(
+                [gdbus, "call", "--session", "--dest", "org.freedesktop.secrets",
+                 "--object-path", "/org/freedesktop/secrets/aliases/default",
+                 "--method", "org.freedesktop.DBus.Properties.Get",
+                 "org.freedesktop.Secret.Collection", "Locked"],
+                capture_output=True, text=True, timeout=3)
+        except subprocess.TimeoutExpired:
+            return False, "Secret Service did not answer within 3 s"
+        except OSError:
+            return False, "Secret Service not reachable (no session bus?)"
+        if result.returncode != 0:
+            return False, (result.stderr or "Secret Service not reachable").strip()
+        if "true" in result.stdout.lower():
+            return False, "login keyring is locked"
+        if "false" in result.stdout.lower():
+            return True, "available"
+        return False, "Secret Service returned an unreadable Locked property"
     if shutil.which("secret-tool") is None:
         return False, "secret-tool not installed"
     try:

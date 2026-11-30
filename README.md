@@ -323,10 +323,10 @@ the service wasn't registered and step 3 has nothing to attach to. Check
 `tokenwell install` before going on.
 
 The dashboard usually won't open by itself under WSL (no `xdg-open` on a stock distro) —
-open the printed URL in a Windows browser. `tokenwell doctor` checks whether
-the credential store answers from the daemon's environment; it does not read
-or display any stored credential. Use `tokenwell doctor --port N` when the
-daemon is configured on a non-default port.
+open the printed URL in a Windows browser. `tokenwell doctor` reports
+credential-store status in this shell and, when reachable, the daemon's last
+cached check; it does not read or display any stored credential. Use
+`tokenwell doctor --port N` when the daemon is configured on a non-default port.
 
 **3. Make the keyring unlock itself.** Credentials live in the Linux Secret Service, and
 after every reboot the login keyring may be unavailable to a daemon started

@@ -1075,9 +1075,10 @@ def test_store_outage_reason_is_in_openai_ingress_credential_error(pool_env, mon
     monkeypatch.setattr(gateway_module, "secret_store", UnreachableStore())
     gw = Gateway(transport=_no_transport)
     result = gw.handle("POST", "/v1/responses", _session("s1"), BODY)
-    assert result.status == 503
-    assert result.error == gateway_module.OPENAI_ERROR_CODEX_UNAVAILABLE
+    assert result.status == 400
+    assert result.error == gateway_module.OPENAI_ERROR_BAD_REQUEST
     assert "Secret Service not reachable" in result.error_detail
+    assert "retry-after" not in result.headers
     assert up.requests == []
 
 
