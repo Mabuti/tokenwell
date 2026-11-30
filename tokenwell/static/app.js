@@ -200,7 +200,7 @@ async function setLanguage(code, { persist } = { persist: true }) {
   renderLauncherRows();
   renderParityRows();
   renderParityGrid();
-  if (typeof _projectUsageHasLoaded !== 'undefined' && _projectUsageHasLoaded && !_projectUsageShowingError) renderProjectUsageList(_lastProjects);
+  if (typeof _projectUsageHasLoaded !== 'undefined' && typeof rerenderProjectUsage === 'function') rerenderProjectUsage();
   // The 1M verdict is built in JS, so repaint it with the new strings too.
   if (typeof _lastContext1mPreview !== 'undefined' && _lastContext1mPreview) {
     renderContext1mVerdict(_lastContext1mPreview);
@@ -2551,6 +2551,11 @@ let _projectUsagePage = 1;
 let _projectUsageHasLoaded = false;
 let _projectUsageShowingError = false;
 
+function rerenderProjectUsage() {
+  if (!_projectUsageHasLoaded || _projectUsageShowingError) return;
+  renderProjectUsageList(_lastProjects);
+}
+
 function renderProjectUsageList(projects) {
   const el = document.getElementById('projectUsageList');
   if (!el) return;
@@ -2588,6 +2593,7 @@ function renderProjectUsageList(projects) {
       <button type="button" class="project-usage-page-btn" data-action="project-page-next" aria-label="${esc(t('project_usage.next_page'))}" ${_projectUsagePage === pageCount ? 'disabled' : ''}>${esc(t('project_usage.next'))}</button>
     </nav>` : '';
   setLiveHtml(el, rows + pager);
+  // setLiveHtml can replace pager nodes when structure changes; restore focus only if a pager button had focus before render.
   if (focusedPagerAction) {
     const sameButton = el.querySelector(`[data-action="${focusedPagerAction}"]`);
     const otherAction = focusedPagerAction === 'project-page-prev' ? 'project-page-next' : 'project-page-prev';
@@ -2604,7 +2610,7 @@ document.addEventListener('click', (e) => {
   if (button.dataset.action === 'project-page-prev') _projectUsagePage -= 1;
   else if (button.dataset.action === 'project-page-next') _projectUsagePage += 1;
   else return;
-  renderProjectUsageList(_lastProjects);
+  rerenderProjectUsage();
 });
 
 async function loadProjectUsage() {
@@ -4828,7 +4834,7 @@ document.querySelectorAll('.mini-metric-opt').forEach((el) => {
     const target = el.closest('.mini-metric-toggle').dataset.metricTarget;
     applyMetricMode(target, el.dataset.metricChoice);
     if (target === 'model') renderModelSplit(_lastModelSplit);
-    else if (target === 'project') renderProjectUsageList(_lastProjects);
+    else if (target === 'project') rerenderProjectUsage();
     else if (target === 'account' && _lastAccountUsage) {
       renderAccountUsageChart(_lastAccountUsage.dailyTotals, _lastAccountUsage.profileColors, _lastAccountUsage.profileNames);
     }
