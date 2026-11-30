@@ -11,6 +11,7 @@ from tokenwell.config import Pool, Profile, save_pool
 from tokenwell.gateway import Gateway
 from tokenwell.observation import AuthInvalid, UsageSnapshot
 from tokenwell.router import ProfileState
+from tokenwell.secret_store import CredentialNotFoundError
 from tokenwell.upstream import UpstreamResponse
 
 
@@ -1448,6 +1449,35 @@ def test_unavailable_store_refuses_without_cooling_profile_and_records_once(pool
     assert len(outage_entries) == 1
 
 
+def test_clean_missing_credential_never_probes_daemon_store(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)]))
+    monkeypatch.setattr(gateway_module.secret_store, "get_token",
+                        lambda _pid: (_ for _ in ()).throw(CredentialNotFoundError("missing")))
+    probes = []
+    monkeypatch.setattr(gateway_module.secret_store, "store_status",
+                        lambda: probes.append(1) or (False, "locked"), raising=False)
+    gw = Gateway(transport=lambda _req: pytest.fail("transport must not run"))
+    result = gw.handle("POST", "/v1/messages", {}, b"{}")
+    assert result.error != "credential_store_unavailable"
+    assert probes == []
+
+
+def test_store_failure_after_available_probe_forces_fresh_probe(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)]))
+    reads = {"fail": False}
+    probes = []
+    monkeypatch.setattr(gateway_module.secret_store, "get_token", lambda _pid:
+                        (_ for _ in ()).throw(RuntimeError("backend failed")) if reads["fail"] else "tok-a")
+    monkeypatch.setattr(gateway_module.secret_store, "store_status",
+                        lambda: probes.append(1) or (True, "available"), raising=False)
+    gw = Gateway(transport=lambda _req: fake_response(200))
+    assert gw.credential_store_status(force=True) == (True, "available")
+    reads["fail"] = True
+    result = gw.handle("POST", "/v1/messages", {}, b"{}")
+    assert result.status == 429 or result.status == 503
+    assert probes == [1, 1]
+
+
 def test_linux_no_bus_lookup_reaches_store_outage_response(pool_env, monkeypatch):
     from tokenwell.secret_store import linux_secretservice
     save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)]))
@@ -1471,7 +1501,7 @@ def test_linux_no_bus_lookup_reaches_store_outage_response(pool_env, monkeypatch
     assert {pid: (rt.state, rt.cooldown_until) for pid, rt in gw.runtime_snapshot().items()} == before
 
 
-def test_probe_does_not_block_concurrent_request_threads(pool_env, monkeypatch):
+def test_concurrent_first_store_failures_share_probe_and_all_get_503(pool_env, monkeypatch):
     import threading
     save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)]))
     entered, release = threading.Event(), threading.Event()
@@ -1489,12 +1519,13 @@ def test_probe_does_not_block_concurrent_request_threads(pool_env, monkeypatch):
     first.start()
     assert entered.wait(1)
     second.start()
-    second.join(1)
-    assert not second.is_alive()
+    second.join(0.1)
+    assert second.is_alive()
     release.set()
     first.join(1)
     assert not first.is_alive()
     assert len(results) == 2
+    assert [result.status for result in results] == [503, 503]
 
 
 def test_store_recovery_serves_immediately_and_records_recovery(pool_env, monkeypatch):

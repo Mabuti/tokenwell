@@ -27,6 +27,7 @@ from .errors import CredentialNotFoundError, SecretStoreError
 
 SERVICE = "tokenwell.oauth"
 LEGACY_SERVICE = "claude-unlimited.oauth"
+_SECRET_TOOL_TIMEOUT = 5
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -43,7 +44,7 @@ def _require_secret_tool() -> None:
 
 def set_token(profile_id: str, token: str) -> None:
     _require_secret_tool()
-    result = subprocess.run(
+    result = _run_secret_tool(
         ["secret-tool", "store", "--label", f"Tokenwell: {profile_id}",
          "service", SERVICE, "account", profile_id],
         input=token, capture_output=True, text=True,
@@ -59,11 +60,11 @@ def get_token(profile_id: str) -> str:
     result = _lookup(SERVICE, profile_id)
     if result.returncode == 0 and result.stdout:
         return result.stdout.strip()
-    if result.stderr or result.returncode != 1:
+    if _is_store_error(result.stderr) or result.returncode != 1:
         raise SecretStoreError((result.stderr or result.stdout or
                                 f"secret-tool lookup exited {result.returncode}").strip())
     old = _lookup(LEGACY_SERVICE, profile_id)
-    if old.stderr or old.returncode not in (0, 1):
+    if _is_store_error(old.stderr) or old.returncode not in (0, 1):
         raise SecretStoreError((old.stderr or old.stdout or
                                 f"secret-tool lookup exited {old.returncode}").strip())
     if old.returncode != 0 or not old.stdout:
@@ -83,8 +84,8 @@ def get_token(profile_id: str) -> str:
         _LOGGER.warning("Tokenwell could not complete legacy secret migration for profile %s: %s",
                         profile_id, exc)
         return token
-    subprocess.run(["secret-tool", "clear", "service", LEGACY_SERVICE, "account", profile_id],
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    _run_secret_tool(["secret-tool", "clear", "service", LEGACY_SERVICE, "account", profile_id],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return token
 
 
@@ -99,8 +100,24 @@ def get_token_new(profile_id: str) -> str:
 
 
 def _lookup(service: str, profile_id: str):
-    return subprocess.run(["secret-tool", "lookup", "service", service, "account", profile_id],
-                          capture_output=True, text=True)
+    return _run_secret_tool(["secret-tool", "lookup", "service", service, "account", profile_id],
+                            capture_output=True, text=True)
+
+
+def _run_secret_tool(command, **kwargs):
+    try:
+        return subprocess.run(command, timeout=_SECRET_TOOL_TIMEOUT, **kwargs)
+    except subprocess.TimeoutExpired as exc:
+        raise SecretStoreError("credential store did not answer — keyring locked?") from exc
+
+
+def _is_store_error(stderr: str) -> bool:
+    text = (stderr or "").lower()
+    return any(marker in text for marker in (
+        "cannot autolaunch dbus", "failed to connect", "error connecting", "no such file or directory",
+        "could not connect", "no secret service", "timed out", "timeout", "org.freedesktop.dbus.error.",
+        "org.freedesktop.secret", "secret-tool: command not found",
+    ))
 
 
 def store_status() -> tuple[bool, str]:
@@ -118,12 +135,21 @@ def store_status() -> tuple[bool, str]:
         except OSError:
             return False, "Secret Service not reachable (no session bus?)"
         if result.returncode != 0:
-            return False, (result.stderr or "Secret Service not reachable").strip()
+            error = (result.stderr or "Secret Service not reachable").strip()
+            if _missing_default_alias(error):
+                return _secret_tool_probe()
+            if _bus_unavailable(error):
+                return False, error
+            return _secret_tool_probe()
         if "true" in result.stdout.lower():
             return False, "login keyring is locked"
         if "false" in result.stdout.lower():
             return True, "available"
-        return False, "Secret Service returned an unreadable Locked property"
+        return _secret_tool_probe()
+    return _secret_tool_probe()
+
+
+def _secret_tool_probe() -> tuple[bool, str]:
     if shutil.which("secret-tool") is None:
         return False, "secret-tool not installed"
     try:
@@ -133,16 +159,34 @@ def store_status() -> tuple[bool, str]:
         return False, "credential store did not answer within 3 s — keyring locked?"
     except OSError:
         return False, "Secret Service not reachable (no session bus?)"
-    if result.returncode == 1 and not result.stderr:
-        return True, "available"
-    return False, "Secret Service not reachable (no session bus?)"
+    if _is_store_error(result.stderr):
+        return False, (result.stderr or "Secret Service not reachable (no session bus?)").strip()
+    # An absent probe item and non-connectivity provider responses both prove
+    # that the D-Bus call reached a store; neither establishes an outage.
+    return True, "available"
+
+
+def _missing_default_alias(error: str) -> bool:
+    lowered = error.lower()
+    return any(marker in lowered for marker in (
+        "unknownobject", "unknownmethod", "unknown object", "unknown method",
+        "no such object", "does not exist",
+    ))
+
+
+def _bus_unavailable(error: str) -> bool:
+    lowered = error.lower()
+    return any(marker in lowered for marker in (
+        "cannot autolaunch dbus", "cannot autolaunch d-bus", "failed to connect", "error connecting",
+        "no such file or directory", "no secret service", "timed out", "timeout",
+    ))
 
 
 def _clear_new_after_failed_migration(profile_id: str) -> None:
     command = ["secret-tool", "clear", "service", SERVICE, "account", profile_id]
     for _attempt in range(2):
         try:
-            result = subprocess.run(command, capture_output=True, text=True)
+            result = _run_secret_tool(command, capture_output=True, text=True)
             remaining = _lookup(SERVICE, profile_id)
             if (result.returncode == 0 and
                     (remaining.returncode != 0 or not remaining.stdout)):
@@ -156,8 +200,8 @@ def delete_token(profile_id: str) -> None:
     if shutil.which("secret-tool") is None:
         return  # nothing to delete if the tool (and so the store) isn't even present
     for service in (SERVICE, LEGACY_SERVICE):
-        subprocess.run(["secret-tool", "clear", "service", service, "account", profile_id],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        _run_secret_tool(["secret-tool", "clear", "service", service, "account", profile_id],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def has_token(profile_id: str) -> bool:

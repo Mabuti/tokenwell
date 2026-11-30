@@ -57,6 +57,25 @@ def test_get_token_raises_store_error_for_dbus_stderr_on_either_lookup():
                 backend.get_token("profile-1")
 
 
+def test_get_token_warning_only_on_new_lookup_still_migrates_legacy():
+    responses = [_ok(returncode=1), _ok(stdout="legacy-token\n"), _ok(),
+                 _ok(stdout="legacy-token\n"), _ok()]
+    responses[0].stderr = "(process:1): GLib-GIO-WARNING **: warning only"
+    with patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
+         patch.object(backend.subprocess, "run", side_effect=responses) as run:
+        assert backend.get_token("profile-1") == "legacy-token"
+    assert [call.args[0][1] for call in run.call_args_list] == ["lookup", "lookup", "store", "lookup", "clear"]
+
+
+def test_secret_tool_timeout_is_store_error():
+    import subprocess
+    with patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
+         patch.object(backend.subprocess, "run", side_effect=subprocess.TimeoutExpired("secret-tool", 5)) as run:
+        with pytest.raises(backend.SecretStoreError, match="keyring locked"):
+            backend.get_token("profile-1")
+    assert run.call_args.kwargs["timeout"] == 5
+
+
 def test_get_token_plain_misses_on_both_services_remain_not_found():
     with patch.object(backend.shutil, "which", return_value="/usr/bin/secret-tool"), \
          patch.object(backend.subprocess, "run", side_effect=[_ok(returncode=1), _ok(returncode=1)]):
@@ -101,6 +120,18 @@ def test_dbus_probe_falls_back_to_secret_tool_when_gdbus_missing():
          patch.object(backend.subprocess, "run", return_value=_ok(returncode=1)) as run:
         assert backend.store_status() == (True, "available")
     assert run.call_args.args[0][0] == "secret-tool"
+
+
+def test_dbus_probe_missing_default_alias_falls_back_to_secret_tool():
+    alias_error = _ok(returncode=1)
+    alias_error.stderr = "org.freedesktop.DBus.Error.UnknownObject: no default collection"
+    with patch.object(backend.shutil, "which", side_effect=lambda name: "/usr/bin/" + name), \
+         patch.object(backend.subprocess, "run", side_effect=[
+             alias_error, _ok(returncode=1),
+         ]) as run:
+        assert backend.store_status() == (True, "available")
+    assert run.call_count == 2
+    assert run.call_args_list[1].args[0][0] == "secret-tool"
 
 
 def test_missing_secret_tool_raises_clear_error_not_a_crash():

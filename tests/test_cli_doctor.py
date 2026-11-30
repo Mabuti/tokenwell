@@ -40,6 +40,24 @@ def test_doctor_marks_unavailable_credential_store_as_attention(env, monkeypatch
     assert "NEEDS ATTENTION" in out
 
 
+def test_doctor_daemon_store_outage_is_needs_attention(env, monkeypatch, capsys):
+    import json
+    from contextlib import contextmanager
+    monkeypatch.setattr(cli, "_running_version", lambda *a, **k: "1.2.3")
+    @contextmanager
+    def health(*_args, **_kwargs):
+        class Response:
+            def read(self):
+                return json.dumps({"credential_store": {"available": False,
+                                   "reason": "locked", "checked_at": "2026-11-30T12:00:00+00:00"}}).encode()
+        yield Response()
+    monkeypatch.setattr(cli, "_loopback_urlopen", health)
+    assert cli.doctor() == 1
+    out = capsys.readouterr().out
+    assert "Credential store (daemon): NOT available — locked" in out
+    assert "checked " in out and "NEEDS ATTENTION" in out
+
+
 def test_doctor_reports_service_not_installed(env, monkeypatch, capsys):
     monkeypatch.setattr(daemon_installer, "status", lambda: {"installed": False, "running": False, "pid": None})
     monkeypatch.setattr(cli, "_running_version", lambda *a, **k: None)

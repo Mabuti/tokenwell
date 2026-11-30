@@ -322,7 +322,17 @@ def doctor(port: Optional[int] = None, *, quiet: bool = False) -> int:
         daemon_store = daemon_health.get("credential_store")
         if daemon_store is not None:
             label = "available" if daemon_store.get("available") else f"NOT available — {daemon_store.get('reason', 'unknown')}"
-            print(f"Credential store (daemon): {label}")
+            checked_at = daemon_store.get("checked_at")
+            age = ""
+            if checked_at:
+                try:
+                    checked = datetime.fromisoformat(checked_at.replace("Z", "+00:00"))
+                    age = f" — checked {max(0, int((datetime.now(timezone.utc) - checked).total_seconds()))}s ago"
+                except (TypeError, ValueError):
+                    pass
+            print(f"Credential store (daemon): {label}{age}")
+            if not daemon_store.get("available"):
+                ok = False
     except Exception:
         pass
     if service_status["installed"]:

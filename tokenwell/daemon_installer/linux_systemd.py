@@ -337,6 +337,8 @@ def status() -> dict:
 
 
 def start() -> None:
+    # Restart-not-start: `start` is used by the public CLI to pick up changed
+    # configuration even when the unit is already active.
     if not is_installed():
         raise DaemonInstallerError("Not installed — run `tokenwell install` first.")
     result = _run_systemctl("restart", UNIT_NAME)
