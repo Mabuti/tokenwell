@@ -292,7 +292,8 @@ def status(port: int) -> int:
     if not s["installed"]:
         if running_version is not None:
             print(f"A Tokenwell daemon (version {running_version}) is answering at http://{LOOPBACK_HOST}:{port}/, "
-                  "started outside the background service; requests are being served.")
+                  "though no background service is installed. Request success depends on accounts "
+                  "and stored credentials; run `tokenwell doctor`.")
             if running_version != __version__:
                 print(f"Version {__version__} is installed; restart the daemon to pick it up.")
             return 0
@@ -312,7 +313,8 @@ def status(port: int) -> int:
     else:
         if running_version is not None:
             print(f"A Tokenwell daemon (version {running_version}) is answering at http://{LOOPBACK_HOST}:{port}/, "
-                  "started outside the background service; requests are being served.")
+                  "but the service manager does not report it running. Request success depends on accounts "
+                  "and stored credentials; run `tokenwell doctor`.")
             if running_version != __version__:
                 print(f"Version {__version__} is installed; restart the daemon to pick it up.")
         else:
@@ -2802,7 +2804,8 @@ def main(argv=None) -> int:
     start_p.add_argument("--quiet", action="store_true", default=argparse.SUPPRESS,
                          help="suppress the interactive launch mark")
     status_p = sub.add_parser("status", help="check whether the daemon is running")
-    status_p.add_argument("--port", type=int, default=None)
+    status_p.add_argument("--port", type=int, default=None,
+                          help="daemon port (resolution: flag > TOKENWELL_PORT > settings > default)")
     doctor_p = sub.add_parser("doctor", help="verify installation and configuration")
     doctor_p.add_argument("--quiet", action="store_true", default=argparse.SUPPRESS,
                           help="suppress the interactive launch mark")

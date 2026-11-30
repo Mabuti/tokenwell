@@ -361,12 +361,15 @@ def test_status_service_running_without_health(monkeypatch, capsys):
     assert "service reports running" in out.lower() and "nothing answers /health" in out
 
 
-def test_status_daemon_answers_outside_service(monkeypatch, capsys):
+def test_status_daemon_answers_but_service_manager_reports_not_running(monkeypatch, capsys):
     _serving(monkeypatch, "9.8.7")
     monkeypatch.setattr(daemon_installer, "status", lambda: {"installed": True, "running": False, "pid": None})
     assert cli.main(["status"]) == 0
     out = capsys.readouterr().out
-    assert "version 9.8.7" in out and "requests are being served" in out
+    assert "version 9.8.7" in out and "answering at http://127.0.0.1:" in out
+    assert "service manager does not report it running" in out
+    assert "depends on accounts and stored credentials" in out and "tokenwell doctor" in out
+    assert "requests are being served" not in out and "started outside" not in out
     assert "not currently running" not in out
 
 
@@ -375,8 +378,18 @@ def test_status_daemon_answering_when_service_not_installed(monkeypatch, capsys)
     monkeypatch.setattr(daemon_installer, "status", lambda: {"installed": False, "running": False, "pid": None})
     assert cli.main(["status"]) == 0
     out = capsys.readouterr().out
-    assert "version 9.8.7" in out and "requests are being served" in out
+    assert "version 9.8.7" in out and "answering at http://127.0.0.1:" in out
+    assert "depends on accounts and stored credentials" in out and "tokenwell doctor" in out
+    assert "requests are being served" not in out
     assert "Not installed as a background service" not in out
+
+
+def test_status_help_describes_port_resolution_order(capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["status", "--help"])
+    assert exc.value.code == 0
+    out = capsys.readouterr().out
+    assert "flag > TOKENWELL_PORT > settings > default" in " ".join(out.split())
 
 
 def test_status_reports_version_mismatch_and_probe_receives_resolved_port(monkeypatch, capsys):
