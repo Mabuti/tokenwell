@@ -56,7 +56,7 @@ def test_border_contrast():
     for name, theme in (("dark", dark), ("light", light)):
         for surface in ("--bg", "--bg-panel"):
             assert _contrast(theme["--border-control"], theme[surface]) >= 3, (name, "--border-control", surface, theme)
-        assert _contrast(theme["--border"], theme["--bg-panel"]) >= 1.3, (name, "--border", "--bg-panel", theme)
+            assert _contrast(theme["--border"], theme[surface]) >= 1.3, (name, "--border", surface, theme)
 
 
 def test_border_radius_uses_token_except_square_marks():
@@ -80,8 +80,23 @@ def test_borders_do_not_use_text_colour():
         source = path.read_text()
         if path == HTML:
             source = _without_brand_logo(source)
-            source = re.sub(r"\.page-title(?:::after)?\s*\{[^}]*\}", "", source)
-        assert not re.search(r"\bborder(?:-(?:top|right|bottom|left|color))?\s*:[^;}]*var\(--text\s*\)", source, re.I), path
+        for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", source):
+            for prop, value in re.findall(r"([\w-]+)\s*:\s*([^;]+)", body):
+                if re.fullmatch(r"border(?:-[\w-]+)?|outline", prop, re.I) and re.search(r"var\(\s*--text\s*\)", value, re.I):
+                    assert selector.strip() == ".page-title::after", (path, selector.strip(), prop, value)
+
+
+def test_network_code_boxes_never_truncate_or_force_single_line():
+    source = HTML.read_text()
+    rules = re.findall(r"([^{}]+)\{([^{}]*)\}", source)
+    code_box_rules = [body for selector, body in rules
+                      if re.search(r"\.code-row\s+code(?:\b|\s*[,.:#])", selector)
+                      and ".cmd-row" not in selector]
+    assert code_box_rules
+    for body in code_box_rules:
+        assert not re.search(r"text-overflow\s*:\s*ellipsis", body, re.I), body
+        assert not re.search(r"white-space\s*:\s*nowrap", body, re.I), body
+    assert re.search(r"\.code-row\s+code\s*\{[^}]*white-space\s*:\s*pre-wrap", source, re.S)
 
 
 def test_colors_are_tokens_or_provider_identity():
