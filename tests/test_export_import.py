@@ -174,6 +174,40 @@ def test_pre_pool_import_keeps_automatic_and_manual_accounts_separate(env):
     assert manual.id not in pool.settings.rotation_pools["claude"]["order"]
 
 
+def test_legacy_bundle_uses_config_migration_order_for_both_pools(env):
+    local = profile_repo.create_profile(name="Local", kind="oauth", credential="local-token-long",
+                                        account_uuid="local-uuid")
+    parsed = ei.ParsedBundle(profiles=[
+        {"name": "O2", "kind": "oauth", "priority": 3, "automatic": True,
+         "account_uuid": "u-o2", "credential": "tok-o2-long-long"},
+        {"name": "CX", "kind": "codex", "priority": 2, "automatic": True,
+         "account_uuid": "acct-cx", "codex_user_id": "user-cx",
+         "credential": _codex_encoded("acct-cx", user_id="user-cx")},
+        {"name": "O1", "kind": "oauth", "priority": 1, "automatic": True,
+         "account_uuid": "u-o1", "credential": "tok-o1-long-long"},
+        {"name": "M", "kind": "oauth", "priority": 1, "automatic": False,
+         "account_uuid": "u-m", "credential": "tok-m-long-long"},
+        {"name": "CM", "kind": "codex", "priority": 1, "automatic": False,
+         "account_uuid": "acct-cm", "codex_user_id": "user-cm",
+         "credential": _codex_encoded("acct-cm", user_id="user-cm")},
+    ], settings=None, activity=None)
+    ei.apply_import(parsed, import_profiles=True, import_settings=False)
+    pool = load_pool()
+    names = {p.id: p.name for p in pool.profiles}
+    assert [names[i] for i in pool.settings.rotation_pools["claude"]["order"]] == [
+        "Local", "O1", "CX", "O2"]
+    assert [names[i] for i in pool.settings.rotation_pools["codex"]["order"]] == ["CX"]
+    assert local.id == pool.settings.rotation_pools["claude"]["order"][0]
+    assert all(names[i] not in {"M", "CM"}
+               for config in pool.settings.rotation_pools.values() for i in config["order"])
+
+
+def test_legacy_settings_import_preserves_distribute_as_claude_rotate(env):
+    parsed = ei.ParsedBundle(profiles=[], settings={"distribute_sessions_default": True}, activity=None)
+    ei.apply_import(parsed, import_profiles=False, import_settings=True)
+    assert load_pool().settings.rotation_pools["claude"]["strategy"] == "rotate"
+
+
 def test_settings_only_import_preserves_existing_rotation_members(env):
     profile = profile_repo.create_profile(name="Member", kind="oauth", credential="member-token-long", account_uuid="member-uuid")
     before = load_pool().settings.rotation_pools["claude"]["order"]

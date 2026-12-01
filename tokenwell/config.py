@@ -670,13 +670,7 @@ def load_pool() -> Pool:
     old_profiles = data.get("profiles", [])
     migration = "rotation_pools" not in settings_data
     if migration:
-        by_priority = sorted(enumerate(profiles), key=lambda row: (row[1].priority, row[0]))
-        claude_ids = [p.id for _, p in by_priority if p.automatic and p.kind in ROTATION_POOL_ALLOWED_KINDS["claude"]]
-        codex_ids = [p.id for _, p in by_priority if p.automatic and p.kind in ROTATION_POOL_ALLOWED_KINDS["codex"]]
-        rotation_pools = {
-            "claude": {"order": claude_ids, "strategy": "rotate" if settings_data.get("distribute_sessions_default") is True else "fill_first"},
-            "codex": {"order": codex_ids, "strategy": "fill_first"},
-        }
+        rotation_pools = _migrate_rotation_pools(profiles, settings_data.get("distribute_sessions_default") is True)
     else:
         rotation_pools = settings_data.get("rotation_pools")
     if not isinstance(rotation_pools, dict):
@@ -726,7 +720,6 @@ def load_pool() -> Pool:
         context_1m=(settings_data.get("context_1m")
                     if settings_data.get("context_1m") in CONTEXT_1M_MODES else "force_1m"),
     )
-
     return Pool(
         profiles=profiles,
         shared_claude_dir=data.get("shared_claude_dir", str(Path.home() / ".claude")),
@@ -734,6 +727,18 @@ def load_pool() -> Pool:
         rotation_pools_migrated=migration,
     )
 
+
+def _migrate_rotation_pools(profiles, distribute_sessions: bool = False) -> dict:
+    """Apply the one-time legacy priority/automatic migration to Profiles."""
+    by_priority = sorted(enumerate(profiles), key=lambda row: (row[1].priority, row[0]))
+    return {
+        "claude": {"order": [p.id for _, p in by_priority
+                             if p.automatic and p.kind in ROTATION_POOL_ALLOWED_KINDS["claude"]],
+                   "strategy": "rotate" if distribute_sessions else "fill_first"},
+        "codex": {"order": [p.id for _, p in by_priority
+                            if p.automatic and p.kind in ROTATION_POOL_ALLOWED_KINDS["codex"]],
+                  "strategy": "fill_first"},
+    }
 
 class TooManySubagentProfilesError(ValueError):
     """More than one Profile claimed `forced_for_subagents`."""
@@ -782,7 +787,17 @@ def save_pool(pool: Pool) -> None:
                        "strategy": "rotate" if pool.settings.distribute_sessions_default else "fill_first"},
             "codex": {"order": [p.id for _, p in ordered if p.automatic and p.kind == "codex"], "strategy": "fill_first"},
         }
+    # Multiple Pool instances can be loaded before the first migrated save.
+    # The disk state, checked while the caller holds CONFIG_LOCK, is the
+    # authority for whether this config still needs its one-time backup.
+    disk_needs_migration_backup = False
     if pool.rotation_pools_migrated and CONFIG_FILE.exists():
+        try:
+            on_disk = json.loads(CONFIG_FILE.read_text())
+            disk_needs_migration_backup = "rotation_pools" not in on_disk.get("settings", {})
+        except (OSError, ValueError, TypeError):
+            disk_needs_migration_backup = True
+    if disk_needs_migration_backup:
         from datetime import datetime, timezone
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         backup = CONFIG_FILE.with_name(f"config.json.bak-pre-rotation-pools-{stamp}")

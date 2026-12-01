@@ -263,6 +263,7 @@ def apply_import(
     config_existed = CONFIG_FILE.exists()
     incoming = None
     imported_rotation_pools = None
+    legacy_distribute_sessions = False
     if import_settings and parsed.settings is not None:
         # Validate all settings before any profile or credential writes.
         # A bundle is a file from somewhere else, and settings carry
@@ -276,7 +277,7 @@ def apply_import(
         # chose to send.
         incoming = {k: v for k, v in parsed.settings.items()
                     if k in Settings.__dataclass_fields__ and k not in _MACHINE_LOCAL_SETTINGS}
-        incoming.pop("distribute_sessions_default", None)
+        legacy_distribute_sessions = incoming.pop("distribute_sessions_default", False) is True
         imported_rotation_pools = incoming.pop("rotation_pools", None)
         if imported_rotation_pools is not None:
             from .config import LAUNCHER_KINDS, ROTATION_STRATEGIES, ROTATION_POOL_ALLOWED_KINDS
@@ -306,6 +307,20 @@ def apply_import(
 
     parity_changed = False
     imported_id_map = {}
+    legacy_import_profiles = []
+
+    def apply_legacy_import_pools(pool):
+        if imported_rotation_pools is not None or not legacy_import_profiles:
+            return
+        from .config import _migrate_rotation_pools
+        migrated = _migrate_rotation_pools(legacy_import_profiles)
+        imported_ids = {p.id for p in legacy_import_profiles}
+        pools = dict(pool.settings.rotation_pools or {})
+        for tool in ("claude", "codex"):
+            pools[tool] = dict(pools[tool])
+            pools[tool]["order"] = [pid for pid in pools[tool]["order"] if pid not in imported_ids]
+            pools[tool]["order"].extend(migrated[tool]["order"])
+        pool.settings = replace(pool.settings, rotation_pools=pools)
 
     def load_import_pool():
         # Called under CONFIG_LOCK before each save. Profile-only imports
@@ -486,11 +501,13 @@ def apply_import(
                         leave_on_fable_limit=item.get("leave_on_fable_limit") is True,
                     )
                     pool.profiles = [updated if p.id == existing.id else p for p in pool.profiles]
+                    legacy_import_profiles.append(updated)
                     # A bundle can bring a forced-subagent Profile into a pool
                     # that already has one; the holder already routing
                     # (earlier in the list) keeps it, rather than save_pool()
                     # rejecting the import.
                     pool.profiles = normalize_forced_subagents(pool.profiles)
+                    apply_legacy_import_pools(pool)
                     save_pool(pool)
                 result["profiles_updated"] += 1
                 continue
@@ -523,14 +540,13 @@ def apply_import(
                 for tool, pool_config in (pool.settings.rotation_pools or {}).items():
                     pool_config["order"] = [pid for pid in pool_config.get("order", [])
                                      if pid in valid and valid[pid].kind in ROTATION_POOL_ALLOWED_KINDS[tool]]
-                if imported_rotation_pools is None and new_profile.automatic:
-                    target = "codex" if new_profile.kind == "codex" else "claude"
-                    pool.settings.rotation_pools[target]["order"].append(new_profile.id)
                 # A bundle can bring a forced-subagent Profile into a pool
                 # that already has one; the holder already routing (earlier
                 # in the list) keeps it, rather than save_pool() rejecting
                 # the import.
                 pool.profiles = normalize_forced_subagents(pool.profiles)
+                legacy_import_profiles.append(new_profile)
+                apply_legacy_import_pools(pool)
                 save_pool(pool)
             result["profiles_added"] += 1
 
@@ -547,6 +563,11 @@ def apply_import(
             # about what writing settings means.
             previous_parity = pool.settings.model_parity
             pool.settings = replace(pool.settings, **incoming)
+            if imported_rotation_pools is None and legacy_distribute_sessions:
+                pools = dict(pool.settings.rotation_pools or {})
+                pools["claude"] = dict(pools["claude"])
+                pools["claude"]["strategy"] = "rotate"
+                pool.settings = replace(pool.settings, rotation_pools=pools)
             if imported_rotation_pools is not None:
                 remapped = {}
                 for tool, pool_config in imported_rotation_pools.items():

@@ -1050,7 +1050,8 @@ def test_unheld_cooldown_response_matches_main(gateway_env, monkeypatch, main_ga
 
     assert current.headers == reference.headers == {"retry-after": "30"}
     assert current.error == reference.error == "no_eligible_profile"
-    assert current.error_detail.startswith("Every account in the Claude Code rotation pool is used up.")
+    assert current.error_detail.startswith("No account in the Claude Code rotation pool can serve right now:")
+    assert "A — cooling down until" in current.error_detail
 
 
 def test_weekly_hold_cooldown_with_unknown_reset_has_no_deadline(gateway_env, monkeypatch):

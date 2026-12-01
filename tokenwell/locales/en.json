@@ -421,7 +421,7 @@
   "modal.add_profile.codex_auth_api_key": "API key",
   "modal.add_profile.codex_pane_label": "Add a ChatGPT subscription account",
   "modal.add_profile.codex_pane_desc": "Run this in a terminal — it opens your browser, logs into a ChatGPT/Codex account through an isolated session, and adds it as a Profile here automatically. Never affects any account already signed into `codex` on this machine, so it's safe to run again for each additional account.",
-  "modal.add_profile.codex_pane_note": "Priority, switch threshold, and the model/reasoning-effort overrides can be tuned afterward from this profile's Edit menu.",
+  "modal.add_profile.codex_pane_note": "Pool order, switch threshold, and the model/reasoning-effort overrides can be changed afterward in Settings → Rotation pools and this profile's Edit menu.",
   "modal.add_profile.codex_base_url_label": "Base URL (blank = api.openai.com; https:// only)",
   "modal.add_profile.codex_base_url_placeholder": "https://api.openai.com/v1",
   "modal.add_profile.codex_credential_label": "OpenAI API key",

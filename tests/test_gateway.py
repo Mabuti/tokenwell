@@ -2344,7 +2344,7 @@ def test_a_pool_that_is_merely_unreachable_is_not_reported_as_exhausted(pool_env
     gw = Gateway(transport=lambda req: (_ for _ in ()).throw(ConnectionRefusedError("refused")))
     result = gw.handle("POST", "/v1/messages", {}, b"{}")
     assert result.error == "no_eligible_profile"
-    assert "Claude Code rotation pool is used up" in result.error_detail
+    assert "A — cooling down until" in result.error_detail
 
 
 def test_capacity_coming_back_is_recorded_and_re_arms_the_announcement(monkeypatch, pool_env):

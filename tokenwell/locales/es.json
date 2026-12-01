@@ -421,7 +421,7 @@
   "modal.add_profile.codex_auth_api_key": "Clave de API",
   "modal.add_profile.codex_pane_label": "Añadir una cuenta con suscripción a ChatGPT",
   "modal.add_profile.codex_pane_desc": "Ejecuta esto en una terminal — abre tu navegador, inicia sesión en una cuenta de ChatGPT/Codex mediante una sesión aislada, y la añade aquí como Perfil automáticamente. Nunca afecta a ninguna cuenta ya conectada en `codex` en esta máquina, así que es seguro ejecutarlo de nuevo para cada cuenta adicional.",
-  "modal.add_profile.codex_pane_note": "La prioridad, el umbral de cambio y las anulaciones de modelo/esfuerzo de razonamiento se pueden ajustar después desde el menú Editar de este perfil.",
+  "modal.add_profile.codex_pane_note": "El orden del grupo se puede cambiar después en Ajustes → Grupos de rotación; el umbral y las anulaciones de modelo/esfuerzo de razonamiento, en el menú Editar de este perfil.",
   "modal.add_profile.codex_base_url_label": "URL base (en blanco = api.openai.com; solo https://)",
   "modal.add_profile.codex_base_url_placeholder": "https://api.openai.com/v1",
   "modal.add_profile.codex_credential_label": "Clave de API de OpenAI",

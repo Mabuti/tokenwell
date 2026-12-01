@@ -252,6 +252,10 @@ def _accounts_refusal_detail(label: str, pool: Pool, runtimes: list, ids: tuple[
             reason, name = "not available (unknown)", profile.name
         elif rt.state == ProfileState.AUTH_INVALID:
             reason, name = "needs re-authentication", profile.name
+        elif rt.state == ProfileState.COOLDOWN:
+            until = rt.cooldown_until
+            reason = f"cooling down until {until.astimezone():%H:%M}" if until else "cooling down"
+            name = profile.name
         else:
             reason, name = f"not available ({rt.state.value})", profile.name
         lines.append(f"{name} — {reason}")
@@ -2311,6 +2315,9 @@ class Gateway:
                                         for rt in pool_runtimes)
                     pool_empty = not pool_runtimes or all(rt.state in (ProfileState.AUTH_INVALID, ProfileState.DISABLED)
                                                           for rt in pool_runtimes)
+                    only_cooling = bool(pool_runtimes) and all(
+                        rt.state == ProfileState.COOLDOWN and not _out_of_capacity(rt)
+                        for rt in pool_runtimes)
                     refusal_detail = (_accounts_refusal_detail("Claude Code", pool, snapshot.profiles, allowed_profile_ids)
                                       if allowed_profile_ids is not None else
                                       _pool_refusal_detail("Claude Code", pool, snapshot.profiles, "claude"))
@@ -2334,7 +2341,8 @@ class Gateway:
                         error_headers["retry-after"] = str(retry_after_seconds)
                     return GatewayResult(status=429, headers=error_headers, body_chunks=None, profile_id=None,
                                           error=("all_profiles_exhausted" if exhausted else "no_eligible_profile"),
-                                          error_detail=(_accounts_used_up_detail(pool_runtimes)
+                                          error_detail=(refusal_detail if only_cooling else
+                                                        _accounts_used_up_detail(pool_runtimes)
                                                         if allowed_profile_ids is not None and quota_blocked else
                                                         _pool_used_up_detail("Claude Code", pool_runtimes)
                                                         if quota_blocked else refusal_detail))
@@ -3577,9 +3585,6 @@ class Gateway:
                         # The pointer is where NEW traffic goes; a session
                         # kept on its own account says nothing about that.
                         self._set_openai_ingress_profile(profile)
-                    elif allowed_profile_ids is not None and session_key is not None and not by_session:
-                        with self._lock:
-                            self._rotation_cursors[("codex", tuple(allowed_profile_ids))] = profile.id
                 issued = _header_value(result.headers, "x-codex-turn-state")
                 if issued:
                     self._remember_turn_state_issuer(issued, profile.id)

@@ -421,7 +421,7 @@
   "modal.add_profile.codex_auth_api_key": "API-Schlüssel",
   "modal.add_profile.codex_pane_label": "Ein ChatGPT-Abo-Konto hinzufügen",
   "modal.add_profile.codex_pane_desc": "Führe dies in einem Terminal aus — es öffnet deinen Browser, meldet dich über eine isolierte Sitzung bei einem ChatGPT/Codex-Konto an und fügt es hier automatisch als Profil hinzu. Betrifft nie ein bereits bei `codex` auf diesem Rechner angemeldetes Konto, daher ist es sicher, den Befehl für jedes weitere Konto erneut auszuführen.",
-  "modal.add_profile.codex_pane_note": "Priorität, Schwellenwert sowie die Modell-/Reasoning-Effort-Overrides lassen sich später über das Bearbeiten-Menü dieses Profils anpassen.",
+  "modal.add_profile.codex_pane_note": "Die Pool-Reihenfolge lässt sich später unter Einstellungen → Rotationspools ändern; Schwellenwert sowie Modell-/Reasoning-Effort-Overrides im Bearbeiten-Menü dieses Profils.",
   "modal.add_profile.codex_base_url_label": "Basis-URL (leer = api.openai.com; nur https://)",
   "modal.add_profile.codex_base_url_placeholder": "https://api.openai.com/v1",
   "modal.add_profile.codex_credential_label": "OpenAI-API-Schlüssel",

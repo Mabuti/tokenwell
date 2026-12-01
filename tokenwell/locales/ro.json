@@ -421,7 +421,7 @@
   "modal.add_profile.codex_auth_api_key": "Cheie API",
   "modal.add_profile.codex_pane_label": "Adaugă un cont cu abonament ChatGPT",
   "modal.add_profile.codex_pane_desc": "Rulează asta într-un terminal — deschide browserul, te conectează la un cont ChatGPT/Codex printr-o sesiune izolată și îl adaugă aici automat ca Profil. Nu afectează niciun cont deja conectat la `codex` pe acest calculator, deci e sigur să rulezi din nou pentru fiecare cont suplimentar.",
-  "modal.add_profile.codex_pane_note": "Prioritatea, pragul de comutare și suprascrierile de model/efort de raționament pot fi ajustate ulterior din meniul Editare al acestui profil.",
+  "modal.add_profile.codex_pane_note": "Ordinea din grup poate fi schimbată ulterior în Setări → Grupuri de rotație; pragul și suprascrierile de model/efort de raționament, din meniul Editare al acestui profil.",
   "modal.add_profile.codex_base_url_label": "URL de bază (gol = api.openai.com; doar https://)",
   "modal.add_profile.codex_base_url_placeholder": "https://api.openai.com/v1",
   "modal.add_profile.codex_credential_label": "Cheie API OpenAI",
