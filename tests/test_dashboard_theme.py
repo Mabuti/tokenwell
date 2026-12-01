@@ -232,6 +232,21 @@ def test_dashboard_has_no_offset_or_text_shadows():
     assert not re.search(r"border-width\s*:\s*0\s+[2-9]px", html, re.I)
 
 
+def test_overview_layout_is_fluid_and_keeps_analytics_grouped():
+    html = HTML.read_text()
+    assert ".main-inner { max-width: 2400px" in html
+    assert ".overview-layout { display: grid; grid-template-columns: minmax(0, 1fr) 440px" in html
+    assert "@media (max-width: 940px)" in html
+    assert "grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr))" in html
+    assert 'class="content overview-layout"' in html
+    assert 'class="col-profiles overview-left"' in html
+    assert 'class="col-activity overview-right"' in html
+    overview = html.split('<div class="view" data-view-panel="overview">', 1)[1].split(
+        '<div class="view" data-view-panel="profiles"', 1
+    )[0]
+    assert overview.index('data-i18n="panel.activity_log"') > overview.index('id="heatGrid"')
+
+
 def test_busiest_hours_source_uses_24_cell_template():
     app = APP.read_text()
     renderer = re.search(r"function renderHeatmap\(hourly\)\s*\{.*?\n\}", app, re.S)

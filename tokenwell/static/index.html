@@ -157,7 +157,7 @@
 
   /* ---- shell ---- */
   .main { flex: 1; padding: 24px 30px 24px; position: relative; z-index: 1; display: flex; justify-content: center; }
-  .main-inner { max-width: 1180px; width: 100%; min-width: 0; }
+  .main-inner { max-width: 2400px; width: 100%; min-width: 0; }
   .attribution { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px;
                  text-align: center; padding: 12px; color: var(--text-faint); font-size: var(--fs-micro); }
   .view[style*="display:none"] { display: none; }
@@ -220,8 +220,7 @@
      vertical padding. Layout-only CSS over the same markup renderProfileCard()
      already produces, so no field can go missing in one view but not the
      other. */
-  .profiles.cells-view { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  @media (max-width: 780px) { .profiles.cells-view { grid-template-columns: 1fr; } }
+  .profiles.cells-view { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 8px; }
   .profiles.cells-view .p-card { padding: 10px 12px; }
   .profiles.cells-view .p-top { margin-bottom: 6px; gap: 7px; }
   .profiles.cells-view .p-bars { gap: 14px; }
@@ -343,6 +342,9 @@
 
   .p-foot { display: flex; align-items: center; gap: 12px; margin-top: 14px; font-size: var(--fs-micro); color: var(--text-faint); position: relative; flex-wrap: wrap; }
   .p-foot .mono-num { color: var(--text-dim); }
+  .p-card .bar-label-row { flex-wrap: wrap; }
+  .p-card .bar-reset { white-space: normal; overflow: visible; text-overflow: clip; }
+  .p-card .ascii-progress { overflow: visible; text-overflow: clip; }
   .p-foot-spacer { flex: 1; }
   .toggle { width: 30px; height: 17px; border-radius: var(--radius); background: var(--good); position: relative; cursor: pointer; flex-shrink: 0; }
   .toggle.off { background: var(--chip-off); }
@@ -1106,7 +1108,7 @@
   :where(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 3px solid var(--second) !important; outline-offset: 3px; }
   .rail, .section, .panel, .stat-chip, .p-card, .side-card, .activity-row, .chart-card, .cost-card, .table, .modal, .toast, .js-tooltip, .stats-tip, .dropdown, .context-menu, .select-pop { border: var(--border-width) solid var(--border); background-color: var(--bg-panel); }
   .rail { border: 0; border-right: var(--border-width) solid var(--border); position: fixed; inset: 0 auto 0 0; height: 100vh; min-height: 100vh; align-self: flex-start; }
-  .main { margin-left: 80px; }
+  .main { margin-left: 80px; min-width: 0; }
   .btn, button, .project-usage-page-btn, .seg-btn, .seg2-item, .mini-chart-opt, .mini-metric-opt, .filter-chip { font-family: var(--font); border: var(--border-width) solid var(--border); border-radius: var(--radius); transition: transform 120ms ease, border-color 120ms ease, background-color 120ms ease; }
   .btn.primary, .seg-btn.on, .seg2-item.on, .mini-chart-opt.on, .mini-metric-opt.on { background: var(--accent); color: var(--accent-ink); }
   .text-input, input, select, textarea { font: inherit; color: var(--text); background: var(--bg-panel); border: var(--border-width) solid var(--border); }
@@ -1150,6 +1152,32 @@
   .table, .dropdown, .context-menu, .select-pop { border: var(--border-width) solid var(--border); }
   .panel-title, .chart-title, .section-title { display: flex; align-items: center; gap: 8px; color: var(--text); width: fit-content; padding: 0 6px; background: var(--bg-panel); position: relative; z-index: 1; }
   .panel-title { margin-left: 8px; margin-right: 8px; }
+  /* The Overview uses the full available page width. Keep its analytics column
+     intact while the profile side absorbs the remaining width. */
+  .overview-layout { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 18px; align-items: start; }
+  .overview-left, .overview-right { min-width: 0; }
+  .overview-left .stat-strip { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
+  .overview-right { min-width: 0; }
+  .overview-right .activity-row { width: 100%; min-width: 0; box-sizing: border-box; }
+  .overview-right .usage-grid, .overview-right .usage-grid > *, .overview-right .chart-card { min-width: 0; max-width: 100%; }
+  .overview-right > .panel-title:not(:first-child) { margin-top: 22px; }
+  @media (max-width: 940px) {
+    .overview-layout { grid-template-columns: minmax(0, 1fr); }
+    .overview-right { width: 100%; }
+  }
+  @media (max-width: 520px) {
+    .main { padding: 14px 12px 20px; }
+    .overview-layout { gap: 10px; }
+    [data-view-panel="overview"] .topbar { flex-wrap: wrap; }
+    [data-view-panel="overview"] .topbar-actions { flex: 1 1 100%; justify-content: flex-end; flex-wrap: wrap; }
+    .overview-right .chart-head { flex-wrap: wrap; }
+    .overview-right .chart-total { overflow-wrap: anywhere; }
+    .overview-left .stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .profiles.cells-view { grid-template-columns: minmax(0, 1fr); }
+    .profiles.cells-view .p-bars { flex-direction: column; }
+    .profiles.cells-view .bar-group { min-width: 0; width: 100%; }
+    .p-card::before { max-width: calc(100% - 18px); white-space: normal; overflow-wrap: anywhere; }
+  }
   .p-card { position: relative; overflow: visible; margin-top: 18px; padding-top: 22px; }
   .p-card::before, .p-card.active-card::before { content: "[ " attr(data-legend) " ]"; position: absolute; inset: 0 auto auto 9px; width: max-content; height: auto; transform: translateY(-50%); padding: 0 5px; background: var(--bg-panel); color: var(--text); font-weight: 700; pointer-events: none; }
   .panel-title::before, .chart-title::before, .section-title::before { content: "[ "; color: var(--text-dim); }
@@ -1424,8 +1452,8 @@
       </div>
     </div>
 
-    <div class="content" style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap;">
-      <div class="col-profiles" style="flex:1 1 620px;min-width:0;">
+    <div class="content overview-layout">
+      <div class="col-profiles overview-left">
         <div class="stat-strip" id="statStrip"></div>
 
         <div class="panel-title">
@@ -1461,10 +1489,7 @@
         <div class="cost-row" id="costRow"><div class="empty" data-i18n="empty.loading">Loading…</div></div>
       </div>
 
-      <div class="col-activity" style="flex:1 1 320px;min-width:280px;">
-        <div class="panel-title" data-i18n="panel.activity_log">Activity log</div>
-        <div class="activity-panel" id="activityPreview"><div class="empty" data-i18n="empty.loading">Loading…</div></div>
-
+      <div class="col-activity overview-right">
         <div class="panel-title">
           <span data-i18n="panel.usage_by_account">Usage by account</span>
           <div style="display:flex;align-items:center;gap:8px;">
@@ -1559,6 +1584,9 @@
             <div class="heat-labels"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>
           </div>
         </div>
+
+        <div class="panel-title" data-i18n="panel.activity_log">Activity log</div>
+        <div class="activity-panel" id="activityPreview"><div class="empty" data-i18n="empty.loading">Loading…</div></div>
       </div>
     </div>
   </div>
