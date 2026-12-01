@@ -112,8 +112,8 @@ Anthropic API keys, your own gateway — and treats them as one continuous suppl
 | ⏳ | **[Per-model limits](#when-fable-runs-out-but-the-account-hasnt)** — when a plan's Fable week runs out before the account does, the session can move on instead of failing every Fable request. |
 | 🖥️ | **[The Claude desktop app too](#using-the-claude-desktop-app)** — not just the terminal. One command points it at your pool, and `--revert` puts it back. |
 | <img src="docs/logos/openai.png" height="14" alt=""> | **[The Codex CLI too](#using-the-codex-cli)** — `cu codex` launches the real Codex CLI routed through your pool's Codex/ChatGPT accounts, never a Claude account. |
-| 📊 | **A dashboard you'll actually open** — live usage bars, cost tracking, model split, per-project attribution, activity log. |
-| 📈 | **[Statistics](#the-dashboard)** — spend and tokens over time as line charts, broken down by model, project and account, plus what each request *asked for* versus what served it. |
+| 📊 | **A dashboard you'll actually open** — live usage meters, cost tracking, model split, per-project attribution, activity log, in a terminal-style look that fills any window size. |
+| 📈 | **[Stats](#the-dashboard)** — spend and tokens over time as line charts, broken down by model, project and account, plus what each request *asked for* versus what served it. |
 | 🌿 | **[ECO](#eco--efficient-context-optimization)** — shortens what tools printed before it is sent, so the same work costs fewer tokens. Off by default; only tool output is ever rewritten. |
 | 🎛️ | **[HUD - Heads-Up Display](#hud---heads-up-display-macos)** — a floating macOS dock showing every account's usage at a glance, always on top if you want it. |
 | 🔒 | **100% local** — no account, no telemetry, no cloud. Your credentials never leave your machine. |
@@ -956,10 +956,12 @@ it deliberately stays true for 15 minutes after the last request so the dashboar
 <br>
 
 - **Overview** — account cards (roomy list or compact cells), live usage and cost, model
-  breakdown, per-project attribution, and recent activity.
+  breakdown, per-project attribution, and recent activity. The cards widen to fill the
+  window, a fixed right-hand column keeps usage, model split, busiest hours and the activity
+  log together, and on a narrow window everything stacks into one column.
 - **Profiles** — the full table: search, filter, sort, drag to reorder priority, and a
   menu to edit, test, disable, or remove.
-- **Statistics** — cost and tokens over time, by model, project and account, over ranges
+- **Stats** — cost and tokens over time, by model, project and account, over ranges
   from today to all time. Also shows which model each request asked for against the one
   that actually served it, an activity grid of calls per day, and what ECO has saved.
 - **Activity** — every rotation, session, and config change, filterable and exportable.
@@ -968,16 +970,21 @@ it deliberately stays true for 15 minutes after the last request so the dashboar
   notifications, export/import, language.
 - **Help** — every CLI command, explained.
 
-Numbers update live, without refreshing. Usage bars shift amber then red as an account
+Numbers update live, without refreshing. Usage meters shift amber then red as an account
 nears its threshold, so you see it coming.
+
+The dashboard has a terminal-style look in dark and light themes: JetBrains Mono throughout
+(bundled, so it works offline), text meters such as `[######....] 64%`, the logo's teal and
+amber, and thin borders with softly rounded corners. It follows your system's reduce-motion
+setting, so the animated logo and button movement stay still if you have animations turned off.
 
 Every view has its own URL — `/profiles`, `/stats`, `/activity`, `/settings`, `/help` — so you can
 bookmark one, reload without losing your place, and use the browser's back button.
 
 <details>
-<summary>More screenshots — statistics, activity log, settings, help, light theme</summary>
+<summary>More screenshots — stats, activity log, settings, help, light theme</summary>
 <br>
-<img src="docs/screenshots/statistics.png" alt="Statistics — spend over time, by model, project and account">
+<img src="docs/screenshots/statistics.png" alt="Stats — spend over time, by model, project and account">
 <br><br>
 <img src="docs/screenshots/activity.png" alt="Activity log">
 <br><br>
