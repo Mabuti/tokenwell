@@ -180,10 +180,13 @@ def test_dashboard_component_source_markers_present():
 def test_rail_and_button_padding_and_navigation_state():
     html = HTML.read_text()
     rail = re.search(r"\.rail-item\s*\{([^}]*)\}", html)
-    base_button = re.search(r"\.btn,\s*button\s*\{([^}]*)\}", html)
+    base_button = re.search(r"\.btn\s*\{([^}]*)\}", html)
     assert rail and re.search(r"padding\s*:\s*4px\s+6px", rail.group(1))
     assert "box-sizing: border-box" in rail.group(1) and "width: 56px" in rail.group(1)
-    assert base_button and re.search(r"padding\s*:\s*4px\s+6px", base_button.group(1))
+    assert base_button
+    padding = re.search(r"padding\s*:\s*(\d+(?:\.\d+)?px)\s+(\d+(?:\.\d+)?px)", base_button.group(1))
+    assert padding and float(padding.group(1)[:-2]) >= 4 and float(padding.group(2)[:-2]) >= 6
+    assert "padding-block: max(4px" in html and "padding-inline: max(6px" in html
     assert 'class="rail-item active" aria-current="page"' in html
     assert ".rail-item.active::before" not in html
     assert ".set-nav-item.active::before" in html
@@ -234,10 +237,11 @@ def test_dashboard_has_no_offset_or_text_shadows():
 
 def test_overview_layout_is_fluid_and_keeps_analytics_grouped():
     html = HTML.read_text()
-    assert ".main-inner { max-width: 2400px" in html
-    assert ".overview-layout { display: grid; grid-template-columns: minmax(0, 1fr) 440px" in html
-    assert "@media (max-width: 940px)" in html
-    assert "grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr))" in html
+    assert re.search(r"\.main-inner\s*\{[^}]*max-width\s*:\s*1180px", html)
+    assert re.search(r"\.main-inner:has\(\.view\[data-view-panel=\"overview\"\]:not\(\[style\*=\"display: none\"\]\)\)\s*\{[^}]*max-width\s*:\s*2400px", html)
+    assert re.search(r"\.overview-layout\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*1fr\)\s+440px", html)
+    assert re.search(r"@media\s*\(max-width\s*:\s*957px\)", html)
+    assert re.search(r"\.profiles\.cells-view\s*\{[^}]*grid-template-columns\s*:\s*repeat\(auto-fill,\s*minmax\(min\(100%,\s*360px\),\s*1fr\)\)", html)
     assert 'class="content overview-layout"' in html
     assert 'class="col-profiles overview-left"' in html
     assert 'class="col-activity overview-right"' in html
@@ -261,10 +265,11 @@ def test_busiest_hours_source_uses_24_cell_template():
 def test_profile_meter_columns_wrap_without_crossing_and_model_share_prints_once():
     html = HTML.read_text()
     app = APP.read_text()
-    assert ".p-bars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr))" in html
-    assert ".bar-group { min-width: 0; }" in html
-    assert ".p-card .ascii-progress { display: block; white-space: normal; overflow-wrap: anywhere;" in html
-    assert ".profiles.cells-view .p-bars { grid-template-columns: minmax(0, 1fr); }" in html
+    assert re.search(r"\.p-bars\s*\{[^}]*display\s*:\s*grid[^}]*grid-template-columns\s*:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)", html)
+    assert re.search(r"\.bar-group\s*\{[^}]*min-width\s*:\s*0", html)
+    assert re.search(r"\.p-card \.ascii-progress\s*\{[^}]*display\s*:\s*block[^}]*white-space\s*:\s*normal[^}]*overflow-wrap\s*:\s*anywhere", html)
+    assert re.search(r"\.profiles\.cells-view \.p-bars\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*1fr\)", html)
+    assert re.search(r"\.profiles\.cells-view \.bar-group\s*\{\s*min-width\s*:\s*0", html)
     model_row = re.search(r"modelSplit\.map\(\(m, i\) => \{.*?\n      \}\)\.join\(''\)", app, re.S)
     assert model_row and "}]</span>" in model_row.group(0)
     assert "}] ${m.percent}%</span>" not in model_row.group(0)

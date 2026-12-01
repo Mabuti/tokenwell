@@ -105,7 +105,7 @@
   .rail-item[aria-current="page"] .rail-icon .ar { stroke:currentColor; }
   .rail-item[aria-current="page"] .rail-icon .a { fill:currentColor; }
   .rail-item .rail-icon { width: 20px; height: 20px; }
-  .rail-item-label { font-size: 9px; font-weight: 600; }
+  .rail-item-label { max-width: 100%; font-size: 8px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; text-align: center; }
   .rail-item.active { background: var(--accent-soft); color: var(--accent); }
   .rail-spacer { flex: 1; }
   .rail-lang { width: 40px; height: 26px; border-radius: var(--radius); border: var(--border-width) solid var(--border); background: var(--bg-field);
@@ -157,7 +157,8 @@
 
   /* ---- shell ---- */
   .main { flex: 1; padding: 24px 30px 24px; position: relative; z-index: 1; display: flex; justify-content: center; }
-  .main-inner { max-width: 2400px; width: 100%; min-width: 0; }
+  .main-inner { max-width: 1180px; width: 100%; min-width: 0; margin-inline: auto; }
+  .main-inner:has(.view[data-view-panel="overview"]:not([style*="display: none"])) { max-width: 2400px; }
   .attribution { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px;
                  text-align: center; padding: 12px; color: var(--text-faint); font-size: var(--fs-micro); }
   .view[style*="display:none"] { display: none; }
@@ -178,7 +179,6 @@
   .page-title { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
   .page-sub { font-size: var(--fs-body); color: var(--text-faint); margin-top: 2px; }
 
-  .btn, button { padding: 4px 6px; }
   .btn { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-body); font-weight: 600;
          padding: 8px 14px; border-radius: var(--radius); border: var(--border-width) solid var(--border); background: var(--bg-panel);
          color: var(--text); cursor: pointer; }
@@ -228,7 +228,7 @@
      that padding is what actually drives card height — trim it rather than
      hiding either number. */
   .profiles.cells-view .bar-visual { padding-top: 12px; padding-bottom: 13px; }
-  .profiles.cells-view .bar-group { min-width: 110px; }
+  .profiles.cells-view .bar-group { min-width: 0; }
   /* Grid cells stretch every card to the tallest in its row, so the footer
      has to be pushed down or it floats mid-card on the shorter ones (11px of
      dead space below it on one card, 34px on its neighbour). The list view
@@ -988,7 +988,7 @@
   .chart-total { font-size: var(--fs-stat); font-weight: 700; text-align: right; }
   .chart-total .mono-num { color: var(--accent); }
   .mini-metric-toggle { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--bg-field); border: var(--border-width) solid var(--border); flex-shrink: 0; }
-  .mini-metric-opt { min-width: 20px; height: 20px; padding: 4px 6px; display: flex; align-items: center; justify-content: center;
+  .mini-metric-opt { min-width: 20px; min-height: 22px; height: auto; box-sizing: border-box; padding: 4px 6px; display: flex; align-items: center; justify-content: center;
                       border-radius: var(--radius); color: var(--text-faint); cursor: pointer; font-size: 10px; font-weight: 700;
                       font-family: var(--font); transition: background 120ms ease, color 120ms ease; }
   .mini-metric-opt.on { background: var(--accent-soft); color: var(--accent); }
@@ -1160,7 +1160,9 @@
   .overview-right .activity-row { width: 100%; min-width: 0; box-sizing: border-box; }
   .overview-right .usage-grid, .overview-right .usage-grid > *, .overview-right .chart-card { min-width: 0; max-width: 100%; }
   .overview-right > .panel-title:not(:first-child) { margin-top: 22px; }
-  @media (max-width: 940px) {
+  /* Stack when viewport width cannot fit rail 80px + main gutters 60px +
+     profile card 360px + column gap 18px + analytics column 440px. */
+  @media (max-width: 957px) {
     .overview-layout { grid-template-columns: minmax(0, 1fr); }
     .overview-right { width: 100%; }
   }
@@ -1176,6 +1178,14 @@
     .profiles.cells-view .p-bars { grid-template-columns: minmax(0, 1fr); }
     .profiles.cells-view .bar-group { min-width: 0; width: 100%; }
     .p-card::before { max-width: calc(100% - 18px); white-space: normal; overflow-wrap: anywhere; }
+  }
+  /* All interactive controls keep readable inset from their border. */
+  :is(button, .btn, [role="button"], .rail-item, .rail-lang, .rail-widget,
+      .project-usage-page-btn, .seg-btn, .seg2-item, .mini-chart-opt,
+      .mini-metric-opt, .filter-chip, .set-nav-item, .toggle, .select-input,
+      .copy-btn, .floating-repo, .floating-support) {
+    padding-block: max(4px, 0.4em) !important;
+    padding-inline: max(6px, 1em) !important;
   }
   .p-card { position: relative; overflow: visible; margin-top: 18px; padding-top: 22px; }
   .p-card::before, .p-card.active-card::before { content: "[ " attr(data-legend) " ]"; position: absolute; inset: 0 auto auto 9px; width: max-content; height: auto; transform: translateY(-50%); padding: 0 5px; background: var(--bg-panel); color: var(--text); font-weight: 700; pointer-events: none; }
