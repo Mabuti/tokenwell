@@ -87,9 +87,14 @@ def set_token(profile_id: str, token: str) -> None:
 
 def get_token(profile_id: str) -> str:
     path = _path_for(profile_id)
-    if not path.exists():
-        raise CredentialNotFoundError(f"No stored credential found for profile {profile_id!r}.")
-    return _unprotect(path.read_bytes()).decode("utf-8")
+    try:
+        encrypted = path.read_bytes()
+    except FileNotFoundError as exc:
+        raise CredentialNotFoundError(
+            f"No stored credential found for profile {profile_id!r}.") from exc
+    except OSError as exc:
+        raise SecretStoreError(f"Could not read stored credential for profile {profile_id!r}: {exc}") from exc
+    return _unprotect(encrypted).decode("utf-8")
 
 
 def delete_token(profile_id: str) -> None:
