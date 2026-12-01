@@ -26,6 +26,7 @@ import json
 import math
 import threading
 import time
+from collections import OrderedDict
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Iterator, Optional
@@ -159,7 +160,7 @@ def _pool_refusal_detail(label: str, pool: Pool, runtimes: list, tool: str) -> s
     return "\n".join(lines)
 
 
-def _ordered_rotate_target(snapshot: PoolSnapshot, cursor: Optional[str], excluded: set,
+def _ordered_rotate_target(snapshot: PoolSnapshot, cursor, excluded: set,
                            now: Optional[datetime] = None, fit: Optional[RequestFit] = None) -> Optional[str]:
     candidates = sorted((rt for rt in snapshot.profiles
                          if rt.profile_id not in excluded and rt.pool_position < 1_000_000
@@ -173,8 +174,19 @@ def _ordered_rotate_target(snapshot: PoolSnapshot, cursor: Optional[str], exclud
         return None
     if cursor is None:
         return candidates[0].profile_id
-    return next((rt.profile_id for rt in candidates if rt.pool_position > next(
-        (item.pool_position for item in candidates if item.profile_id == cursor), -1)), candidates[0].profile_id)
+    cursor_id, saved_position = cursor if isinstance(cursor, tuple) else (cursor, None)
+    cursor_position = next((rt.pool_position for rt in snapshot.profiles
+                            if rt.profile_id == cursor_id and rt.pool_position < 1_000_000), saved_position)
+    if cursor_position is None:
+        return candidates[0].profile_id
+    return next((rt.profile_id for rt in candidates if rt.pool_position > cursor_position), candidates[0].profile_id)
+
+
+def _store_rotation_cursor(cursors, key, profile_id, pool_position):
+    cursors[key] = (profile_id, pool_position)
+    cursors.move_to_end(key)
+    while len(cursors) > 256:
+        cursors.popitem(last=False)
 
 
 def _openai_rotate_target(snapshot: PoolSnapshot, counts: dict, excluded: set,
@@ -1540,7 +1552,7 @@ class Gateway:
         # it is mutable cross-request state with a clock and a lock — exactly
         # what that module's purity contract excludes.
         self._branch_pins: dict[tuple, BranchPin] = {}
-        self._rotation_cursors: dict[tuple[str, tuple[str, ...]], str] = {}
+        self._rotation_cursors: OrderedDict[tuple[str, Optional[str]], tuple[str, int]] = OrderedDict()
         # Number of open responses for each branch/profile assignment. The
         # Profile id is part of the key so an old response cannot make a pin
         # that moved to another Profile look active. Details for assignments
@@ -2079,7 +2091,8 @@ class Gateway:
                forced_profile_id: Optional[str] = None,
                distribute: bool = False,
                allowed_profile_ids: Optional[tuple[str, ...]] = None,
-               allowed_tool: Optional[str] = None) -> GatewayResult:
+               allowed_tool: Optional[str] = None,
+               grant_id: Optional[str] = None) -> GatewayResult:
         """forced_profile_id (see session_tokens.py) pins this ONE request
         to exactly that Profile — set by a `tokenwell code --profile`
         terminal session, and scoped to it alone: unlike force_active()
@@ -2096,7 +2109,7 @@ class Gateway:
             # The Codex CLI. Its own rotation loop over codex-kind Profiles
             # only; nothing below this line runs for it.
             return self._handle_openai_ingress(method, path, headers, body, forced_profile_id,
-                                               allowed_profile_ids)
+                                               allowed_profile_ids, grant_id)
         if allowed_profile_ids is not None and allowed_tool not in (None, "claude"):
             return GatewayResult(status=403, headers={}, body_chunks=iter([b'{"error":{"message":"This account grant is for Codex CLI, not Claude Code."}}']), profile_id=None)
         with self._store_probe_lock:
@@ -2190,7 +2203,8 @@ class Gateway:
                         decision = self._branch_decision(
                             pool, snapshot, now, branch, is_subagent, parent_agent_id,
                             attempted, distribute, may_create_pin, moves=branch_moves,
-                            app_pinned=app_pinned, fit=fit)
+                            app_pinned=app_pinned, fit=fit, grant_id=grant_id,
+                            preserve_take_over=allowed_profile_ids is not None)
                     if (decision.reserved and branch is not None
                             and decision.profile_id is not None):
                         pending_attempt = self._branch_attempt_owner_locked(
@@ -2218,7 +2232,7 @@ class Gateway:
                         # selector. Branch-routed requests already went through
                         # _branch_decision above, which excludes every Profile
                         # in `attempted` and applies forced-subagent routing plus
-                        # the least-loaded branch tie-break.
+                        # the pool's configured assignment rule.
                         decision = choose(snapshot, now, fit=fit, exclude=attempted)
                     if decision.profile_id is not None:
                         if branch_routed and branch is not None:
@@ -2628,7 +2642,8 @@ class Gateway:
                                 pool, snapshot, now, branch, is_subagent, parent_agent_id,
                                 attempted, distribute, may_create_pin=False,
                                 app_pinned=app_pinned, fit=fit,
-                                reserve_pending=False).profile_id is not None
+                                reserve_pending=False, grant_id=grant_id,
+                                preserve_take_over=allowed_profile_ids is not None).profile_id is not None
                     else:
                         branch_retry_available = (
                             choose(snapshot, now, fit=fit,
@@ -3065,7 +3080,8 @@ class Gateway:
 
     def _handle_openai_ingress(self, method: str, path: str, headers: dict, body: bytes,
                                forced_profile_id: Optional[str],
-                               allowed_profile_ids: Optional[tuple[str, ...]] = None) -> GatewayResult:
+                               allowed_profile_ids: Optional[tuple[str, ...]] = None,
+                               grant_id: Optional[str] = None) -> GatewayResult:
         """POST /v1/responses[/compact]: the Codex CLI's own request, served
         by codex-kind Profiles only and relayed with nothing translated.
 
@@ -3176,6 +3192,7 @@ class Gateway:
             by_session = False
             with self._lock:
                 pool = load_pool()
+                pools = pool.settings.rotation_pools or {}
                 snapshot = self._sync_snapshot(pool)
                 pre_recovery_states = {rt.profile_id: rt.state for rt in snapshot.profiles}
                 snapshot = recover_expired_cooldowns(snapshot, now)
@@ -3206,10 +3223,11 @@ class Gateway:
                         by_session, reason = True, "session_affinity"
                     else:
                         codex_order = (pool.settings.rotation_pools or {}).get("codex", {}).get("order", [])
-                        codex_rank = {pid: i for i, pid in enumerate(codex_order)}
+                        codex_rank = {pid: i for i, pid in enumerate(codex_order)
+                                      if (pool.get(pid) is not None and pool.get(pid).kind == "codex")}
                         view = replace(snapshot, current_profile_id=None,
-                                       profiles=[replace(rt, pool_position=codex_rank.get(rt.profile_id, 1_000_000))
-                                                 for rt in snapshot.profiles])
+                                       profiles=[replace(rt, pool_position=codex_rank[rt.profile_id])
+                                                 for rt in snapshot.profiles if rt.profile_id in codex_rank])
                         decision = choose(view, now, exclude=attempted)
                         chosen_id, reason = decision.profile_id, decision.reason
                         if (session_key is not None
@@ -3220,11 +3238,13 @@ class Gateway:
                                 touched = self._openai_session_touches.get(key)
                                 if touched is not None and touched >= cutoff:
                                     counts[pid] = counts.get(pid, 0) + 1
-                            cursor_key = ("codex", tuple(allowed_profile_ids))
+                            cursor_key = ("codex", grant_id)
                             rotated = _openai_rotate_target(view, counts, attempted,
                                                             self._rotation_cursors.get(cursor_key))
                             if rotated is not None:
                                 chosen_id, reason = rotated, "rotated"
+                            else:
+                                chosen_id, reason = None, "no_eligible_profile"
                 else:
                     pools = pool.settings.rotation_pools or {}
                     chosen_id = self._openai_session_target(pool, session_key, attempted)
@@ -3255,9 +3275,11 @@ class Gateway:
                                     if touched is not None and touched >= cutoff:
                                         counts[pid] = counts.get(pid, 0) + 1
                                 rotated = _openai_rotate_target(view, counts, not_codex | attempted,
-                                                                self._openai_ingress_profile_id)
+                                                                self._rotation_cursors.get(("codex", None)))
                                 if rotated is not None:
                                     chosen_id, reason = rotated, "rotated"
+                                else:
+                                    chosen_id, reason = None, "no_eligible_profile"
                     if chosen_id is None and not last_resort_used:
                         # Nothing can serve it normally, but an account that is
                         # only cooling down may well answer by now: one try,
@@ -3544,6 +3566,13 @@ class Gateway:
                 if not pinned and result.status < 400:
                     if session_key is not None:
                         self._remember_openai_session(session_key, profile.id)
+                    if (session_key is not None and not by_session
+                            and pools.get("codex", {}).get("strategy") == "rotate"):
+                        position = next((rt.pool_position for rt in snapshot.profiles
+                                         if rt.profile_id == profile.id), 1_000_000)
+                        _store_rotation_cursor(self._rotation_cursors,
+                                               ("codex", grant_id if allowed_profile_ids is not None else None),
+                                               profile.id, position)
                     if not by_session and allowed_profile_ids is None:
                         # The pointer is where NEW traffic goes; a session
                         # kept on its own account says nothing about that.
@@ -4749,7 +4778,7 @@ class Gateway:
         """Agents active in the shared five-minute load window per Profile.
 
         An open response counts regardless of its last yielded byte or pin
-        age; otherwise the selector's least-loaded tie-break would drop a
+        age; otherwise the load-aware branch selector would drop a
         silent stream. Upstream connect/read stalls raise through the socket
         timeouts; a downstream client that stops reading remains open and
         counted until disconnect, body close/finalization, or a transport
@@ -4849,7 +4878,8 @@ class Gateway:
         return PoolSnapshot(profiles=snapshot.profiles, current_profile_id=None)
 
     def _manual_choice(self, pool: Pool, snapshot: PoolSnapshot, now: datetime,
-                       fit: Optional[RequestFit] = None) -> RoutingDecision:
+                       fit: Optional[RequestFit] = None,
+                       preserve_take_over: bool = False) -> RoutingDecision:
         """Global (non-branch) routing: a standing "Take over" wins over the
         rotation pointer while its Profile is still ELIGIBLE; otherwise this is
         the unchanged sticky choose(). Cleared as soon as that Profile stops
@@ -4870,7 +4900,8 @@ class Gateway:
                     self._note_fable_limit_served_anyway(pool, manual, now,
                                                          "Take over — served anyway, not rotated")
                 return RoutingDecision(profile_id=manual, reason="manual_override")
-            self._manual_profile_id = None
+            if not preserve_take_over:
+                self._manual_profile_id = None
         return choose(snapshot, now, fit)
 
     def _record_branch_move(self, pool: Pool, from_id: str, to_id: str, why: str = "unavailable") -> None:
@@ -4900,20 +4931,19 @@ class Gateway:
                          distribute: bool, may_create_pin: bool,
                          moves: Optional[list] = None, app_pinned: bool = False,
                          fit: Optional[RequestFit] = None,
-                         reserve_pending: bool = True) -> RoutingDecision:
+                         reserve_pending: bool = True,
+                         grant_id: Optional[str] = None,
+                         preserve_take_over: bool = False) -> RoutingDecision:
         """Routing for per-branch modes, in precedence order. Falls through to
         the unchanged global sticky `choose()` whenever neither mode applies —
         so a non-Claude-Code client, or an unidentifiable request, behaves
         exactly as it did before this feature existed."""
-        # `distribute_sessions_default` makes every session behave as if it had
-        # been launched with --distribute. OR-ed, never assigned: the setting
-        # can only turn distribution on, so a session that asked for it still
-        # gets it while the setting is off. Read per request (the pool is
-        # already loaded), so toggling it takes effect without a restart.
+        # `--distribute` enables the same ordered Rotate strategy for this
+        # session; the tool's pool strategy applies it to unpinned sessions.
         distribute = distribute or (pool.settings.rotation_pools or {}).get("claude", {}).get("strategy") == "rotate"
         forced_profile = self._forced_subagent_profile(pool) if is_subagent else None
         if key is None or not (distribute or app_pinned or forced_profile is not None):
-            return self._manual_choice(pool, snapshot, now, fit)
+            return self._manual_choice(pool, snapshot, now, fit, preserve_take_over)
 
         pinned = self._live_pin(key, attempted, snapshot, now, fit,
                                 reserve_pending=reserve_pending)
@@ -4950,7 +4980,7 @@ class Gateway:
             # documents "falls back when unavailable", so the branch spreads
             # across the accounts that can take it instead.
             if (runtime is not None and runtime.state == ProfileState.ELIGIBLE
-                    and runtime.pool_position < 1_000_000 and fits(runtime, fit)):
+                    and fits(runtime, fit)):
                 if must_leave(runtime, now):
                     self._note_fable_limit_served_anyway(pool, forced_profile.id, now,
                                                          "forced in subagents — served anyway, not rotated")
@@ -4964,19 +4994,20 @@ class Gateway:
                                        # pending reservation.
                                        reserved=may_create_pin and reserve_pending)
 
-        ordered_ids = tuple(rt.profile_id for rt in sorted(
-            (rt for rt in snapshot.profiles if rt.pool_position < 1_000_000), key=lambda rt: rt.pool_position))
-        cursor_key = ("claude", ordered_ids)
+        cursor_key = ("claude", grant_id if grant_id is not None else None)
         use_rotate = distribute or (pool.settings.rotation_pools or {}).get("claude", {}).get("strategy") == "rotate"
         rotated_id = (_ordered_rotate_target(snapshot, self._rotation_cursors.get(cursor_key), attempted, now, fit)
                       if use_rotate else None)
         decision = (RoutingDecision(profile_id=rotated_id, reason="branch_assigned") if rotated_id is not None
+                    else RoutingDecision(profile_id=None, reason="no_profile_fits_request") if use_rotate
                     else choose_for_new_branch(snapshot, now, self._branch_counts(),
                                                exclude=frozenset(attempted), fit=fit))
         _note_move(decision.profile_id)
         if decision.profile_id is not None and may_create_pin:
             if use_rotate:
-                self._rotation_cursors[cursor_key] = decision.profile_id
+                position = next((rt.pool_position for rt in snapshot.profiles
+                                 if rt.profile_id == decision.profile_id), 1_000_000)
+                _store_rotation_cursor(self._rotation_cursors, cursor_key, decision.profile_id, position)
             self._remember_pin(key, decision.profile_id, parent_agent_id,
                                reserve_pending=reserve_pending)
         if decision.profile_id is not None and may_create_pin and reserve_pending:

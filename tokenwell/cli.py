@@ -682,7 +682,7 @@ def _profile_state_suffix(entry: Optional[dict]) -> str:
 
 
 def _prompt_profile_choice(profiles: list, live: Optional[list] = None):
-    """Interactive "[1] Rotated accounts / [2] <name> / ..." picker.
+    """Interactive "[1] Rotation pool (default) / [2] <name> / ..." picker.
 
     `live` is the optional GET /api/profiles snapshot from
     _fetch_live_profiles — None when the daemon wasn't reachable, in which
@@ -701,7 +701,7 @@ def _prompt_profile_choice(profiles: list, live: Optional[list] = None):
         live_by_id = {}
 
     print("Which Profile should this session use?\n")
-    print("  [1] Rotated accounts (default — automatic threshold/priority rotation)")
+    print("  [1] Rotation pool (default)")
     for i, p in enumerate(profiles, start=2):
         print(f"  [{i}] {p.name}{_profile_state_suffix(live_by_id.get(p.id))}")
     print()
@@ -711,13 +711,13 @@ def _prompt_profile_choice(profiles: list, live: Optional[list] = None):
     try:
         idx = int(raw)
     except ValueError:
-        print(f"Not a number: {raw!r} — using Rotated accounts.")
+        print(f"Not a number: {raw!r} — using Rotation pool.")
         return None
     if idx == 1:
         return None
     if 2 <= idx <= len(profiles) + 1:
         return profiles[idx - 2]
-    print(f"{idx} isn't one of the choices — using Rotated accounts.")
+    print(f"{idx} isn't one of the choices — using Rotation pool.")
     return None
 
 
@@ -2106,8 +2106,20 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
     elif selected_accounts is not None:
         pass
     elif pool is None or (refusal := _pool_launch_refusal(pool, "codex", "Codex CLI", port)):
-        print(refusal if pool is not None else "No account in the Codex CLI rotation pool can serve\nAdd accounts in Settings → Rotation pools.", file=sys.stderr)
-        return 1
+        refusal = refusal if pool is not None else "No account in the Codex CLI rotation pool can serve\nAdd accounts in Settings → Rotation pools."
+        if sys.stdin.isatty() and pool is not None and all_codex_profiles:
+            print(refusal, file=sys.stderr)
+            live_profiles = _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
+            try:
+                forced_profile = _prompt_profile_choice(all_codex_profiles, live_profiles)
+            except (KeyboardInterrupt, EOFError):
+                print("\nCancelled.", file=sys.stderr)
+                return 1
+            if forced_profile is None:
+                return 1
+        else:
+            print(refusal, file=sys.stderr)
+            return 1
     elif len(codex_profiles) > 1 and sys.stdin.isatty():
         # Short timeout deliberately, same reasoning as code(): the picker
         # must never stall on an unreachable daemon.
@@ -2192,7 +2204,7 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
     # concurrent sessions keep rotating normally. The picker only appears
     # when there is a real choice: zero or one enabled Profile has nothing
     # to pick between, and a non-interactive stdin must never block on a
-    # prompt it cannot answer. Both fall through to "Rotated accounts".
+    # prompt it cannot answer. Both fall through to the rotation pool.
     forced_profile = None
     selected_accounts = None
     live_profiles = None
@@ -2250,7 +2262,7 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
         else:
             print(refusal, file=sys.stderr)
             return 1
-    elif selected_accounts is not None or distribute:
+    elif distribute:
         # --distribute already answered "which account?" — with "all of them,
         # one per branch". Prompting would pin the session and silently undo
         # the flag.

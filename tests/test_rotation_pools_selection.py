@@ -44,8 +44,72 @@ def test_codex_rotate_spreads_new_sessions_and_fill_first_keeps_pool_order():
     assert picks == ["b", "c", "a", "b"]
     unavailable = PoolSnapshot([runtime("a", 0), runtime("b", 1, ProfileState.EXHAUSTED), runtime("c", 2)])
     assert _openai_rotate_target(unavailable, {}, set(), "a") == "c"
+    assert _openai_rotate_target(unavailable, {}, set(), "b") == "c"
     # fill_first continues to use the first member regardless of session counts.
     assert choose(snapshot, NOW).profile_id == "a"
+
+
+def test_claude_branch_rotate_continues_after_unavailable_cursor():
+    from datetime import datetime, timezone
+    from tokenwell.config import Pool, Profile, Settings
+    from tokenwell.gateway import Gateway
+    from tokenwell.router import ProfileState
+
+    pool = Pool(profiles=[Profile(id=pid, name=pid, kind="oauth") for pid in ("a", "b", "c")],
+                settings=Settings(rotation_pools={"claude": {"order": ["a", "b", "c"], "strategy": "rotate"},
+                                                  "codex": {"order": [], "strategy": "fill_first"}}))
+    gw = object.__new__(Gateway)
+    gw._rotation_cursors = __import__("collections").OrderedDict([(("claude", None), "b")])
+    gw._branch_pins = {}
+    gw._runtime = {pid: runtime(pid, i) for i, pid in enumerate(("a", "b", "c"))}
+    gw._runtime["b"].state = ProfileState.EXHAUSTED
+    gw._branch_counts = lambda: {}
+    gw._remember_pin = lambda *a, **k: None
+    decision = gw._branch_decision(pool, PoolSnapshot(list(gw._runtime.values())), NOW,
+                                   ("session", "agent"), False, None, set(), True, False)
+    assert decision.profile_id == "c"
+
+
+def test_accounts_routing_does_not_clear_or_apply_take_over():
+    from tokenwell.config import Pool, Profile, Settings
+    from tokenwell.gateway import Gateway
+
+    pool = Pool(profiles=[Profile(id="outside", name="Outside", kind="oauth"),
+                          Profile(id="listed", name="Listed", kind="oauth")],
+                settings=Settings(rotation_pools={"claude": {"order": ["listed"], "strategy": "fill_first"},
+                                                  "codex": {"order": [], "strategy": "fill_first"}}))
+    gw = object.__new__(Gateway)
+    gw._manual_profile_id = "outside"
+    gw._branch_pins = {}
+    gw._rotation_cursors = __import__("collections").OrderedDict()
+    gw._runtime = {"listed": runtime("listed", 0)}
+    decision = gw._branch_decision(pool, PoolSnapshot([runtime("listed", 0)]), NOW,
+                                   None, False, None, set(), False, False,
+                                   preserve_take_over=True)
+    assert decision.profile_id == "listed"
+    assert gw._manual_profile_id == "outside"
+
+
+def test_rotation_cursor_keys_are_stable_and_bounded():
+    from collections import OrderedDict
+    from tokenwell.gateway import _store_rotation_cursor
+
+    cursors = OrderedDict()
+    for edit in range(20):
+        _store_rotation_cursor(cursors, ("claude", None), f"member-{edit}", edit)
+    assert len(cursors) == 1
+    assert cursors[("claude", None)] == ("member-19", 19)
+    for grant in range(300):
+        _store_rotation_cursor(cursors, ("claude", f"grant-{grant}"), "a", 0)
+    assert len(cursors) == 256
+
+
+def test_forced_subagent_is_reachable_outside_rotation_pool():
+    from tokenwell.config import Profile
+    from tokenwell.context_window import _reachable_by_rotation
+
+    forced = Profile(id="forced", name="Forced", kind="oauth", forced_for_subagents=True)
+    assert _reachable_by_rotation(forced, ["other"]) is True
 
 
 def test_retry_after_uses_pool_members_only():

@@ -39,6 +39,7 @@ def test_rotation_pool_patch_validates_members_and_rejects_legacy_fields():
     }}, profiles)["rotation_pools"]["claude"]["order"] == ["c", "a"]
     for payload in (
         {"priority": 1},
+        {"distribute_sessions_default": True},
         {"rotation_pools": {"claude": {"order": ["c", "c"], "strategy": "rotate"}}},
         {"rotation_pools": {"codex": {"order": ["a"], "strategy": "rotate"}}},
     ):
@@ -48,3 +49,17 @@ def test_rotation_pool_patch_validates_members_and_rejects_legacy_fields():
             pass
         else:
             raise AssertionError(f"expected validation failure: {payload}")
+
+
+def test_saving_pool_does_not_enroll_profile_missing_from_explicit_pools(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    monkeypatch.setattr(config, "APP_DIR", tmp_path)
+    monkeypatch.setattr(config, "CONFIG_FILE", path)
+    pool = config.Pool(profiles=[config.Profile(id="manual", name="Manual", kind="oauth")],
+                       settings=config.Settings(rotation_pools={
+                           "claude": {"order": [], "strategy": "fill_first"},
+                           "codex": {"order": [], "strategy": "fill_first"}}))
+    config.save_pool(pool)
+    saved = json.loads(path.read_text())
+    assert saved["settings"]["rotation_pools"]["claude"]["order"] == []
+    assert "distribute_sessions_default" not in saved["settings"]

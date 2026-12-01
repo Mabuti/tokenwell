@@ -141,9 +141,8 @@ def _reachable_by_rotation(profile, pool_order=None) -> bool:
     """Whether routing can land on this Profile without the user naming it.
 
     Pool membership is the rotation rule: router.choose() and
-    choose_for_new_branch() both filter candidates on it. `forced_for_subagents` is the
-    exception that matters — gateway._branch_decision honours that Profile for
-    every subagent regardless of pool membership.
+    choose_for_new_branch() both filter candidates on it. `forced_for_subagents`
+    is an explicit subagent pin and remains reachable outside the pool.
 
     This is what lets a pool holding a manual-only Codex account still get 1M:
     nothing will rotate a session onto it. It is deliberately NOT a claim that
@@ -152,9 +151,8 @@ def _reachable_by_rotation(profile, pool_order=None) -> bool:
     window is already fixed by then. The line drawn here is "the pool will not
     do it on its own", which is the difference between a surprise and a
     choice."""
-    if pool_order is not None:
-        return profile.id in pool_order
-    return False
+    return bool(getattr(profile, "forced_for_subagents", False)) or (
+        pool_order is not None and profile.id in pool_order)
 
 
 def _is_anthropic_base_url(base_url: Optional[str]) -> bool:

@@ -20,6 +20,7 @@ def code_launch_env(monkeypatch, tmp_path):
     monkeypatch.setattr("tokenwell.config.CONFIG_FILE", tmp_path / "config.json")
     monkeypatch.setattr(cli, "_fetch_session_token",
                         lambda host, port, profile_id, timeout=2.0: f"session-tok-for-{profile_id}")
+    monkeypatch.setattr(cli, "_fetch_placeholder_token", lambda *a, **k: "placeholder-token")
 
     execs = []
     monkeypatch.setattr(cli.os, "execvp", lambda file, args: execs.append((file, args)))
@@ -509,3 +510,21 @@ def test_codex_rotation_pool_refusal_is_skipped_when_pinned(code_launch_env, cap
                                                      "codex": {"order": [], "strategy": "fill_first"}})))
     assert cli.codex(4317, [], profile_arg="ChatGPT") == 0
     assert "No account in" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("tool", ["claude", "codex"])
+def test_tty_with_unusable_pool_offers_enabled_account_picker(tool, code_launch_env, capsys, monkeypatch):
+    members = [Profile(id="claude", name="Claude", kind="oauth", enabled=True),
+               Profile(id="codex", name="Codex", kind="codex", enabled=True)]
+    save_pool(Pool(profiles=members,
+                   settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
+                                                     "codex": {"order": [], "strategy": "fill_first"}})))
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "_prompt_profile_choice", lambda choices, live: choices[0])
+    monkeypatch.setattr(cli.os, "execvpe", lambda file, argv, env: code_launch_env.append((file, argv)))
+    result = cli.code(4317, []) if tool == "claude" else cli.codex(4317, [])
+    assert result == 0
+    err = capsys.readouterr().err
+    label = "Claude Code" if tool == "claude" else "Codex CLI"
+    assert err.splitlines()[0] == f"No account in the {label} rotation pool can serve"

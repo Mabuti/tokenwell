@@ -90,13 +90,13 @@ def test_prompt_last_option_picks_the_last_profile(monkeypatch):
 def test_prompt_out_of_range_falls_back_to_rotated_accounts(monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda prompt: "99")
     assert cli._prompt_profile_choice(_profiles()) is None
-    assert "Rotated accounts" in capsys.readouterr().out
+    assert "Rotation pool (default)" in capsys.readouterr().out
 
 
 def test_prompt_non_numeric_falls_back_to_rotated_accounts(monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda prompt: "banana")
     assert cli._prompt_profile_choice(_profiles()) is None
-    assert "Rotated accounts" in capsys.readouterr().out
+    assert "Rotation pool (default)" in capsys.readouterr().out
 
 
 # ---- code() wiring ----

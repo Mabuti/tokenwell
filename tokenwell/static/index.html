@@ -2355,7 +2355,7 @@
               <span data-i18n="settings.network.copy">Copy</span>
             </div>
           </div>
-          <div class="field-sub" data-i18n="help.cmd.code">Starts the daemon if needed, then launches claude through your pool. With multiple enabled accounts, an interactive launch offers a picker; otherwise it follows the Claude Code pool. `--profile` pins one account, `--accounts` restricts this session to a chosen list, and `--distribute` rotates new branches through the pool for this session while each branch keeps its account while it can serve. Other arguments pass through to claude.</div>
+          <div class="field-sub" data-i18n="help.cmd.code">Starts the daemon if needed, then launches claude through your pool. With multiple enabled accounts, an interactive launch offers a picker; otherwise it follows the Claude Code pool. `--profile` pins one account, `--accounts` restricts this session to a chosen list, and `--distribute` rotates new branches through the pool for this session while each branch keeps its account while it can serve. Other arguments pass through to claude. If the pool cannot serve, a terminal offers enabled accounts to pin; without a terminal the command prints the pool explanation and exits 1.</div>
         </div>
         <div class="divider"></div>
         <div class="cmd-row">
@@ -2367,7 +2367,7 @@
               <span data-i18n="settings.network.copy">Copy</span>
             </div>
           </div>
-          <div class="field-sub" data-i18n="help.cmd.codex">Starts the daemon if it isn't already running, then launches the real Codex CLI with its model provider pointed at this pool, so its sessions are served by your enabled Codex/ChatGPT accounts — never by a Claude account, and never moving the Claude Code rotation. Needs at least one enabled codex-kind Profile (add one with add-codex-account); with more than one, prompts you to pick one for this session, or pass --account &lt;name&gt; to skip the prompt. It routes with `-c` overrides on the command line only — it never edits ~/.codex/config.toml or anything under CODEX_HOME. --port and --account are read only right after codex, before any other argument: from the first other argument on, everything goes to codex verbatim and in order — including its own -p/--profile, and a --port or --account meant for codex — and a -- right after these options is dropped. The executable it launches is whatever Settings → Launch commands has for Codex. Use --no-launcher-args for scripted, locked-down callers: it launches only that configured executable and drops its configured extra launcher arguments.</div>
+          <div class="field-sub" data-i18n="help.cmd.codex">Starts the daemon if it is not running, then launches Codex CLI through the Codex CLI rotation pool. Rotate assigns new sessions in saved pool order; Fill first uses the first available account. With an unusable pool, a terminal picker lets you pin an enabled Codex account. Use --account to pin one account or --accounts to restrict this launch to an ordered list. Settings → Routing → Rotation pools manages membership and strategy. It routes with command-line -c overrides and never edits CODEX_HOME. --port and account options must come before Codex arguments.</div>
         </div>
         <div class="divider"></div>
         <div class="cmd-row">
@@ -2411,14 +2411,14 @@
           </tr>
           <tr>
             <td data-i18n="help.routing.r_forced_how">Profile menu → "Force in subagents"</td>
-            <td data-i18n="help.routing.r_forced">Every subagent uses this profile when it is a member of the Claude Code pool. The main agent follows normal routing. If this account is unavailable, subagents use other available pool members. In a `tokenwell code --profile` session, they stay pinned to the selected account.</td>
+            <td data-i18n="help.routing.r_forced">Every subagent uses this profile whether or not it belongs to the Claude Code pool. The main agent follows normal routing. If this account is unavailable, subagents use other available pool members. In a tokenwell code --profile session, they stay pinned to the selected account.</td>
           </tr>
           <tr>
             <td class="mono">cu code --distribute</td>
-            <td data-i18n="help.routing.r_distribute">`tokenwell code --distribute` rotates new sessions and branches through the Claude Code pool in saved order. Existing branches keep their account while it can serve.</td>
+            <td data-i18n="help.routing.r_distribute">`tokenwell code --distribute` uses Rotate for one Claude Code session. New branches take the next available account in pool order, wrapping after the last assignment.</td>
           </tr>
           <tr>
-            <td data-i18n="help.routing.r_setting_how">Settings → Session routing</td>
+            <td data-i18n="help.routing.r_setting_how">Settings → Routing → Rotation pools</td>
             <td data-i18n="help.routing.r_setting">Rotation pools set Fill first or Rotate for each tool. `--distribute` enables Rotate for one Claude Code session.</td>
           </tr>
           <tr>
@@ -2610,7 +2610,7 @@
       </div>
       <div class="section-body">
         <div class="field-sub" data-i18n="help.exhausted.body">When every account in the selected tool's rotation pool is used up, requests are refused with a message naming the pool and the earliest return time. Accounts outside that pool are not used automatically.</div>
-        <div class="field-sub" data-i18n="help.exhausted.difference">A pool whose accounts are all disabled or need re-authentication reports "No eligible Profile is available" instead: that is a configuration problem, not a quota one, and the two are never reported as the same thing.</div>
+        <div class="field-sub" data-i18n="help.exhausted.difference">An empty or unusable pool reports “No account in the Claude Code rotation pool can serve right now” or “No account in the Codex CLI rotation pool can serve right now” and explains which enabled accounts are outside the pool, disabled, or need re-authentication.</div>
       </div>
     </div>
 

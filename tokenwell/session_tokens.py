@@ -17,6 +17,7 @@ under itself and dead entries don't accumulate indefinitely.
 from __future__ import annotations
 
 import json
+import hashlib
 import logging
 import secrets
 import threading
@@ -113,6 +114,7 @@ class SessionGrant:
     distribute: bool = False
     allowed_profile_ids: Optional[tuple[str, ...]] = None
     allowed_tool: Optional[str] = None
+    grant_id: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -191,7 +193,8 @@ def resolve_grant(token: str) -> SessionGrant:
             return SessionGrant(forced_profile_id=profile_id)  # a pin always wins
         allowed = entry.get("allowed_profile_ids")
         if isinstance(allowed, list) and all(isinstance(item, str) for item in allowed):
-            return SessionGrant(allowed_profile_ids=tuple(allowed), allowed_tool=entry.get("allowed_tool", "claude"))
+            return SessionGrant(allowed_profile_ids=tuple(allowed), allowed_tool=entry.get("allowed_tool", "claude"),
+                                grant_id=hashlib.sha256(token.encode("utf-8")).hexdigest())
         return SessionGrant(distribute=entry.get("mode") == "distribute")
 
 

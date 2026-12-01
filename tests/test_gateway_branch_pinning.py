@@ -118,6 +118,14 @@ def test_the_forced_profile_is_used_even_though_rotation_would_never_pick_it(poo
     assert serve(gw, hdrs(agent="ag1")).profile_id == "subs"
 
 
+def test_forced_subagent_profile_serves_even_outside_claude_pool(pool_env):
+    save_pool(Pool(profiles=[prof("member"), prof("subs", automatic=False, forced_for_subagents=True)],
+                   settings=Settings(rotation_pools={"claude": {"order": ["member"], "strategy": "fill_first"},
+                                                   "codex": {"order": [], "strategy": "fill_first"}})))
+    gw = healthy_gateway()
+    assert serve(gw, hdrs(agent="worker")).profile_id == "subs"
+
+
 def test_subagents_fall_back_to_spreading_when_the_forced_profile_is_unavailable(pool_env):
     # Owner-specified fallback: don't fail, alternate across the others.
     save_pool(Pool(profiles=[prof("a"), prof("b"),

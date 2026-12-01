@@ -108,7 +108,7 @@ def test_a_forced_subagent_codex_account_is_in_the_route_and_guarded():
     profiles = [Profile(id="a", name="A", kind="oauth", automatic=True),
                 Profile(id="c", name="C", kind="codex", automatic=False,
                         forced_for_subagents=True)]
-    assert decide(profiles=profiles) == (True, "enabled_1m_verified")
+    assert decide(profiles=profiles) == (True, "enabled_1m_guarded")
 
 
 def test_a_custom_gateway_beside_a_codex_account_is_still_unknown():

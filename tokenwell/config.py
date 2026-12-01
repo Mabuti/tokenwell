@@ -499,17 +499,9 @@ class Settings:
     notify_rotated: bool = False
     notify_quota_reset: bool = False
     notify_needs_attention: bool = True
-    # Make `code --distribute` the default for every session (UI: "Balance
-    # sessions and subagents across accounts"): each new agent starts on the
-    # account with fewest agents active in the last 5 minutes (an open response
-    # or recent activity) and keeps that account while it can serve. It moves
-    # when the account reaches its switch threshold or a usage limit, becomes
-    # unavailable, has no new request for an hour, or returns a transient 429
-    # another account can take. OFF by default — it changes how accounts are
-    # consumed, so it must be chosen, never inherited. The flag stays available
-    # per-session either way; the two are OR-ed, so this
-    # setting can only ever turn distribution ON, never override a `--profile`
-    # pin (which outranks both).
+    # Legacy migration input only. When rotation_pools is absent, True maps to
+    # rotation_pools.claude.strategy="rotate"; this field is not saved,
+    # exposed, or accepted by settings PATCH.
     distribute_sessions_default: bool = False
     rotation_pools: Optional[dict] = None
     # Read each subscription account's usage from the providers' read-only
@@ -804,7 +796,8 @@ def save_pool(pool: Pool) -> None:
     payload = {
         "profiles": [{k: v for k, v in asdict(p).items() if k not in ("priority", "automatic")} for p in pool.profiles],
         "shared_claude_dir": pool.shared_claude_dir,
-        "settings": asdict(pool.settings),
+        "settings": {k: v for k, v in asdict(pool.settings).items()
+                     if k != "distribute_sessions_default"},
     }
     tmp = CONFIG_FILE.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(payload, indent=2) + "\n")
@@ -818,7 +811,7 @@ def save_pool(pool: Pool) -> None:
 _SETTINGS_FIELDS = {
     "update_mode", "language", "notifications_enabled", "notify_update_available",
     "notify_approaching_threshold", "notify_rotated", "notify_quota_reset", "notify_needs_attention",
-    "distribute_sessions_default", "keep_usage_fresh", "model_parity", "launchers",
+    "keep_usage_fresh", "model_parity", "launchers",
     "eco_tier", "speech_level", "codex_spend_credits", "return_to_preferred",
     "fable_limit_all_profiles", "context_1m",
     "rotation_pools",
@@ -988,6 +981,8 @@ def validated_settings_changes(changes: dict, profiles=None) -> dict:
         )
     if {"priority", "automatic"} & set(changes):
         raise ValueError("priority and automatic are retired; change settings.rotation_pools instead")
+    if "distribute_sessions_default" in changes:
+        raise ValueError("distribute_sessions_default is retired; use rotation_pools.claude.strategy instead")
     unknown = set(changes) - _SETTINGS_FIELDS
     if unknown:
         raise ValueError(f"Cannot change settings fields: {sorted(unknown)}")

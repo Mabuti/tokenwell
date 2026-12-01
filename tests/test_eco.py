@@ -303,11 +303,13 @@ def test_every_settings_field_is_changeable():
     # round-trip. Keep the two in sync.
     from dataclasses import fields
     from tokenwell.config import Settings, _SETTINGS_FIELDS
-    # "port" is the one deliberate exception: it is a Settings field (so it
+    # "port" and distribute_sessions_default are deliberate exceptions:
+    # port is read-only and the old setting is read only during migration.
+    # "port" is a Settings field (so it
     # round-trips through save_pool/load_pool) but is NOT PATCHable — see the
     # comment on Settings.port and on _SETTINGS_FIELDS itself. Changing it
     # restarts the daemon, so it goes through POST /api/settings/port instead.
-    assert {f.name for f in fields(Settings)} - {"port"} == set(_SETTINGS_FIELDS)
+    assert {f.name for f in fields(Settings)} - {"port", "distribute_sessions_default"} == set(_SETTINGS_FIELDS)
 
 
 def test_every_eco_tier_is_a_known_tier_table():

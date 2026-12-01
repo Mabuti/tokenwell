@@ -1090,7 +1090,8 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         if path == "/api/settings":
             pool = load_pool()
             self._send_json(200, {
-                "settings": asdict(pool.settings),
+                "settings": {k: v for k, v in asdict(pool.settings).items()
+                             if k != "distribute_sessions_default"},
                 # Derived from config.LAUNCHER_KINDS by iteration, read off
                 # the module (not a name bound at import time) so a registry
                 # entry added at runtime shows up with no daemon.py edit
@@ -1149,6 +1150,10 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             # reuses a live token for the same profile_id instead of minting
             # one per call, so this stays an idempotent lookup.
             qs = parse_qs(urlparse(self.path).query)
+            tool = qs.get("tool", ["claude"])[0]
+            if tool not in ("claude", "codex"):
+                self._send_json(400, {"error": "bad_request", "message": "tool must be claude or codex."})
+                return
             # `mode=distribute` is the alternative to pinning: the session
             # spreads its branches (main agent + each subagent) across
             # accounts instead of being tied to one Profile.
@@ -1162,7 +1167,6 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 if not ids:
                     self._send_json(400, {"error": "bad_request", "message": "accounts must contain at least one profile id."})
                     return
-                tool = qs.get("tool", ["claude"])[0]
                 kinds = {"codex"} if tool == "codex" else {"oauth", "api", "codex"}
                 profiles = {p.id: p for p in profile_repo.list_profiles()}
                 for pid in ids:
@@ -2138,7 +2142,8 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                                    forced_profile_id=grant.forced_profile_id,
                                    distribute=grant.distribute,
                                    allowed_profile_ids=grant.allowed_profile_ids,
-                                   allowed_tool=grant.allowed_tool)
+                                   allowed_tool=grant.allowed_tool,
+                                   grant_id=grant.grant_id)
 
         if not openai and _wants_event_stream(method, path, body):
             self._serve_with_keepalive(serve)

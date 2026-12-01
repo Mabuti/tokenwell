@@ -262,6 +262,20 @@ def test_accounts_grant_keeps_unlisted_runtime_state_and_list_order(pool_env, mo
     assert len(up.requests) == 1
 
 
+def test_codex_accounts_grant_never_selects_a_non_codex_profile(pool_env, monkeypatch):
+    oauth = Profile(id="oauth", name="OAuth", kind="oauth", enabled=True)
+    codex = _codex("codex")
+    save_pool(Pool(profiles=[oauth, codex], settings=Settings(rotation_pools={
+        "claude": {"order": ["oauth"], "strategy": "fill_first"},
+        "codex": {"order": ["codex"], "strategy": "fill_first"}})))
+    up = Upstream(monkeypatch, {"tok-oauth": [_ok()]})
+    gw = Gateway(transport=_no_transport)
+    result = gw.handle("POST", "/v1/responses", dict(CODEX_HEADERS), BODY,
+                       allowed_profile_ids=("oauth",), allowed_tool="codex")
+    assert result.profile_id is None
+    assert not up.requests
+
+
 def test_compact_suffix_routes_to_the_backend_compact_endpoint(pool_env, monkeypatch):
     save_pool(Pool(profiles=[_codex()]))
     compact = b'{"output":[{"type":"compaction","encrypted_content":"x"}]}'
@@ -817,6 +831,21 @@ def test_a_session_moves_when_its_account_is_disabled_or_removed(pool_env, monke
 
     gw._openai_sessions["s1"] = "gone"
     assert gw.handle("POST", "/v1/responses", _session("s1"), BODY).profile_id == "c2"
+
+
+def test_codex_session_moves_off_account_removed_from_codex_pool(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[_codex("c1"), _codex("c2", priority=2)],
+                   settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
+                                                     "codex": {"order": ["c1", "c2"], "strategy": "fill_first"}})))
+    Upstream(monkeypatch, {"tok-c1": [_ok()], "tok-c2": [_ok()]})
+    gw = Gateway(transport=_no_transport)
+    _drain(gw.handle("POST", "/v1/responses", _session("s1"), BODY))
+    save_pool(Pool(profiles=[_codex("c1"), _codex("c2", priority=2)],
+                   settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
+                                                     "codex": {"order": ["c2"], "strategy": "fill_first"}})))
+    moved = gw.handle("POST", "/v1/responses", _session("s1"), BODY)
+    assert moved.profile_id == "c2"
+    _drain(moved)
 
 
 def test_a_session_keeps_its_account_even_when_another_is_preferred(pool_env, monkeypatch):

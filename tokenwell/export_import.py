@@ -147,7 +147,7 @@ def build_export_bundle(
     if include_settings:
         # _MACHINE_LOCAL_SETTINGS are withheld — see there for why.
         payload["settings"] = {k: v for k, v in asdict(pool.settings).items()
-                               if k not in _MACHINE_LOCAL_SETTINGS}
+                               if k not in _MACHINE_LOCAL_SETTINGS and k != "distribute_sessions_default"}
 
     if include_activity:
         payload["activity"] = [asdict(e) for e in activity_module.list_events(limit=activity_module.MAX_EVENTS)]
@@ -276,6 +276,7 @@ def apply_import(
         # chose to send.
         incoming = {k: v for k, v in parsed.settings.items()
                     if k in Settings.__dataclass_fields__ and k not in _MACHINE_LOCAL_SETTINGS}
+        incoming.pop("distribute_sessions_default", None)
         imported_rotation_pools = incoming.pop("rotation_pools", None)
         if imported_rotation_pools is not None:
             from .config import LAUNCHER_KINDS, ROTATION_STRATEGIES, ROTATION_POOL_ALLOWED_KINDS
@@ -283,17 +284,17 @@ def apply_import(
                 raise ValueError("rotation_pools must contain known tools")
             bundle_profiles = {p.get("id"): p for p in parsed.profiles if isinstance(p, dict)}
             local_profiles = {p.id: p for p in load_pool().profiles}
-            for tool, item in imported_rotation_pools.items():
-                if (not isinstance(item, dict) or set(item) != {"order", "strategy"}
-                        or item.get("strategy") not in ROTATION_STRATEGIES
-                        or not isinstance(item.get("order"), list)
-                        or any(not isinstance(pid, str) for pid in item["order"])
-                        or len(item["order"]) != len(set(item["order"]))):
+            for tool, pool_config in imported_rotation_pools.items():
+                if (not isinstance(pool_config, dict) or set(pool_config) != {"order", "strategy"}
+                        or pool_config.get("strategy") not in ROTATION_STRATEGIES
+                        or not isinstance(pool_config.get("order"), list)
+                        or any(not isinstance(pid, str) for pid in pool_config["order"])
+                        or len(pool_config["order"]) != len(set(pool_config["order"]))):
                     raise ValueError(f"invalid rotation_pools[{tool!r}]")
-                for pid in item["order"]:
+                for pid in pool_config["order"]:
                     profile = bundle_profiles.get(pid)
                     kind = profile.get("kind") if profile is not None else getattr(local_profiles.get(pid), "kind", None)
-                    if kind not in ROTATION_POOL_ALLOWED_KINDS[tool]:
+                    if kind is not None and kind not in ROTATION_POOL_ALLOWED_KINDS[tool]:
                         raise ValueError(f"rotation_pools[{tool!r}] references invalid profile {pid!r}")
         # Omission preserves an existing table. Explicit empty/null parity,
         # or omission on a fresh install, retains legacy concrete efforts.
@@ -519,10 +520,10 @@ def apply_import(
                 pool.profiles.append(new_profile)
                 valid = {p.id: p for p in pool.profiles}
                 from .config import ROTATION_POOL_ALLOWED_KINDS
-                for tool, item in (pool.settings.rotation_pools or {}).items():
-                    item["order"] = [pid for pid in item.get("order", [])
+                for tool, pool_config in (pool.settings.rotation_pools or {}).items():
+                    pool_config["order"] = [pid for pid in pool_config.get("order", [])
                                      if pid in valid and valid[pid].kind in ROTATION_POOL_ALLOWED_KINDS[tool]]
-                if imported_rotation_pools is None and item.get("automatic", True):
+                if imported_rotation_pools is None and new_profile.automatic:
                     target = "codex" if new_profile.kind == "codex" else "claude"
                     pool.settings.rotation_pools[target]["order"].append(new_profile.id)
                 # A bundle can bring a forced-subagent Profile into a pool
@@ -548,13 +549,13 @@ def apply_import(
             pool.settings = replace(pool.settings, **incoming)
             if imported_rotation_pools is not None:
                 remapped = {}
-                for tool, item in imported_rotation_pools.items():
+                for tool, pool_config in imported_rotation_pools.items():
                     local_ids = {p.id for p in pool.profiles}
-                    imported_order = [imported_id_map.get(pid, pid) for pid in item["order"]
+                    imported_order = [imported_id_map.get(pid, pid) for pid in pool_config["order"]
                                       if pid in imported_id_map or pid in local_ids]
                     mentioned = set(imported_order)
                     old_order = (pool.settings.rotation_pools or {}).get(tool, {}).get("order", [])
-                    remapped[tool] = {"strategy": item["strategy"],
+                    remapped[tool] = {"strategy": pool_config["strategy"],
                                       "order": imported_order + [pid for pid in old_order if pid not in mentioned]}
                 from .config import _validated_rotation_pools
                 pool.settings = replace(pool.settings, rotation_pools=

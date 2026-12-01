@@ -359,10 +359,10 @@ Precedence for one request, first match wins:
    retained for up to one hour of request inactivity. (`branch_pinned`)
 3. **Forced-for-subagents Profile** — if a subagent sent this and some Profile carries
    `forced_for_subagents`, and it is eligible. (`subagent_forced`)
-4. **New branch assignment** — `router.choose_for_new_branch()` picks the eligible
-   Profile with fewest agents active in the last five minutes (an open response or
-   recent activity), then remembers the choice as this branch's one-hour pin. Only in
-   distribute mode, or for a subagent when a forced Profile exists but is not currently eligible.
+4. **New branch assignment** — Rotate picks the next eligible Profile in Claude pool order,
+   continuing after the last assignment and wrapping; otherwise Fill first uses normal pool
+   selection. The choice becomes this branch's one-hour pin. Assignment applies in Rotate mode,
+   `--distribute`, or for a subagent when a forced Profile exists but is not currently eligible.
    (`branch_assigned`)
 5. **Normal rotation** — `router.choose()`, sticky-until-threshold.
 
@@ -378,12 +378,9 @@ and 3 and a standing Take over are honoured regardless, with one Activity line; 
 alternative the session stays put (`fable_limit_no_alternative`). Routing never reads the
 requested model.
 
-Distribute mode is `grant.distribute OR settings.distribute_sessions_default` — the
-per-session `code --distribute` flag, or the global Settings toggle. OR-ed, never assigned,
-so the setting can only turn distribution on; `_branch_decision` reads it from the pool it
-already loaded, so toggling takes effect on the next request without a restart. `cli.code()`
-reads the same setting, only so the interactive profile picker doesn't pin a session that
-was meant to distribute.
+Rotate mode is `grant.distribute OR rotation_pools.claude.strategy == "rotate"` — the
+per-session `code --distribute` flag or the Claude pool strategy. The legacy
+`distribute_sessions_default` setting is read only during migration.
 
 `forced_for_subagents` is a per-Profile flag, at most one holder pool-wide (`config.py`
 refuses a second on save, and `load_pool` normalizes a file carrying several to the first

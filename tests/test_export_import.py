@@ -156,6 +156,24 @@ def test_apply_import_adds_new_profile(env):
     assert pool.settings.rotation_pools["claude"]["order"] == [pool.profiles[0].id]
 
 
+def test_pre_pool_import_keeps_automatic_and_manual_accounts_separate(env):
+    parsed = ei.ParsedBundle(profiles=[
+        {"name": "Automatic", "kind": "oauth", "base_url": None, "auth_mode": "api_key",
+         "priority": 1, "switch_threshold": 98.0, "enabled": True, "automatic": True,
+         "account_uuid": "auto-uuid", "credential": "automatic-token-long"},
+        {"name": "Manual", "kind": "oauth", "base_url": None, "auth_mode": "api_key",
+         "priority": 2, "switch_threshold": 98.0, "enabled": True, "automatic": False,
+         "account_uuid": "manual-uuid", "credential": "manual-token-long"},
+    ], settings=None, activity=None)
+    ei.apply_import(parsed, import_profiles=True, import_settings=False)
+    pool = load_pool()
+    automatic = next(p for p in pool.profiles if p.name == "Automatic")
+    manual = next(p for p in pool.profiles if p.name == "Manual")
+    assert pool.settings.rotation_pools["claude"]["order"] == [automatic.id]
+    assert pool.settings.rotation_pools["codex"]["order"] == []
+    assert manual.id not in pool.settings.rotation_pools["claude"]["order"]
+
+
 def test_settings_only_import_preserves_existing_rotation_members(env):
     profile = profile_repo.create_profile(name="Member", kind="oauth", credential="member-token-long", account_uuid="member-uuid")
     before = load_pool().settings.rotation_pools["claude"]["order"]
@@ -168,17 +186,38 @@ def test_settings_only_import_preserves_existing_rotation_members(env):
     assert after == [profile.id]
 
 
-def test_invalid_rotation_pool_is_rejected_before_credentials_are_written(env):
+def test_unknown_rotation_pool_id_is_dropped_before_settings_are_applied(env):
     parsed = ei.ParsedBundle(profiles=[{
         "id": "bundle-id", "name": "Imported", "kind": "oauth", "credential": "never-write-this",
         "account_uuid": "new-uuid", "automatic": True,
     }], settings={"rotation_pools": {
         "claude": {"order": ["not-in-bundle"], "strategy": "fill_first"},
         "codex": {"order": [], "strategy": "fill_first"}}}, activity=None)
-    with pytest.raises(ValueError):
+    ei.apply_import(parsed, import_profiles=True, import_settings=True)
+    pool = load_pool()
+    assert pool.settings.rotation_pools["claude"]["order"] == []
+    assert len(pool.profiles) == 1
+
+
+def test_rotation_pool_shape_is_rejected_before_any_profile_credential_write(env):
+    parsed = ei.ParsedBundle(profiles=[{
+        "id": "bundle-id", "name": "Imported", "kind": "oauth", "credential": "never-write-this",
+        "account_uuid": "new-uuid", "automatic": True,
+    }], settings={"rotation_pools": {
+        "claude": {"order": "not-a-list", "strategy": "fill_first"},
+        "codex": {"order": [], "strategy": "fill_first"}}}, activity=None)
+    with pytest.raises(ValueError, match="invalid rotation_pools"):
         ei.apply_import(parsed, import_profiles=True, import_settings=True)
     assert load_pool().profiles == []
     assert env.tokens == {}
+
+
+def test_settings_only_import_drops_foreign_pool_ids(env):
+    parsed = ei.ParsedBundle(profiles=[], settings={"rotation_pools": {
+        "claude": {"order": ["from-another-machine"], "strategy": "rotate"},
+        "codex": {"order": [], "strategy": "fill_first"}}}, activity=None)
+    ei.apply_import(parsed, import_profiles=False, import_settings=True)
+    assert load_pool().settings.rotation_pools["claude"]["order"] == []
 
 
 def test_apply_import_keep_existing_skips_conflicting_profile(env):

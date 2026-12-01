@@ -63,6 +63,12 @@ def test_session_token_requires_profile_id(running_server):
     assert body["error"] == "bad_request"
 
 
+def test_session_token_rejects_unknown_tool(running_server):
+    status, body = _get(f"{running_server}/api/session-token?tool=other&profile_id=abc")
+    assert status == 400
+    assert body["error"] == "bad_request"
+
+
 def test_session_token_404s_for_unknown_profile(running_server):
     status, body = _get(f"{running_server}/api/session-token?profile_id=does-not-exist")
     assert status == 404

@@ -24,7 +24,7 @@ def test_profile_defaults():
     assert p.kind == "oauth"
     assert p.switch_threshold == DEFAULT_SWITCH_THRESHOLD
     assert p.enabled is True
-    assert Settings().rotation_pools is None  # Profile default does not enroll it in any tool pool.
+    assert Settings().rotation_pools is None  # None marks a legacy config awaiting one-time migration.
 
 
 def test_unified_api_kind_has_no_gateway_split():
