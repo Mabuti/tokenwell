@@ -180,7 +180,7 @@ final class DockDefaultsTests: XCTestCase {
     func testAFirstLaunchIsOnTopGlassAndLarge() {
         let d = store()
         XCTAssertTrue(DockDefaults.pinned(d))
-        XCTAssertEqual(DockDefaults.theme(d, glassAvailable: true), .glass)
+        XCTAssertEqual(DockDefaults.theme(d, glassAvailable: true), .dark)
         XCTAssertEqual(DockDefaults.theme(d, glassAvailable: false), .dark)
         XCTAssertNil(DockDefaults.savedTileSize(d))
     }

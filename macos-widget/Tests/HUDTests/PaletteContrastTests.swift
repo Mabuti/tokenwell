@@ -25,7 +25,7 @@ final class PaletteContrastTests: XCTestCase {
                                         systemIsDark: theme == .dark)
             let panel = p.panel
             for (name, color) in [("text", p.text), ("dim", p.textDim),
-                                  ("accent", p.kind("oauth")), ("good", p.good), ("bad", p.bad)] {
+                                  ("accent", p.accent), ("good", p.good), ("bad", p.bad)] {
                 XCTAssertGreaterThanOrEqual(ratio(color, p.base), 4.5, "\(theme.label) \(name) on bg")
                 XCTAssertGreaterThanOrEqual(ratio(color, panel), 4.5, "\(theme.label) \(name) on panel")
             }
@@ -37,6 +37,8 @@ final class PaletteContrastTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(ratio(p.controlBorder, panel), 3)
             XCTAssertGreaterThanOrEqual(ratio(p.panelBorder, p.base), 1.3)
             XCTAssertGreaterThanOrEqual(ratio(p.panelBorder, panel), 1.3)
+            XCTAssertGreaterThanOrEqual(ratio(p.text, p.panel2), 4.5,
+                                         "\(theme.label) meter text on panel2")
         }
     }
 }

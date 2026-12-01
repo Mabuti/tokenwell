@@ -59,15 +59,21 @@ extension Color {
 
 enum HUDTypography {
     private static var available: Bool?
-    static func register() {
+    private static var didLogFailure = false
+    static var registrationSucceeded: Bool { available == true }
+    static func register(bundle: Bundle = .main, subdirectory: String? = nil) {
         guard available == nil else { return }
         var ok = true
         for name in ["JetBrainsMono-Regular", "JetBrainsMono-Bold"] {
-            guard let url = Bundle.module.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts") else { ok = false; continue }
+            guard let url = bundle.url(forResource: name, withExtension: "ttf", subdirectory: subdirectory) else { ok = false; continue }
             var error: Unmanaged<CFError>?
             if !CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error) { ok = false }
         }
         available = ok
+        if !ok && !didLogFailure {
+            fputs("HUD: JetBrains Mono unavailable; using system monospaced font\n", stderr)
+            didLogFailure = true
+        }
     }
     static func font(size: CGFloat, weight: Font.Weight = .regular) -> Font {
         register()
@@ -294,10 +300,6 @@ struct DockColumn: View {
         menu.addItem(submenu("Background", options: DockTheme.available.map {
             ($0.label, $0.rawValue, controller.theme == $0)
         }, action: #selector(MenuActions.setTheme(_:))))
-        menu.addItem(submenu("Transparency", options: DockTransparency.allCases.map {
-            ($0.label, $0.rawValue, controller.transparency == $0)
-        }, action: #selector(MenuActions.setTransparency(_:))))
-
         if let edge = controller.dockedEdge {
             menu.addItem(plain("Undock from the \(edge.label) edge", action: #selector(MenuActions.undock)))
         }
@@ -389,7 +391,13 @@ struct DockColumn: View {
             }
         }
 
-        if controller.orientation.isVertical {
+        if controller.isSnapshot {
+            if controller.orientation.isVertical {
+                VStack(spacing: 14) { cells }.padding(.vertical, 2)
+            } else {
+                HStack(spacing: 14) { cells }.padding(.horizontal, 2)
+            }
+        } else if controller.orientation.isVertical {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 14) { cells }.padding(.vertical, 2)
             }
@@ -737,6 +745,17 @@ public struct HUDApp: App {
 
     public init() {}
 
+    public static func runSelfTest() -> Int {
+        let names = ["JetBrainsMono-Regular", "JetBrainsMono-Bold"]
+        let resources = names.map { (name: $0, url: Bundle.main.url(forResource: $0, withExtension: "ttf")) }
+        let found = resources.allSatisfy { $0.url != nil }
+        print("resources: \(found ? "pass" : "fail")")
+        HUDTypography.register(bundle: .main)
+        let fontsOK = found && HUDTypography.registrationSucceeded
+        print("fonts: \(fontsOK ? "pass" : "fail")")
+        return found && fontsOK ? 0 : 1
+    }
+
     public var body: some Scene {
         MenuBarExtra {
             Button(controller.visible ? "Hide dock" : "Show dock") { controller.toggleDock() }
@@ -984,12 +1003,6 @@ final class MenuActions: NSObject {
     @objc func setTheme(_ sender: NSMenuItem) {
         if let raw = sender.representedObject as? Double, let value = DockTheme(rawValue: raw) {
             DockController.shared.theme = value
-        }
-    }
-    @objc func setTransparency(_ sender: NSMenuItem) {
-        if let raw = sender.representedObject as? Double,
-           let level = DockTransparency(rawValue: raw) {
-            DockController.shared.transparency = level
         }
     }
     @objc func takeOver(_ sender: NSMenuItem) {

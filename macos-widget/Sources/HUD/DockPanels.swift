@@ -154,7 +154,7 @@ enum DockTheme: Double, CaseIterable {
     }
     /// Offered only where the system has it. A saved `.glass` on an older
     /// macOS still renders — through the blur — so nothing turns unreadable.
-    static var available: [DockTheme] { GlassBackground.isAvailable ? allCases : [.dark, .light] }
+    static var available: [DockTheme] { [.dark, .light] }
 
     var isLight: Bool { self == .light }
 }
@@ -411,11 +411,11 @@ enum DockDefaults {
     }
 
     nonisolated static func theme(_ d: UserDefaults, glassAvailable: Bool) -> DockTheme {
-        guard d.object(forKey: "theme") != nil else { return glassAvailable ? .glass : .dark }
+        guard d.object(forKey: "theme") != nil else { return .dark }
         let theme = DockTheme(rawValue: d.double(forKey: "theme")) ?? .dark
-        // A saved Glass on a system without it (a downgrade) would draw the
-        // blur fallback labelled as glass; Dark says what it is.
-        return theme == .glass && !glassAvailable ? .dark : theme
+        // Keep reading the old raw value safely, but the removed Glass choice
+        // resolves to the available solid Dark theme.
+        return theme == .glass ? .dark : theme
     }
 
     /// The saved size, or nil on a first launch (the caller then uses Large).
@@ -431,6 +431,21 @@ final class DockController: NSObject, ObservableObject {
         migrateLegacyDefaults()   // before any property below reads UserDefaults
         return DockController()
     }()
+
+    let isSnapshot: Bool
+    init(client: PoolClient? = nil, snapshot: Bool = false) {
+        self.client = client ?? PoolClient()
+        self.isSnapshot = snapshot
+        super.init()
+    }
+
+    func configureSnapshot(edge: DockEdge?, orientation: DockOrientation, theme: DockTheme) {
+        guard isSnapshot else { return }
+        dockedEdge = edge
+        attachedEdge = edge
+        self.orientation = orientation
+        self.theme = theme
+    }
 
     /// This app shipped as "Capacity Widget" (bundle id …capacitydock). Its
     /// saved position, theme, size and ring choices live in that old domain;
@@ -452,7 +467,7 @@ final class DockController: NSObject, ObservableObject {
     // these checks for the key's absence instead. A saved choice always wins.
     @Published var pinned: Bool = DockDefaults.pinned(.standard) {
         didSet {
-            UserDefaults.standard.set(pinned, forKey: "alwaysOnTop")
+            if !isSnapshot { UserDefaults.standard.set(pinned, forKey: "alwaysOnTop") }
             applyLevel()
         }
     }
@@ -467,7 +482,7 @@ final class DockController: NSObject, ObservableObject {
         return DockOrientation(rawValue: saved) ?? .vertical
     }() {
         didSet {
-            UserDefaults.standard.set(orientation.rawValue, forKey: "orientation")
+            if !isSnapshot { UserDefaults.standard.set(orientation.rawValue, forKey: "orientation") }
             resizeDock()
         }
     }
@@ -475,19 +490,19 @@ final class DockController: NSObject, ObservableObject {
     @Published var theme: DockTheme = {
         DockDefaults.theme(.standard, glassAvailable: GlassBackground.isAvailable)
     }() {
-        didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") }
+        didSet { if !isSnapshot { UserDefaults.standard.set(theme.rawValue, forKey: "theme") } }
     }
 
     @Published var transparency: DockTransparency = {
         let saved = UserDefaults.standard.double(forKey: "transparency")
         return DockTransparency(rawValue: saved) ?? .medium
     }() {
-        didSet { UserDefaults.standard.set(transparency.rawValue, forKey: "transparency") }
+        didSet { if !isSnapshot { UserDefaults.standard.set(transparency.rawValue, forKey: "transparency") } }
     }
 
     @Published var hideDisabled: Bool = UserDefaults.standard.bool(forKey: "hideDisabled") {
         didSet {
-            UserDefaults.standard.set(hideDisabled, forKey: "hideDisabled")
+            if !isSnapshot { UserDefaults.standard.set(hideDisabled, forKey: "hideDisabled") }
             resizeDock()
         }
     }
@@ -508,7 +523,7 @@ final class DockController: NSObject, ObservableObject {
         return nearest
     }() {
         didSet {
-            UserDefaults.standard.set(tileSize, forKey: "tileSize")
+            if !isSnapshot { UserDefaults.standard.set(tileSize, forKey: "tileSize") }
             resizeDock()
         }
     }
@@ -572,7 +587,7 @@ final class DockController: NSObject, ObservableObject {
     @Published private(set) var dockedEdge: DockEdge? =
         DockEdge(rawValue: UserDefaults.standard.string(forKey: "dockedEdge") ?? "") {
         didSet {
-            UserDefaults.standard.set(dockedEdge?.rawValue ?? "", forKey: "dockedEdge")
+            if !isSnapshot { UserDefaults.standard.set(dockedEdge?.rawValue ?? "", forKey: "dockedEdge") }
             if !isDragging { attachedEdge = dockedEdge }
         }
     }
@@ -607,7 +622,7 @@ final class DockController: NSObject, ObservableObject {
         dockedEdge = nil
         resizeDock()
     }
-    private let client = PoolClient()
+    private let client: PoolClient
     private var bag = Set<AnyCancellable>()
 
     var pool: PoolClient { client }

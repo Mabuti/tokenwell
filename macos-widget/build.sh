@@ -23,6 +23,10 @@ fi
 if [ -n "$RELEASE" ]; then
   APP="$(pwd)/dist/HUD - Heads-Up Display.app"
   NO_LAUNCH=1
+  # The release check runs from an isolated scratch checkout. Keep all build
+  # staging and compiler temporary files there as well.
+  export TMPDIR="$(pwd)/.build/tmp"
+  mkdir -p "$TMPDIR"
 else
   APP="${1:-$HOME/Applications/HUD - Heads-Up Display.app}"
 fi
@@ -85,7 +89,9 @@ fi
 # the old process keeps running against a deleted bundle and you end up
 # looking at a menu-bar item that is not the build you just made.
 pkill -f "$APP/Contents/MacOS/HUD" 2>/dev/null || true
-pkill -f "CapacityWidget.app/Contents/MacOS/CapacityWidget" 2>/dev/null || true
+if [ -z "$RELEASE" ]; then
+  pkill -f "CapacityWidget.app/Contents/MacOS/CapacityWidget" 2>/dev/null || true
+fi
 
 # Assembled in a staging directory and swapped in at the end, never built in
 # place: this script used to `rm -rf "$APP"` first, so anything that failed
@@ -101,6 +107,7 @@ cleanup() { rm -rf "$GENERATED" "$STAGE_ROOT" ${AIR_DIR:+"$AIR_DIR"}; }
 trap cleanup EXIT
 mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources"
 cp "$BINARY" "$STAGE/Contents/MacOS/HUD"
+cp Sources/HUD/Resources/Fonts/JetBrainsMono-Regular.ttf Sources/HUD/Resources/Fonts/JetBrainsMono-Bold.ttf Sources/HUD/Resources/Fonts/OFL.txt "$STAGE/Contents/Resources/"
 if [ -n "$RELEASE" ]; then
   ARCHS="$(lipo -archs "$STAGE/Contents/MacOS/HUD")"
   case "$ARCHS" in
@@ -156,7 +163,7 @@ codesign --force --sign - "$STAGE" >/dev/null 2>&1 || true
 rm -rf "$APP"
 mkdir -p "$(dirname "$APP")"
 mv "$STAGE" "$APP"
-if [ -d "$LEGACY_APP" ] && [ -z "${1:-}" ]; then
+if [ -z "$RELEASE" ] && [ -d "$LEGACY_APP" ] && [ -z "${1:-}" ]; then
   rm -rf "$LEGACY_APP"
   echo "removed the pre-rename bundle: $LEGACY_APP"
 fi

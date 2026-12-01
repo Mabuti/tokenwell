@@ -4,8 +4,11 @@ import XCTest
 final class SquareTickOrbTests: XCTestCase {
     func testLitTicksUseRoundedShareAndExpectedRingCounts() {
         XCTAssertEqual(SquareTickOrb.litCount(share: 0.64, count: 24), 15)
+        XCTAssertEqual(SquareTickOrb.litCount(share: 0.52, count: 24), 12)
         XCTAssertEqual(SquareTickOrb.litCount(share: 0.38, count: 16), 6)
+        XCTAssertEqual(SquareTickOrb.litCount(share: 0.98, count: 16), 16)
         XCTAssertEqual(SquareTickOrb.litCount(share: 0.5, count: 24), 12)
+        XCTAssertEqual(SquareTickOrb.litCount(share: 0.5, count: 16), 8)
     }
 
     func testLitTickCountsClampAtBothEnds() {

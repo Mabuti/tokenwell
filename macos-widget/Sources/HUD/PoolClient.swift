@@ -265,6 +265,14 @@ final class PoolClient: ObservableObject {
         if autoStart { start() }
     }
 
+    init(snapshotProfiles: [Profile]) {
+        self.base = URL(string: "http://127.0.0.1:1")!
+        self.session = .shared
+        self._state = Published(initialValue: .ready(profiles: snapshotProfiles, status: nil))
+        self._lastUpdated = Published(initialValue: Date(timeIntervalSince1970: 1_764_000_000))
+        self._spendToday = Published(initialValue: [:])
+    }
+
     /// Fast while someone is looking at it, slow when it is just sitting on
     /// screen — the daemon is a local process, but there is no reason to wake
     /// it twice a second for a dock nobody is hovering.

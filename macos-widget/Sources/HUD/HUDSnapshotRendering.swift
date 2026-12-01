@@ -14,42 +14,23 @@ private struct HUDSnapshotSurface: View {
                            updated: Date(timeIntervalSinceNow: -30), palette: palette)
                     .padding(12)
             } else {
-                let horizontal = mode == "floating-horizontal" || mode == "docked-top"
-                let contents = Group {
-                    if horizontal {
-                        HStack(spacing: 9) { ForEach(profiles) { tile($0) } }
-                    } else {
-                        VStack(spacing: 10) { ForEach(profiles) { tile($0) } }
-                    }
-                }
-                contents
-                    .padding(.horizontal, horizontal ? 10 : 8)
-                    .padding(.vertical, horizontal ? 8 : 10)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(palette.panel)
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(palette.panelBorder, lineWidth: 1)))
-                    .padding(mode == "docked-right" || mode == "docked-top" ? EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0) : EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
+                DockColumn(client: snapshotClient, controller: snapshotController)
                     .frame(maxWidth: .infinity, maxHeight: .infinity,
                            alignment: mode == "docked-right" ? .trailing : mode == "docked-top" ? .top : .center)
+                    .environment(\.colorScheme, palette.isDark ? .dark : .light)
             }
         }
         .frame(width: mode == "card" ? 370 : mode == "floating-horizontal" || mode == "docked-top" ? 430 : 205,
                height: mode == "floating-horizontal" || mode == "docked-top" ? 150 : mode == "card" ? 420 : 430)
     }
 
-    private func tile(_ profile: Profile) -> some View {
-        VStack(spacing: 3) {
-            ProfileTile(profile: profile, selected: profile.id == "personal", diameter: 46,
-                        palette: palette, dockVisible: false)
-            Text(Fmt.percent(profile.headlinePercent))
-                .font(HUDTypography.font(size: 10, weight: .bold))
-                .foregroundStyle(palette.accent)
-        }.frame(width: 58)
-    }
+    let snapshotClient: PoolClient
+    let snapshotController: DockController
 }
 
 public enum HUDSnapshotRendering {
     @MainActor public static func render(to directory: URL) throws {
-        HUDTypography.register()
+        HUDTypography.register(bundle: .module, subdirectory: "Fonts")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let profiles = try [
             #"{"id":"personal","name":"Max - personal","kind":"oauth","enabled":true,"state":"eligible","plan":"Max","usage_5h_percent":64,"usage_7d_percent":38,"in_use_now":true,"status_word":"healthy"}"#,
@@ -58,6 +39,7 @@ public enum HUDSnapshotRendering {
             #"{"id":"codex","name":"Codex - team","kind":"codex","enabled":true,"state":"eligible","plan":"Team","usage_7d_percent":73,"status_word":"healthy"}"#
         ].map { try JSONDecoder().decode(Profile.self, from: Data($0.utf8)) }
 
+        let snapshotClient = PoolClient(snapshotProfiles: profiles)
         let specs: [(String, String, DockTheme)] = [
             ("floating-vertical", "hud-floating-vertical.png", .dark),
             ("floating-horizontal", "hud-floating-horizontal.png", .dark),
@@ -68,7 +50,13 @@ public enum HUDSnapshotRendering {
         ]
         for (mode, filename, theme) in specs {
             let palette = DockPalette.resolve(theme: theme, transparency: .medium, systemIsDark: theme == .dark)
-            let renderer = ImageRenderer(content: HUDSnapshotSurface(mode: mode, palette: palette, profiles: profiles))
+            let orientation: DockOrientation = mode == "floating-horizontal" || mode == "docked-top" ? .horizontal : .vertical
+            let edge: DockEdge? = mode == "docked-right" ? .right : mode == "docked-top" ? .top : nil
+            let snapshotController = DockController(client: snapshotClient, snapshot: true)
+            snapshotController.configureSnapshot(edge: edge, orientation: orientation, theme: theme)
+            let renderer = ImageRenderer(content: HUDSnapshotSurface(mode: mode, palette: palette, profiles: profiles,
+                                                                     snapshotClient: snapshotClient,
+                                                                     snapshotController: snapshotController))
             renderer.scale = 2
             guard let image = renderer.cgImage,
                   let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
