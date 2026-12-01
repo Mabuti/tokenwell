@@ -11,7 +11,7 @@ private struct HUDSnapshotSurface: View {
             palette.base.ignoresSafeArea()
             if mode == "card" {
                 DetailCard(profile: profiles[0], spend: Spend(cost: 4.82, requests: 23, tokens: 48120),
-                           updated: Date(timeIntervalSince1970: 1_782_000_000), palette: palette)
+                           updated: Date(timeIntervalSinceNow: -30), palette: palette)
                     .padding(12)
             } else {
                 let horizontal = mode == "floating-horizontal" || mode == "docked-top"
