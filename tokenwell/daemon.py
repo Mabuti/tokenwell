@@ -128,6 +128,8 @@ _FAVICON_SVG = (_STATIC_DIR / "favicon.svg").read_text(encoding="utf-8")
 # party that this daemon is running.
 _CHARTS_JS = (_STATIC_DIR / "vendor" / "charts.js").read_text(encoding="utf-8")
 _CHARTS_CSS = (_STATIC_DIR / "vendor" / "charts.css").read_text(encoding="utf-8")
+_JETBRAINS_MONO_REGULAR_WOFF2 = (_STATIC_DIR / "vendor" / "JetBrainsMono-Regular.woff2").read_bytes()
+_JETBRAINS_MONO_BOLD_WOFF2 = (_STATIC_DIR / "vendor" / "JetBrainsMono-Bold.woff2").read_bytes()
 
 # Regenerated every daemon start; lives only in this process's memory.
 _CSRF_TOKEN = secrets.token_urlsafe(32)
@@ -933,6 +935,21 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type",
                              "application/javascript; charset=utf-8" if is_js
                              else "text/css; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        font_files = {
+            "/vendor/JetBrainsMono-Regular.woff2": _JETBRAINS_MONO_REGULAR_WOFF2,
+            "/vendor/JetBrainsMono-Bold.woff2": _JETBRAINS_MONO_BOLD_WOFF2,
+        }
+        if path in font_files:
+            body = font_files[path]
+            self.send_response(200)
+            for k, v in _security_headers().items():
+                self.send_header(k, v)
+            self.send_header("Content-Type", "font/woff2")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)

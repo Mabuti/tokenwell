@@ -1584,6 +1584,12 @@ function modelUsageChips(p) {
 // has), so the threshold marker always sits at the right edge.
 function renderTokenBudgetBar(label, tokensUsed, tokenThreshold, color) {
   const hasLimit = typeof tokenThreshold === 'number' && tokenThreshold > 0;
+  if (!hasLimit) {
+    return `
+    <div class="bar-group">
+      <div class="bar-label-row"><span>${esc(label)}</span><span class="mono-num">${esc(formatTokenCount(tokensUsed))}</span></div>
+    </div>`;
+  }
   const pct = hasLimit ? Math.min(100, (tokensUsed / tokenThreshold) * 100) : 0;
   return `
     <div class="bar-group">
