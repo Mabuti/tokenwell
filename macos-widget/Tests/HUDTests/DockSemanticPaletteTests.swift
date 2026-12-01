@@ -1,6 +1,6 @@
 import SwiftUI
 import XCTest
-@testable import HUD
+@testable import HUDCore
 
 /// `DockPalette`'s *meaning* colours — the usage bands, the kind chip, the
 /// provider ink and the serving/session accents.
@@ -88,12 +88,12 @@ final class DockSemanticPaletteTests: XCTestCase {
         XCTAssertEqual(palette.kind("oauth"), Palette.kind("oauth"))
     }
 
-    func testDarkProviderInkStaysTheBrandColour() {
+    func testProviderInkMatchesTheDashboardPalette() {
         let palette = dark()
-        for kind in ["oauth", "codex", "api"] {
-            XCTAssertEqual(palette.provider(kind), ProviderRegistry.spec(for: kind).color,
-                           "\(kind) lost its brand colour in the dark dock")
-        }
+        XCTAssertEqual(palette.provider("oauth"), Color(hex: 0xD97757))
+        XCTAssertEqual(palette.provider("codex"), Color(hex: 0xC9D2D5))
+        XCTAssertEqual(light().provider("oauth"), Color(hex: 0xB04E2C))
+        XCTAssertEqual(light().provider("codex"), Color(hex: 0x3E4A4F))
     }
 
     // MARK: The bands are still the bands

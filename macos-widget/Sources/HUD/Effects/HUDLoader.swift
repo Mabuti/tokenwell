@@ -13,6 +13,8 @@ struct HUDLoader<Fallback: View>: View {
     /// The surface is on screen.
     let visible: Bool
     @ViewBuilder let fallback: () -> Fallback
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var cursorVisible = true
 
     var body: some View {
         #if HUD_EFFECTS
@@ -23,7 +25,17 @@ struct HUDLoader<Fallback: View>: View {
             fallback()
         }
         #else
-        fallback()
+        Text("█")
+            .font(HUDTypography.font(size: size, weight: .bold))
+            .foregroundStyle(color)
+            .opacity(cursorVisible || reduceMotion ? 1 : 0)
+            .task {
+                guard !reduceMotion else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(520))
+                    if !Task.isCancelled { cursorVisible.toggle() }
+                }
+            }
         #endif
     }
 }

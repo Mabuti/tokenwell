@@ -1,6 +1,6 @@
 import SwiftUI
 import XCTest
-@testable import HUD
+@testable import HUDCore
 
 /// `DockPalette.resolve` decides which way round the dock is drawn. The whole
 /// point of it being pure is that every combination is checkable here, with no
@@ -44,10 +44,10 @@ final class DockPaletteTests: XCTestCase {
         XCTAssertFalse(resolve(.light, systemIsDark: true).isDark)
     }
 
-    func testDarkAndLightStillUseTheBlurTint() {
+    func testEveryThemeUsesOpaqueTerminalSurfaces() {
         for transparency in DockTransparency.allCases {
-            XCTAssertEqual(resolve(.dark, transparency, systemIsDark: true).scrim, transparency.tint)
-            XCTAssertEqual(resolve(.light, transparency, systemIsDark: true).scrim, transparency.tint)
+            XCTAssertEqual(resolve(.dark, transparency, systemIsDark: true).scrim, 1)
+            XCTAssertEqual(resolve(.light, transparency, systemIsDark: true).scrim, 1)
         }
     }
 
@@ -56,7 +56,7 @@ final class DockPaletteTests: XCTestCase {
     func testGlassIsDarkInDarkMode() {
         let palette = resolve(.glass, systemIsDark: true)
         XCTAssertTrue(palette.isDark)
-        XCTAssertEqual(palette.base, .black)
+        XCTAssertEqual(palette.base, Palette.bg)
         XCTAssertEqual(palette.text, Palette.text, "light text over a dark scrim")
     }
 
@@ -65,8 +65,8 @@ final class DockPaletteTests: XCTestCase {
         // and light text over that was the unreadable grey panel.
         let palette = resolve(.glass, systemIsDark: false)
         XCTAssertFalse(palette.isDark)
-        XCTAssertEqual(palette.base, .white)
-        XCTAssertNotEqual(palette.text, Palette.text, "dark text over a light scrim")
+        XCTAssertEqual(palette.base, Color(hex: 0xF4F7F7))
+        XCTAssertNotEqual(palette.text, Palette.text, "dark text in light theme")
     }
 
     func testGlassDiffersBetweenAppearances() {
@@ -76,14 +76,11 @@ final class DockPaletteTests: XCTestCase {
 
     // MARK: the invariants
 
-    func testTheGlassScrimIsNeverBelowTheContrastFloor() {
-        // The floor is the invariant, not any particular number: glass alone
-        // shows whatever is behind it straight through, and the dock's text
-        // has to survive a white window or a white wallpaper under it.
+    func testGlassThemeKeepsAnOpaqueScrim() {
         for transparency in DockTransparency.allCases {
             for systemIsDark in [true, false] {
                 XCTAssertGreaterThanOrEqual(
-                    resolve(.glass, transparency, systemIsDark: systemIsDark).scrim, 0.16,
+                    resolve(.glass, transparency, systemIsDark: systemIsDark).scrim, 1,
                     "\(transparency.label), systemIsDark=\(systemIsDark)")
             }
         }
@@ -95,10 +92,10 @@ final class DockPaletteTests: XCTestCase {
         for (theme, transparency, systemIsDark) in everyCombination {
             let palette = resolve(theme, transparency, systemIsDark: systemIsDark)
             let label = "\(theme.label)/\(transparency.label)/dark=\(systemIsDark)"
-            XCTAssertEqual(palette.base, palette.isDark ? .black : .white, label)
-            XCTAssertEqual(palette.text, palette.isDark ? Palette.text : Color(white: 0.11), label)
-            XCTAssertEqual(palette.textDim, palette.isDark ? Palette.textDim : Color(white: 0.36), label)
-            XCTAssertEqual(palette.textFaint, palette.isDark ? Palette.textFaint : Color(white: 0.52), label)
+            XCTAssertEqual(palette.base, palette.isDark ? Palette.bg : Color(hex: 0xF4F7F7), label)
+            XCTAssertEqual(palette.text, palette.isDark ? Palette.text : Color(hex: 0x1B2328), label)
+            XCTAssertEqual(palette.textDim, palette.isDark ? Palette.textDim : Color(hex: 0x52646A), label)
+            XCTAssertEqual(palette.textFaint, palette.isDark ? Palette.textFaint : Color(hex: 0x52646A), label)
         }
     }
 

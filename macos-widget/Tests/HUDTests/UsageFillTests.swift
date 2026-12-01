@@ -1,6 +1,6 @@
 import CoreGraphics
 import XCTest
-@testable import HUD
+@testable import HUDCore
 
 /// The session block on the detail card is a progress bar, so its fill obeys
 /// the same clamping the meter capsules do.

@@ -192,9 +192,9 @@ enum DockSnap {
 /// Coordinates are y-down (SwiftUI's), for a rect the size of the panel.
 enum DockRail {
     /// Along-axis room reserved at each end of the run for a shoulder.
-    static let shoulder: CGFloat = 14
+    static let shoulder: CGFloat = 4
     /// Convex radius of the free side (and of the floating pill).
-    static let freeRadius: CGFloat = 22
+    static let freeRadius: CGFloat = 4
 
     static func path(in rect: CGRect, attachedTo edge: DockEdge?, vertical: Bool) -> CGPath {
         // A shoulder only makes sense on an edge the dock runs along; a vertical

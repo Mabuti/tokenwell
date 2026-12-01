@@ -1,22 +1,28 @@
 import SwiftUI
 import AppKit
+import CoreText
 
 /// The product name, everywhere a person reads it.
 let hudName = "HUD - Heads-Up Display"
 
 // The dashboard's own tokens, so the dock and the web UI never drift apart.
 enum Palette {
-    static let bg        = Color(red: 0.039, green: 0.039, blue: 0.047)   // #0A0A0C
-    static let panel     = Color(red: 0.075, green: 0.075, blue: 0.086)   // #131316
-    static let text      = Color(red: 0.949, green: 0.949, blue: 0.953)   // #F2F2F3
-    static let textDim   = Color(red: 0.604, green: 0.604, blue: 0.631)   // #9A9AA1
-    static let textFaint = Color(red: 0.431, green: 0.431, blue: 0.463)   // #6E6E76
-    static let accent    = Color(red: 0.263, green: 0.776, blue: 1.0)     // #43C6FF
+    static let bg        = Color(hex: 0x0D1316)
+    static let panel     = Color(hex: 0x141C20)
+    static let panel2    = Color(hex: 0x1B252A)
+    static let line      = Color(hex: 0x2C3A40)
+    static let panelBorder = Color(hex: 0x3B484E)
+    static let controlBorder = Color(hex: 0x6E7C82)
+    static let text      = Color(hex: 0xEEF3F4)
+    static let textDim   = Color(hex: 0xA3B2B7)
+    static let textFaint = Color(hex: 0xA3B2B7)
+    static let accent    = Color(hex: 0xFFB020)
+    static let second    = Color(hex: 0x3FB6C0)
     static let warn      = Color(red: 1.0,   green: 0.690, blue: 0.125)   // #FFB020
     static let good      = Color(red: 0.208, green: 0.816, blue: 0.498)   // #35D07F
     static let bad       = Color(red: 1.0,   green: 0.361, blue: 0.361)   // #FF5C5C
-    static let codex     = Color(red: 0.184, green: 0.851, blue: 0.769)   // #2FD9C4
-    static let claude    = Color(red: 0.851, green: 0.467, blue: 0.341)   // #D97757
+    static let codex     = Color(hex: 0xC9D2D5)
+    static let claude    = Color(hex: 0xD97757)
 
     // `track`, `hairline` and `hairSoft` used to live here as fixed
     // white-on-dark values. They are surfaces, not meanings, so they moved to
@@ -40,6 +46,34 @@ enum Palette {
         case "api":   return textDim
         default:      return accent
         }
+    }
+}
+
+extension Color {
+    init(hex: UInt32) {
+        self.init(.sRGB, red: Double((hex >> 16) & 255) / 255,
+                  green: Double((hex >> 8) & 255) / 255,
+                  blue: Double(hex & 255) / 255, opacity: 1)
+    }
+}
+
+enum HUDTypography {
+    private static var available: Bool?
+    static func register() {
+        guard available == nil else { return }
+        var ok = true
+        for name in ["JetBrainsMono-Regular", "JetBrainsMono-Bold"] {
+            guard let url = Bundle.module.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts") else { ok = false; continue }
+            var error: Unmanaged<CFError>?
+            if !CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error) { ok = false }
+        }
+        available = ok
+    }
+    static func font(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        register()
+        guard available == true else { return .system(size: size, weight: weight, design: .monospaced) }
+        let name = weight == .bold ? "JetBrainsMono-Bold" : "JetBrainsMono-Regular"
+        return .custom(name, size: size, relativeTo: .body)
     }
 }
 
@@ -78,6 +112,7 @@ struct ProfileTile: View {
     /// The latest reaction token for this account, from `DockController`. A new
     /// one means it just became the account that serves.
     var reaction: UUID? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var shown: Double? { window.map(profile.percent(for:)) ?? profile.headlinePercent }
     /// Both windows reported: 5-hour outside, weekly inside. Otherwise the
@@ -112,7 +147,7 @@ struct ProfileTile: View {
                         style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
                 .padding(ringWidth / 2)
                 .rotationEffect(.degrees(-90))
-                .animation(.easeOut(duration: 0.4), value: outerPercent)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: outerPercent)
 
             if dual {
                 Circle().stroke(palette.ringTrack.opacity(0.7), lineWidth: innerWidth)
@@ -122,7 +157,7 @@ struct ProfileTile: View {
                             style: StrokeStyle(lineWidth: innerWidth, lineCap: .round))
                     .padding(innerInset)
                     .rotationEffect(.degrees(-90))
-                    .animation(.easeOut(duration: 0.4), value: innerPercent)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: innerPercent)
             }
 
             // Recently used accounts alternate their logo with the orbs. Accounts
@@ -139,10 +174,10 @@ struct ProfileTile: View {
                     .saturation(profile.enabled ? 1 : 0)
             }
         }
-        .animation(.easeOut(duration: 0.35), value: profile.isServing)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: profile.isServing)
         .frame(width: diameter, height: diameter)
-        .scaleEffect(selected ? 1.04 : 1)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: selected)
+        .scaleEffect(selected && !reduceMotion ? 1.04 : 1)
+        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: selected)
     }
 }
 
@@ -216,24 +251,12 @@ struct DockColumn: View {
         }
     }
 
-    /// Liquid Glass where the system has it and the user has not asked for
-    /// less transparency; the frosted blur everywhere else.
-    ///
-    /// Both branches draw the SAME scrim — `palette.base` at `palette.scrim` —
-    /// so glass falling back to the blur cannot end up a different colour from
-    /// the text sitting on it. That was two separate expressions before, and
-    /// keeping them apart is how they would drift.
+    /// Solid terminal surface and one-pixel outline. Geometry remains edge-aware.
     @ViewBuilder
     private var background: some View {
         let shape = RailShape(edge: controller.attachedEdge, vertical: controller.orientation.isVertical)
-        let scrim = shape.fill(palette.base.opacity(palette.scrim))
-        if controller.theme == .glass && GlassBackground.isAvailable && !reduceTransparency {
-            GlassBackground(shape: shape).overlay(scrim)
-        } else {
-            DesktopBlur(shape: shape, dark: palette.isDark,
-                        opacity: controller.transparency.blurAlpha)
-                .overlay(scrim)
-        }
+        shape.fill(palette.base)
+            .overlay(shape.stroke(palette.panelBorder, lineWidth: 1))
     }
 
     @ViewBuilder
@@ -248,7 +271,7 @@ struct DockColumn: View {
         case .unreachable:
             HUDLoader(size: 26, color: Palette.warn, visible: controller.visible) {
                 Image(systemName: "bolt.horizontal.circle")
-                    .font(.system(size: 20)).foregroundStyle(Palette.warn)
+                    .font(HUDTypography.font(size: 20)).foregroundStyle(Palette.warn)
             }
             .frame(width: 40, height: 40)
             .help("Daemon not running — start it with `cu start`")
@@ -374,12 +397,12 @@ struct DockColumn: View {
                         // show both, the number only one (right-click picks).
                         (Text(Fmt.percent(shown))
                          + Text(window == .weekly ? "w" : "5h")
-                            .font(.system(size: 8.5, weight: .semibold))
+                            .font(HUDTypography.font(size: 8.5, weight: .bold))
                             .baselineOffset(-2.5))
                             .foregroundStyle(palette.ring(profile, window: window))
                     }
                 }
-                    .font(.system(size: 13, weight: .bold)).monospacedDigit()
+                    .font(HUDTypography.font(size: 13, weight: .bold)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
             .frame(width: controller.orientation.isVertical ? nil : max(controller.tileSize, Self.labelWidth))
@@ -468,14 +491,8 @@ struct DetailCard: View {
         }
         .padding(16)
         .frame(width: 320, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(palette.cardFill))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(palette.hairline, lineWidth: 1))
-        )
+        .background(RoundedRectangle(cornerRadius: 4).fill(palette.cardFill)
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(palette.panelBorder, lineWidth: 1)))
     }
 
     private var header: some View {
@@ -483,21 +500,22 @@ struct DetailCard: View {
             ProviderMark(kind: profile.kind, size: 20, color: palette.mark(profile))
                 .frame(width: 22, height: 22)
             Text(profile.name)
-                .font(.system(size: 16, weight: .bold)).foregroundStyle(palette.text)
+        .font(HUDTypography.font(size: 16, weight: .bold)).foregroundStyle(palette.text)
                 .lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 6)
             if let plan = planLabel(profile) {
                 Text(plan)
-                    .font(.system(size: 10.5, weight: .bold))
+                    .font(HUDTypography.font(size: 10.5, weight: .bold))
                     .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(palette.chipFill, in: RoundedRectangle(cornerRadius: 6))
+                    .background(palette.chipFill, in: RoundedRectangle(cornerRadius: 4))
+                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(palette.controlBorder, lineWidth: 1))
                     .foregroundStyle(palette.text)
             }
             Text(profile.enabled ? kindLabel(profile.kind) : "disabled")
-                .font(.system(size: 10.5, weight: .bold))
+                .font(HUDTypography.font(size: 10.5, weight: .bold))
                 .padding(.horizontal, 7).padding(.vertical, 2)
-                .background(tagColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(tagColor.opacity(0.4), lineWidth: 1))
+                .background(palette.panel2, in: RoundedRectangle(cornerRadius: 4))
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(palette.controlBorder, lineWidth: 1))
                 .foregroundStyle(tagColor)
         }
     }
@@ -510,16 +528,16 @@ struct DetailCard: View {
         if profile.isOnCredits {
             HStack(spacing: 6) {
                 Text("ON CREDITS")
-                    .font(.system(size: 9.5, weight: .bold)).kerning(0.3)
+                    .font(HUDTypography.font(size: 9.5, weight: .bold)).kerning(0.3)
                 if let balance = profile.creditsBalanceText {
-                    Text(balance).font(.system(size: 9.5, weight: .bold)).monospacedDigit()
+                    Text(balance).font(HUDTypography.font(size: 9.5, weight: .bold)).monospacedDigit()
                 }
                 Spacer(minLength: 0)
             }
             .foregroundStyle(palette.warn)
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(palette.warn.opacity(0.13), in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(palette.warn.opacity(0.35), lineWidth: 1))
+            .background(palette.panel2, in: RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(palette.controlBorder, lineWidth: 1))
             .padding(.top, 10)
         }
     }
@@ -543,33 +561,35 @@ struct DetailCard: View {
     private var session: some View {
         VStack(alignment: .leading, spacing: 0) {
             Divider().overlay(palette.hairSoft).padding(.vertical, 12)
-            Text("SESSION").font(.system(size: 10.5, weight: .bold)).kerning(0.7)
+            Text("SESSION").font(HUDTypography.font(size: 10.5, weight: .bold)).kerning(0.7)
                 .foregroundStyle(palette.textFaint)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) {
                     if profile.isServing {
-                        Circle().fill(palette.good).frame(width: 6, height: 6)
+                        Rectangle().fill(palette.good).frame(width: 6, height: 6)
                             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
                     }
-                    Text(statusLine).font(.system(size: 13, weight: .semibold))
+                    Text(statusLine).font(HUDTypography.font(size: 13, weight: .bold))
                         .foregroundStyle(profile.needsReauth ? palette.bad
                                          : profile.isServing ? palette.text : palette.textDim)
                     Spacer()
                     Text(Fmt.percent(profile.percent(for: ringWindow)))
-                        .font(.system(size: 13, weight: .bold)).monospacedDigit()
+                        .font(HUDTypography.font(size: 13, weight: .bold)).monospacedDigit()
                         .foregroundStyle(palette.ring(profile, window: ringWindow))
                 }
                 if let detail = detailLine {
-                    Text(detail).font(.system(size: 11)).monospacedDigit()
+                    Text(detail).font(HUDTypography.font(size: 11)).monospacedDigit()
                         .foregroundStyle(profile.isServing ? palette.textDim : palette.textFaint)
                         .lineLimit(1).truncationMode(.tail)
                 }
+                MeterBar(percent: profile.percent(for: ringWindow), threshold: profile.switchThreshold,
+                         palette: palette, color: palette.accent)
+                    .frame(maxWidth: 148, alignment: .leading)
             }
             .padding(.horizontal, 11).padding(.vertical, 10)
             .background(SessionFillBar(percent: profile.percent(for: ringWindow),
                                        serving: profile.isServing, palette: palette))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(
-                profile.isServing ? palette.good.opacity(0.28) : palette.hairSoft, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(palette.panelBorder, lineWidth: 1))
             .padding(.top, 9)
         }
     }
@@ -620,15 +640,15 @@ struct DetailCard: View {
         HStack(alignment: .bottom) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text((billedPerToken ? "" : "≈") + (spend.map { Fmt.money($0.cost) } ?? "$0.00"))
-                    .font(.system(size: 28, weight: .bold, design: .rounded)).monospacedDigit()
+                    .font(HUDTypography.font(size: 28, weight: .bold)).monospacedDigit()
                     .foregroundStyle(palette.text)
                 Text(billedPerToken ? "today" : "today, at list rates")
-                    .font(.system(size: 13)).foregroundStyle(palette.textDim)
+                    .font(HUDTypography.font(size: 13)).foregroundStyle(palette.textDim)
             }
             Spacer()
             if let spend {
                 Text("\(spend.requests) calls\n\(Fmt.compact(spend.tokens)) tokens")
-                    .font(.system(size: 10.5)).monospacedDigit().multilineTextAlignment(.trailing)
+                    .font(HUDTypography.font(size: 10.5)).monospacedDigit().multilineTextAlignment(.trailing)
                     .foregroundStyle(palette.textFaint)
             }
         }
@@ -656,10 +676,10 @@ struct DetailCard: View {
 
     private func stat(_ value: String, _ title: String, _ note: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(value).font(.system(size: 21, weight: .bold)).monospacedDigit()
+            Text(value).font(HUDTypography.font(size: 21, weight: .bold)).monospacedDigit()
                 .foregroundStyle(palette.text).lineLimit(1).minimumScaleFactor(0.7)
-            Text(title).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(palette.textDim)
-            Text(note).font(.system(size: 10.5)).foregroundStyle(palette.textFaint)
+            Text(title).font(HUDTypography.font(size: 10.5, weight: .bold)).foregroundStyle(palette.textDim)
+            Text(note).font(HUDTypography.font(size: 10.5)).foregroundStyle(palette.textFaint)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -695,20 +715,20 @@ struct DetailCard: View {
                            color: Color) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(percent == nil ? "—" : Fmt.percent(percent))
-                .font(.system(size: 21, weight: .bold)).monospacedDigit()
+                .font(HUDTypography.font(size: 21, weight: .bold)).monospacedDigit()
                 .foregroundStyle(percent == nil ? palette.textFaint : color)
             // Names the meter the tile's percentage is showing, since
             // right-click can switch it and both rings are always drawn.
             HStack(spacing: 4) {
-                Text(title).font(.system(size: 10.5, weight: .semibold))
+                Text(title).font(HUDTypography.font(size: 10.5, weight: .bold))
                     .foregroundStyle(palette.textDim).lineLimit(1)
                 if isRing {
-                    Text("· shown").font(.system(size: 10.5))
+                    Text("· shown").font(HUDTypography.font(size: 10.5))
                         .foregroundStyle(palette.textFaint)
                 }
             }
             .padding(.top, 4)
-            Text(Fmt.until(resets)).font(.system(size: 10.5)).monospacedDigit()
+            Text(Fmt.until(resets)).font(HUDTypography.font(size: 10.5)).monospacedDigit()
                 .foregroundStyle(palette.textFaint).padding(.top, 1)
             MeterBar(percent: percent, threshold: profile.switchThreshold, palette: palette, color: color)
                 .padding(.top, 7)
@@ -720,7 +740,7 @@ struct DetailCard: View {
         VStack(spacing: 0) {
             Divider().overlay(palette.hairSoft).padding(.vertical, 12)
             HStack {
-                Text(Fmt.ago(updated)).font(.system(size: 10.5)).monospacedDigit()
+                Text(Fmt.ago(updated)).font(HUDTypography.font(size: 10.5)).monospacedDigit()
                     .foregroundStyle(palette.textFaint)
                 Spacer()
             }
@@ -732,14 +752,14 @@ struct DetailCard: View {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        HUDTypography.register()
         // The dock is the product; show it at launch rather than waiting for
         // someone to find the menu-bar item.
         DockController.shared.showDock()
     }
 }
 
-@main
-struct HUDApp: App {
+public struct HUDApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @ObservedObject private var controller = DockController.shared
     // Observed separately: the label reads pool state, and PoolClient is its
@@ -747,7 +767,9 @@ struct HUDApp: App {
     // whatever it showed first.
     @ObservedObject private var pool = DockController.shared.pool
 
-    var body: some Scene {
+    public init() {}
+
+    public var body: some Scene {
         MenuBarExtra {
             Button(controller.visible ? "Hide dock" : "Show dock") { controller.toggleDock() }
             Toggle("Always on top", isOn: Binding(
@@ -768,9 +790,9 @@ struct HUDApp: App {
                     ?? profiles.first(where: \.enabled)
                 HStack(spacing: 3) {
                     Image(systemName: serving?.isServing == true ? "circle.fill" : "circle")
-                        .font(.system(size: 6))
+                        .font(HUDTypography.font(size: 6))
                     Text(Fmt.percent(serving?.headlinePercent))
-                        .font(.system(size: 11, weight: .semibold)).monospacedDigit()
+                        .font(HUDTypography.font(size: 11, weight: .bold)).monospacedDigit()
                 }
             case .unreachable:
                 Image(systemName: "bolt.horizontal.circle")
@@ -948,15 +970,16 @@ struct CogButton: NSViewRepresentable {
 struct CogFace: View {
     let hovering: Bool
     let palette: DockPalette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         Image(systemName: "gearshape.fill")
-            .font(.system(size: 13))
+            .font(HUDTypography.font(size: 13))
             .foregroundStyle(hovering ? palette.text : palette.textDim)
             .padding(4)
-            .background(Circle().fill((palette.isDark ? Color.white : Color.black)
-                .opacity(hovering ? 0.16 : 0)))
-            .rotationEffect(.degrees(hovering ? 45 : 0))
-            .animation(.easeOut(duration: 0.2), value: hovering)
+            .background(RoundedRectangle(cornerRadius: 4).fill(hovering ? palette.panel2 : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(hovering ? palette.second : palette.controlBorder, lineWidth: 1))
+            .offset(y: hovering && !reduceMotion ? -2 : 0)
+            .animation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.72), value: hovering)
     }
 }
 

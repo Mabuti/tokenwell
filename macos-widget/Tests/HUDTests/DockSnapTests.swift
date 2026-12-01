@@ -1,6 +1,6 @@
 import CoreGraphics
 import XCTest
-@testable import HUD
+@testable import HUDCore
 
 /// Edge snapping is geometry with no AppKit in it, so it is tested here rather
 /// than by dragging a real window (which would need Accessibility permission).
@@ -138,14 +138,15 @@ final class DockRailTests: XCTestCase {
     func testDockedRightReachesTheEdgeAtBothEndsButNotOnTheFreeSide() {
         let path = DockRail.path(in: rect, attachedTo: .right, vertical: true)
         XCTAssertEqual(path.boundingBox.integral, rect)
-        XCTAssertTrue(path.contains(CGPoint(x: 55.5, y: 7)), "top shoulder meets the edge")
-        XCTAssertTrue(path.contains(CGPoint(x: 55.5, y: 173)), "bottom shoulder meets the edge")
+        XCTAssertTrue(path.contains(CGPoint(x: 51, y: 7)), "panel begins inside the 4pt corner")
+        XCTAssertTrue(path.contains(CGPoint(x: 51, y: 173)), "panel ends inside the 4pt corner")
         XCTAssertFalse(path.contains(CGPoint(x: 1, y: 1)), "the free side keeps its inset")
-        XCTAssertFalse(path.contains(CGPoint(x: 45, y: 7)), "the shoulder is concave, not a square corner")
+        XCTAssertTrue(path.contains(CGPoint(x: 55.5, y: 7)), "the attached edge remains covered")
     }
 
     func testDockedLeftIsTheMirrorImage() {
         let path = DockRail.path(in: rect, attachedTo: .left, vertical: true)
+        XCTAssertTrue(path.contains(CGPoint(x: 5, y: 7)))
         XCTAssertTrue(path.contains(CGPoint(x: 0.5, y: 7)))
         XCTAssertFalse(path.contains(CGPoint(x: 55, y: 1)))
     }
@@ -154,10 +155,10 @@ final class DockRailTests: XCTestCase {
         let wide = CGRect(x: 0, y: 0, width: 180, height: 60)
         let bottom = DockRail.path(in: wide, attachedTo: .bottom, vertical: false)   // y-down: bottom is maxY
         XCTAssertTrue(bottom.contains(CGPoint(x: 7, y: 59.5)))
-        XCTAssertFalse(bottom.contains(CGPoint(x: 7, y: 0.5)))
+        XCTAssertTrue(bottom.contains(CGPoint(x: 7, y: 0.5)))
         let top = DockRail.path(in: wide, attachedTo: .top, vertical: false)
         XCTAssertTrue(top.contains(CGPoint(x: 7, y: 0.5)))
-        XCTAssertFalse(top.contains(CGPoint(x: 7, y: 59.5)))
+        XCTAssertTrue(top.contains(CGPoint(x: 7, y: 59.5)))
     }
 
     func testAnEdgeAcrossTheRunStaysAPill() {

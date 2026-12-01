@@ -38,56 +38,14 @@ struct SessionFillBar: View {
     /// The card's resolved colours, for the track and for whether the liquid
     /// fill can run at all — see the note above about `.screen`.
     let palette: DockPalette
-    var cornerRadius: CGFloat = 12
+    var cornerRadius: CGFloat = 4
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                (palette.isDark ? Color.white : Color.black).opacity(palette.isDark ? 0.035 : 0.06)
-                if serving {
-                    fill(width: UsageFill.width(percent, total: geo.size.width),
-                         total: geo.size.width)
-                }
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-    }
-
-    // @MainActor because the gate reads live system settings, and `body` is
-    // main-actor isolated already.
-    @MainActor @ViewBuilder
-    private func fill(width: CGFloat, total: CGFloat) -> some View {
-        #if HUD_EFFECTS
-        // The card is only ever on screen while the dock is, and it is built
-        // on hover, so there is no separate visibility to consult here.
-        if palette.isDark, ShaderGate.isEnabled(visible: true, wanted: true) {
-            HUDEffects.usageFill(fraction: UsageFill.fraction(width, of: total),
-                                 tint: palette.good.opacity(0.55),
-                                 track: .black,
-                                 cornerRadius: cornerRadius)
-                .blendMode(.screen)
-        } else {
-            plain(width: width)
-        }
-        #else
-        plain(width: width)
-        #endif
-    }
-
-    private func plain(width: CGFloat) -> some View {
-        ZStack(alignment: .trailing) {
-            palette.sessionFill
-            // The fill is deliberately soft; a stronger hairline at its end
-            // keeps a small percentage readable. Light mode always lands here
-            // (`.screen` over white does nothing), so both are weighted for the
-            // appearance rather than left at the dark dock's values.
-            Rectangle().fill(palette.sessionEdge).frame(width: 1)
-        }
-        .frame(width: width)
+        RoundedRectangle(cornerRadius: cornerRadius).fill(palette.panel2)
     }
 }
 
-/// One meter under the card: a 4pt capsule per usage window.
+/// One terminal-style meter under each usage window.
 struct MeterBar: View {
     let percent: Double?
     /// The account's own switch threshold, so the colour changes where rotation
@@ -95,46 +53,22 @@ struct MeterBar: View {
     let threshold: Double?
     /// The card's resolved colours — see `SessionFillBar`.
     let palette: DockPalette
-    var height: CGFloat = 4
     /// The colour of the figure printed above this meter. When given, the bar
     /// uses it, so a weekly 92% cannot be a red number over an amber bar.
     var color: Color? = nil
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(palette.track)
-                fill(width: barWidth(geo.size.width), total: geo.size.width)
-            }
-            .clipShape(Capsule())
-        }
-        .frame(height: height)
+        Text("[\(bar)\(String(repeating: ".", count: 10 - bar.count))] \(percent.map { "\(Int($0.rounded()))%" } ?? "—")")
+            .font(HUDTypography.font(size: 9, weight: .bold))
+            .foregroundStyle(tint)
+            .lineLimit(1).minimumScaleFactor(0.65)
+    }
+
+    private var bar: String {
+        guard let percent else { return "" }
+        return String(repeating: "#", count: min(max(Int(percent / 10), 0), 10))
     }
 
     private var tint: Color { color ?? palette.usage(percent, threshold: threshold) }
 
-    /// An unknown percentage is an empty meter here, not a full one: the meter
-    /// is printed next to its own figure, and "—" over a full bar reads wrong.
-    private func barWidth(_ total: CGFloat) -> CGFloat {
-        guard let percent else { return 0 }
-        return UsageFill.width(percent, total: total)
-    }
-
-    // @MainActor because the gate reads live system settings, and `body` is
-    // main-actor isolated already.
-    @MainActor @ViewBuilder
-    private func fill(width: CGFloat, total: CGFloat) -> some View {
-        #if HUD_EFFECTS
-        if palette.isDark, ShaderGate.isEnabled(visible: true, wanted: percent != nil) {
-            HUDEffects.usageFill(fraction: UsageFill.fraction(width, of: total),
-                                 tint: tint, track: .black,
-                                 cornerRadius: height / 2)
-                .blendMode(.screen)
-        } else {
-            Capsule().fill(tint).frame(width: width)
-        }
-        #else
-        Capsule().fill(tint).frame(width: width)
-        #endif
-    }
 }

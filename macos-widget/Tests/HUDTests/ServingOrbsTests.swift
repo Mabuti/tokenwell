@@ -1,5 +1,5 @@
 import XCTest
-@testable import HUD
+@testable import HUDCore
 
 /// A serving tile has exactly two visual states: its provider mark and the
 /// Sampling Layers orbs. The two opacities must always cover the same space.

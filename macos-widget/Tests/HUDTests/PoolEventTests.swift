@@ -1,6 +1,6 @@
 import XCTest
 import SwiftUI
-@testable import HUD
+@testable import HUDCore
 
 /// The detector is what gives a one-shot effect something to fire on. Its
 /// whole job is telling "this changed" from "this is what it has always been",

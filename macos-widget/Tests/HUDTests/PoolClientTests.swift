@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import HUD
+@testable import HUDCore
 
 /// The widget's two writes, against a stubbed daemon.
 ///

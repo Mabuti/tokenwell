@@ -1,5 +1,5 @@
 import XCTest
-@testable import HUD
+@testable import HUDCore
 
 /// The gate decides whether a decoration runs. Every one of these is a case
 /// where it must not — a GPU is not needed to check that.

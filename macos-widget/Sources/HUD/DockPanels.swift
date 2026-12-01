@@ -185,6 +185,12 @@ enum DockTheme: Double, CaseIterable {
 struct DockPalette: Equatable {
     let isDark: Bool
     let base: Color
+    let panel: Color
+    let panel2: Color
+    let panelBorder: Color
+    let controlBorder: Color
+    let second: Color
+    let accent: Color
     let text: Color
     let textDim: Color
     let textFaint: Color
@@ -220,19 +226,25 @@ struct DockPalette: Equatable {
         }
         return DockPalette(
             isDark: dark,
-            base: dark ? .black : .white,
-            text: dark ? Palette.text : Color(white: 0.11),
-            textDim: dark ? Palette.textDim : Color(white: 0.36),
-            textFaint: dark ? Palette.textFaint : Color(white: 0.52),
-            tileFill: dark ? Color.white.opacity(0.06) : Color.black.opacity(0.05),
-            tileFillActive: dark ? Color.white.opacity(0.12) : Color.black.opacity(0.10),
-            ringTrack: dark ? Color.white.opacity(0.08) : Color.black.opacity(0.11),
-            scrim: theme == .glass ? transparency.glassScrim(dark: dark) : transparency.tint,
-            cardFill: dark ? Palette.bg.opacity(0.62) : Color.white.opacity(0.72),
-            hairline: dark ? Color(white: 1, opacity: 0.09) : Color(white: 0, opacity: 0.12),
-            hairSoft: dark ? Color(white: 1, opacity: 0.055) : Color(white: 0, opacity: 0.075),
-            track: dark ? Color(white: 1, opacity: 0.09) : Color(white: 0, opacity: 0.10),
-            chipFill: dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06))
+            base: dark ? Palette.bg : Color(hex: 0xF4F7F7),
+            panel: dark ? Palette.panel : .white,
+            panel2: dark ? Palette.panel2 : Color(hex: 0xE9F0F1),
+            panelBorder: dark ? Palette.panelBorder : Color(hex: 0xD0DBDD),
+            controlBorder: dark ? Palette.controlBorder : Color(hex: 0x849196),
+            second: dark ? Color(hex: 0x3FB6C0) : Color(hex: 0x0E7C86),
+            accent: dark ? Color(hex: 0xFFB020) : Color(hex: 0xA76000),
+            text: dark ? Palette.text : Color(hex: 0x1B2328),
+            textDim: dark ? Palette.textDim : Color(hex: 0x52646A),
+            textFaint: dark ? Palette.textFaint : Color(hex: 0x52646A),
+            tileFill: dark ? Palette.panel : Color(hex: 0xE9F0F1),
+            tileFillActive: dark ? Palette.panel2 : Color(hex: 0xE9F0F1),
+            ringTrack: dark ? Palette.line : Color(hex: 0xD3DEE0),
+            scrim: 1,
+            cardFill: dark ? Palette.panel : .white,
+            hairline: dark ? Palette.panelBorder : Color(hex: 0xD0DBDD),
+            hairSoft: dark ? Palette.line : Color(hex: 0xD3DEE0),
+            track: dark ? Palette.line : Color(hex: 0xD3DEE0),
+            chipFill: dark ? Palette.panel2 : Color(hex: 0xE9F0F1))
     }
 }
 
@@ -249,12 +261,13 @@ struct DockPalette: Equatable {
 /// a light branch, it does not retune the dark dock.
 extension DockPalette {
     private enum Lit {
-        static let good   = Color(red: 0.059, green: 0.478, blue: 0.271)   // #0F7A45
-        static let warn   = Color(red: 0.639, green: 0.353, blue: 0.0)     // #A35A00
-        static let bad    = Color(red: 0.753, green: 0.149, blue: 0.149)   // #C02626
-        static let accent = Color(red: 0.039, green: 0.431, blue: 0.588)   // #0A6E96
-        static let codex  = Color(red: 0.059, green: 0.478, blue: 0.431)   // #0F7A6E
-        static let claude = Color(red: 0.659, green: 0.271, blue: 0.165)   // #A8452A
+        static let good   = Color(hex: 0x1C823E)
+        static let warn   = Color(hex: 0xA76000)
+        static let bad    = Color(hex: 0xD42B2B)
+        static let accent = Color(hex: 0xA76000)
+        static let second = Color(hex: 0x0E7C86)
+        static let codex  = Color(hex: 0x3E4A4F)
+        static let claude = Color(hex: 0xB04E2C)
     }
 
     var good: Color { isDark ? Palette.good : Lit.good }
@@ -279,7 +292,7 @@ extension DockPalette {
     func weeklyRing(_ profile: Profile) -> Color {
         if UsageBand.status(profile) == .bad { return bad }
         guard let percent = profile.usage7dPercent else { return textFaint }
-        return percent >= UsageBand.weeklyRed ? bad : (isDark ? Palette.accent : Lit.accent)
+        return percent >= UsageBand.weeklyRed ? bad : (isDark ? Palette.second : Lit.second)
     }
 
     /// A window's colour on the dock: the 5-hour one by the Dashboard's
@@ -323,11 +336,17 @@ extension DockPalette {
     /// `ProviderRegistry`; light uses a darkened version of the same hue, so a
     /// logo stays recognisably Claude's or Codex's rather than turning grey.
     func provider(_ kind: String) -> Color {
-        guard !isDark else { return ProviderRegistry.spec(for: kind).color }
+        if isDark {
+            switch kind {
+            case "codex": return Palette.codex
+            case "oauth": return Palette.claude
+            default: return textDim
+            }
+        }
         switch kind {
         case "codex": return Lit.codex
         case "oauth": return Lit.claude
-        default:      return Color(white: 0.36)
+        default:      return Color(hex: 0x3E4A4F)
         }
     }
 
