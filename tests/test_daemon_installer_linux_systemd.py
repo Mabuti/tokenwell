@@ -38,6 +38,7 @@ def test_install_writes_unit_file_enables_and_restarts():
     # The crash-loop protection must be present, or a fast-failing daemon gets
     # permanently disabled by systemd's default start limit.
     assert "StartLimitIntervalSec=0" in contents
+    assert "PassEnvironment=DISPLAY WAYLAND_DISPLAY" in contents
 
     calls = [c.args for c in mock_run.call_args_list]
     assert ("daemon-reload",) in calls
@@ -46,6 +47,23 @@ def test_install_writes_unit_file_enables_and_restarts():
     # replace the running process, which `start` on an active unit does not do.
     assert ("restart", backend.UNIT_NAME) in calls
     assert ("enable", "--now", backend.UNIT_NAME) not in calls
+
+
+def test_install_imports_only_present_display_variables(monkeypatch):
+    monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    with patch.object(backend, "_run_systemctl", return_value=_ok()) as mock_run:
+        backend.install(4317)
+    calls = [c.args for c in mock_run.call_args_list]
+    assert ("import-environment", "DISPLAY") in calls
+
+
+def test_import_display_environment_ignores_failure(monkeypatch):
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    monkeypatch.delenv("DISPLAY", raising=False)
+    with patch.object(backend, "_run_systemctl", side_effect=OSError("no user bus")) as mock_run:
+        backend.import_display_environment()
+    mock_run.assert_called_once_with("import-environment", "WAYLAND_DISPLAY")
 
 
 def test_rewrite_service_paths_after_migration_reloads_without_restarting(tmp_path, monkeypatch):

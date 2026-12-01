@@ -15,14 +15,18 @@ _SYSTEM = platform.system()
 if _SYSTEM == "Darwin":
     from .macos_launchd import (DaemonInstallerError, install, is_installed, rewrite_service_paths_after_migration,
                                 start, status, stop, uninstall)
+    def import_display_environment() -> None:
+        return None
 elif _SYSTEM == "Linux":
     # UNVERIFIED — see linux_systemd.py's module docstring.
     from .linux_systemd import (DaemonInstallerError, install, is_installed, rewrite_service_paths_after_migration,
-                                start, status, stop, uninstall)
+                                start, status, stop, uninstall, import_display_environment)
 elif _SYSTEM == "Windows":
     # UNVERIFIED — see windows_taskscheduler.py's module docstring.
     from .windows_taskscheduler import (DaemonInstallerError, install, is_installed,
                                         rewrite_service_paths_after_migration, start, status, stop, uninstall)
+    def import_display_environment() -> None:
+        return None
 else:
     class DaemonInstallerError(RuntimeError):
         pass
@@ -37,6 +41,7 @@ else:
 
     install = uninstall = start = stop = _unsupported
     rewrite_service_paths_after_migration = _unsupported
+    import_display_environment = lambda: None
 
     def is_installed() -> bool:
         return False

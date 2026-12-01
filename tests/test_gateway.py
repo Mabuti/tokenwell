@@ -1664,8 +1664,43 @@ def test_latch_timer_reprobes_and_clears_once(pool_env, monkeypatch, recovered_k
     assert recovered.wait(1)
     assert gw._store_outage_reason is None
     assert len(calls) == 2
-    assert sum("Credential store available again" in row.text
-               for row in activity.list_events(100)) == 1
+    recovery_text = ("Credential store available again" if recovered_kind == "available"
+                     else "Credential store reachable again — login keyring is locked")
+    assert sum(recovery_text in row.text for row in activity.list_events(100)) == 1
+
+
+def test_latch_real_read_recovers_when_probe_stays_unreachable(pool_env, monkeypatch):
+    from tokenwell import activity
+    save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)]))
+    clock = [100.0]
+
+    class StopAfterRecovery:
+        stopped = False
+        waits = 0
+        def wait(self, _seconds):
+            self.waits += 1
+            clock[0] += 60.0
+            return self.stopped or self.waits > 1
+        def set(self):
+            self.stopped = True
+
+    gw = Gateway()
+    gw._store_outage_reason = "bus down"
+    gw._store_latch_stop = StopAfterRecovery()
+    gw._store_latch_last_read_at = clock[0]
+    monkeypatch.setattr(gateway_module.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(gw, "credential_store_status",
+                        lambda **_kwargs: ("unreachable", "probe still down"))
+    reads = []
+    monkeypatch.setattr(gateway_module.secret_store, "get_token",
+                        lambda profile_id: reads.append(profile_id) or "secret-value")
+
+    gw._store_latch_reprobe_loop()
+
+    assert reads == ["a"]
+    assert gw._store_outage_reason is None
+    assert any(row.text == "Credential store available again"
+               for row in activity.list_events(100))
 
 
 # --- a codex account must be able to self-heal, exactly like an oauth one ---

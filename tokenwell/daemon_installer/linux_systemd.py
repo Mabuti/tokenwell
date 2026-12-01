@@ -17,6 +17,7 @@ import shlex
 import shutil
 import subprocess
 import logging
+import os
 from pathlib import Path
 
 from ..config import APP_DIR
@@ -118,6 +119,7 @@ def _unit_contents(port: int) -> str:
         # Without this, stdout is block-buffered and the journal lags a whole
         # run — the log is only useful if it is written as it happens.
         "Environment=PYTHONUNBUFFERED=1\n"
+        "PassEnvironment=DISPLAY WAYLAND_DISPLAY\n"
         f"ExecStart={exec_start}\n"
         "Restart=on-failure\n"
         "RestartSec=2\n"
@@ -188,6 +190,7 @@ def install(port: int) -> None:
     # call crash.
     probe = _run_systemctl("is-system-running")  # raises DaemonInstallerError if no systemctl
     del probe  # return code is irrelevant; we only needed it not to raise
+    import_display_environment()
 
     old_present = LEGACY_UNIT_PATH.exists()
     old_enabled = False
@@ -278,6 +281,16 @@ def install(port: int) -> None:
     _run_systemctl("disable", LEGACY_UNIT_NAME)
     LEGACY_UNIT_PATH.unlink(missing_ok=True)
     _enable_linger()
+
+
+def import_display_environment() -> None:
+    """Pass caller display variables into the systemd user manager, best-effort."""
+    names = [name for name in ("DISPLAY", "WAYLAND_DISPLAY") if os.environ.get(name)]
+    if names:
+        try:
+            _run_systemctl("import-environment", *names)
+        except Exception:
+            pass
 
 
 def uninstall() -> None:

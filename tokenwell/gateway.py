@@ -281,6 +281,7 @@ _OPENAI_INGRESS_MAX_DECODE_ROUNDS = 8
 # Waiters allow one such probe and one follow-up when the first predates failure.
 _STORE_PROBE_WAIT_SECONDS = 7.0
 _STORE_LATCH_REPROBE_SECONDS = 10.0
+_STORE_LATCH_REAL_READ_SECONDS = 60.0
 
 
 def _strip_query(route: str) -> str:
@@ -1373,6 +1374,7 @@ class Gateway:
         self._store_outage_reason: Optional[str] = None
         self._store_latch_stop = threading.Event()
         self._store_latch_thread = None
+        self._store_latch_last_read_at = 0.0
         self._runtime: dict[str, ProfileRuntime] = {}
         self._current_profile_id: Optional[str] = None
         self._transport = transport
@@ -1599,12 +1601,14 @@ class Gateway:
         elif kind in {"available", "locked"} and previous is not None:
             self._store_outage_reason = None
             self._store_latch_stop.set()
-            activity.record("config", "Credential store available again")
+            activity.record("config", "Credential store reachable again — login keyring is locked"
+                            if kind == "locked" else "Credential store available again")
 
     def _start_store_latch_reprobe_locked(self) -> None:
         if self._store_latch_thread is not None and self._store_latch_thread.is_alive():
             return
         self._store_latch_stop.clear()
+        self._store_latch_last_read_at = time.monotonic()
         self._store_latch_thread = threading.Thread(target=self._store_latch_reprobe_loop,
             daemon=True, name="credential-store-latch-reprobe")
         self._store_latch_thread.start()
@@ -1615,6 +1619,23 @@ class Gateway:
                 if self._store_outage_reason is None:
                     return
             self.credential_store_status(force=True)
+            now = time.monotonic()
+            with self._store_probe_lock:
+                if (self._store_outage_reason is None or
+                        now - self._store_latch_last_read_at < _STORE_LATCH_REAL_READ_SECONDS):
+                    continue
+                self._store_latch_last_read_at = now
+            # A real read can recover a partial outage even when the probe is
+            # wrong. Keep the credential only for the duration of this check.
+            try:
+                profile = next((p for p in load_pool().enabled_profiles()), None)
+                if profile is None:
+                    continue
+                credential = secret_store.get_token(profile.id)
+                del credential
+            except Exception:
+                continue
+            self.note_credential_read_success()
 
     def credential_store_checked_at(self) -> Optional[float]:
         with self._store_probe_lock:

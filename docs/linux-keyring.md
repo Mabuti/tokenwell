@@ -237,6 +237,13 @@ Wants=tokenwell-keyring-unlock.service
 ExecStartPre=-%h/.local/bin/tokenwell-keyring-unlock
 ```
 
+The generated `tokenwell.service` also passes `DISPLAY` and `WAYLAND_DISPLAY`
+from the systemd user manager to the daemon. `tokenwell install` and a CLI
+start import whichever of those variables exist in the caller's environment
+into that manager before starting the service. This lets the daemon's
+30-second keyring prompt window reach the desktop when one is available; the
+import is best-effort on headless or bus-less sessions.
+
 A **drop-in** (a `.d/` directory next to the unit's own filename, holding one or more
 `.conf` files) is systemd's mechanism for adding directives to a unit without editing
 the unit file itself. It survives the installer/updater regenerating

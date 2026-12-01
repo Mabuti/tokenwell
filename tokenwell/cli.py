@@ -1212,12 +1212,15 @@ def _ensure_daemon(port: int) -> bool:
     print(f"Daemon isn't running on {LOOPBACK_HOST}:{port} yet — starting it now…")
     if sys.platform == "linux":
         try:
+            daemon_installer.import_display_environment()
+        except Exception:
+            pass
+        try:
             service = daemon_installer.status()
         except Exception:
             service = {"installed": False, "running": False, "manager_reachable": False}
         if service.get("manager_reachable", True) is False:
-            print("Warning: starting outside the service manager. If no session bus is present, the daemon cannot read credentials until restarted with `tokenwell restart` after the session is up.",
-                  file=sys.stderr)
+            print("Warning: starting outside the service manager.", file=sys.stderr)
         elif service.get("installed"):
             if service.get("running"):
                 # A running service with no health response may be starting,
@@ -1248,8 +1251,12 @@ def _ensure_daemon(port: int) -> bool:
         try:
             import tokenwell.secret_store as _ss
             kind, reason = _ss.store_status_detail()
-            if kind != "available":
+            if kind == "locked":
+                print("Warning: login keyring is locked and must be unlocked before the daemon can read credentials.", file=sys.stderr)
+            elif kind == "unreachable":
                 print(f"Warning: credential store unavailable ({reason}); daemon started without a session bus stays unable to read credentials until restarted with `tokenwell restart` after the session is up.", file=sys.stderr)
+            elif kind != "available":
+                print("Warning: credential store state is unknown.", file=sys.stderr)
         except Exception as exc:
             print(f"Warning: credential store state is unknown ({exc}).", file=sys.stderr)
         _spawn_background_daemon(port)
