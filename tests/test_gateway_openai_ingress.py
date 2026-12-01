@@ -242,13 +242,23 @@ def test_request_is_relayed_verbatim_both_ways(pool_env, monkeypatch):
     assert sent_headers["accept-encoding"] == "identity"   # set by the daemon, never the client's
     assert len([k for k in sent["headers"] if k.lower() == "authorization"]) == 1
     assert conn.closed
-
     client = {k.lower(): v for k, v in result.headers.items()}
     assert client["x-codex-primary-used-percent"] == "12"
     assert client["x-codex-plan-type"] == "plus"
     assert client["content-type"] == "text/event-stream"
     for dropped in ("cf-ray", "cf-cache-status", "set-cookie", "server", "alt-svc", "transfer-encoding"):
         assert dropped not in client, dropped
+
+
+def test_session_accounts_restrict_codex_ingress_and_keep_list_order(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[_codex("c1"), _codex("c2", priority=2)]))
+    up = Upstream(monkeypatch, {"tok-c2": [_ok()]})
+    gw = Gateway(transport=_no_transport)
+    result = gw.handle("POST", "/v1/responses", dict(CODEX_HEADERS), BODY,
+                       allowed_profile_ids=("c2", "c1"))
+    assert result.status == 200
+    assert result.profile_id == "c2"
+    assert len(up.requests) == 1
 
 
 def test_compact_suffix_routes_to_the_backend_compact_endpoint(pool_env, monkeypatch):

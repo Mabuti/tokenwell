@@ -364,7 +364,7 @@ def test_codex_split_reads_only_the_leading_run(argv, own, verbatim):
 def test_cu_code_parsing_is_unchanged(monkeypatch):
     seen = []
     monkeypatch.setattr(cli, "code", lambda port, args, profile_arg=None, distribute=False,
-                        no_launcher_args=False:
+                        no_launcher_args=False, accounts_arg=None:
                         seen.append((port, args, profile_arg, distribute, no_launcher_args)) or 0)
     monkeypatch.setattr(cli, "_resolve_port_or_exit", lambda port: port)
 

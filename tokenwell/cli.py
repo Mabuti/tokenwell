@@ -518,6 +518,42 @@ def _fetch_distribute_token(host: str, port: int, timeout: float = 2.0) -> str:
         return json.loads(resp.read())["token"]
 
 
+def _fetch_accounts_token(host: str, port: int, profile_ids: list[str], tool: str = "claude", timeout: float = 2.0) -> str:
+    value = urllib.parse.quote(",".join(profile_ids), safe=",")
+    url = f"http://{host}:{port}/api/session-token?accounts={value}&tool={tool}"
+    with _loopback_urlopen(url, timeout=timeout) as resp:
+        return json.loads(resp.read())["token"]
+
+
+def _resolve_accounts(profiles: list, raw: str, allowed_kinds: set, option: str):
+    """Resolve a comma-separated launch list with exact --profile matching."""
+    all_profiles = profiles
+    if not raw.strip() or any(not part.strip() for part in raw.split(",")):
+        return None, f"{option} requires a comma-separated list of account names or ids."
+    resolved = []
+    for entry in (part.strip() for part in raw.split(",")):
+        matches = [p for p in all_profiles if p.id == entry]
+        if not matches:
+            matches = [p for p in all_profiles if p.name.lower() == entry.lower()]
+        if not matches:
+            partial = [p for p in all_profiles if entry.lower() in p.name.lower()]
+            if len(partial) > 1:
+                return None, f"{entry!r} is ambiguous for {option}."
+            matches = partial
+        if not matches:
+            return None, f"Unknown account {entry!r} in {option}."
+        profile = matches[0]
+        if not profile.enabled:
+            return None, f"{entry!r} is disabled; enable it before using {option}."
+        if profile.kind not in allowed_kinds:
+            message = (f"{profile.name!r} is a Claude account and cannot serve the Codex CLI."
+                       if "codex" in allowed_kinds else f"{profile.name!r} cannot serve Claude Code.")
+            return None, message
+        if profile.id not in {p.id for p in resolved}:
+            resolved.append(profile)
+    return resolved, None
+
+
 def _match_profile(profiles: list, needle: str):
     """Resolve --profile NAME_OR_ID against currently-enabled Profiles:
     exact id, then exact case-insensitive name, then a name substring. Only
@@ -1995,7 +2031,7 @@ def _codex_provider_overrides(port: int) -> list[str]:
 
 
 def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
-          no_launcher_args: bool = False) -> int:
+          no_launcher_args: bool = False, accounts_arg: Optional[str] = None) -> int:
     """`tokenwell codex` / `cu codex`: starts the daemon if needed,
     then launches the real Codex CLI with its model provider pointed at this
     daemon, so Codex sessions are served by the pool's codex-kind
@@ -2049,6 +2085,12 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
     codex_picker_profiles = codex_profiles + [p for p in all_codex_profiles if p.id not in set(codex_order)]
 
     forced_profile = None
+    selected_accounts = None
+    if accounts_arg is not None:
+        selected_accounts, error = _resolve_accounts(pool.profiles if pool else [], accounts_arg, {"codex"}, "--accounts")
+        if error:
+            print(error, file=sys.stderr)
+            return 1
     if profile_arg:
         forced_profile = _match_profile(all_codex_profiles, profile_arg)
         if forced_profile is None:
@@ -2061,6 +2103,8 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
                 if codex_profiles:
                     print("Available: " + ", ".join(p.name for p in codex_profiles), file=sys.stderr)
             return 1
+    elif selected_accounts is not None:
+        pass
     elif pool is None or (refusal := _pool_launch_refusal(pool, "codex", "Codex CLI", port)):
         print(refusal if pool is not None else "No account in the Codex CLI rotation pool can serve\nAdd accounts in Settings → Rotation pools.", file=sys.stderr)
         return 1
@@ -2075,7 +2119,9 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
             return 1
 
     try:
-        if forced_profile is not None:
+        if selected_accounts is not None:
+            token = _fetch_accounts_token(LOOPBACK_HOST, port, [p.id for p in selected_accounts], tool="codex")
+        elif forced_profile is not None:
             token = _fetch_session_token(LOOPBACK_HOST, port, forced_profile.id)
         else:
             token = _fetch_placeholder_token(LOOPBACK_HOST, port)
@@ -2109,7 +2155,8 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
 
 
 def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
-         distribute: bool = False, no_launcher_args: bool = False) -> int:
+         distribute: bool = False, no_launcher_args: bool = False,
+         accounts_arg: Optional[str] = None) -> int:
     _banner()
     # Self-heal the CLI launchers on every `code` run. This is the RELIABLE
     # trigger: unlike the daemon-startup heal (which only fires if an update
@@ -2147,6 +2194,7 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
     # to pick between, and a non-interactive stdin must never block on a
     # prompt it cannot answer. Both fall through to "Rotated accounts".
     forced_profile = None
+    selected_accounts = None
     live_profiles = None
     try:
         pool = load_pool()
@@ -2172,6 +2220,13 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
         pool_profiles = []
         picker_profiles = []
 
+    if accounts_arg is not None:
+        selected_accounts, error = _resolve_accounts(pool.profiles if pool else [], accounts_arg,
+                                                      {"oauth", "api", "codex"}, "--accounts")
+        if error:
+            print(error, file=sys.stderr)
+            return 1
+
     if profile_arg:
         forced_profile = _match_profile(all_enabled_profiles, profile_arg)
         if forced_profile is None:
@@ -2179,12 +2234,14 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
             if all_enabled_profiles:
                 print("Available: " + ", ".join(p.name for p in all_enabled_profiles), file=sys.stderr)
             return 1
+    elif selected_accounts is not None:
+        pass
     elif pool is None or (refusal := _pool_launch_refusal(
             pool, "claude", "Claude Code", port,
             live_profiles := _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0))):
         print(refusal if pool is not None else "No account in the Claude Code rotation pool can serve\nAdd accounts in Settings → Rotation pools.", file=sys.stderr)
         return 1
-    elif distribute:
+    elif selected_accounts is not None or distribute:
         # --distribute already answered "which account?" — with "all of them,
         # one per branch". Prompting would pin the session and silently undo
         # the flag.
@@ -2200,7 +2257,9 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
             return 1
 
     try:
-        if forced_profile is not None:
+        if selected_accounts is not None:
+            token = _fetch_accounts_token(LOOPBACK_HOST, port, [p.id for p in selected_accounts])
+        elif forced_profile is not None:
             token = _fetch_session_token(LOOPBACK_HOST, port, forced_profile.id)
         elif distribute:
             token = _fetch_distribute_token(LOOPBACK_HOST, port)
@@ -2943,7 +3002,7 @@ def _resolve_port_or_exit(explicit) -> int:
 
 # cu's own options for `cu codex`. They are read ONLY in the leading run of
 # tokens right after `codex` (see _split_codex_passthrough).
-_CODEX_OWN_VALUE_OPTIONS = ("--port", "--account")
+_CODEX_OWN_VALUE_OPTIONS = ("--port", "--account", "--accounts")
 _CODEX_OWN_FLAGS = ("-h", "--help", "--no-launcher-args")
 
 
@@ -3040,6 +3099,8 @@ def main(argv=None) -> int:
                                 "reaches its switch threshold or a usage limit, becomes unavailable, has no new "
                                 "request for an hour, or returns a transient 429 another account can take; each "
                                 "keeps its own prompt cache warm")
+    code_pin.add_argument("--accounts", metavar="NAMES_OR_IDS",
+                          help="override the rotation pool for this session with an ordered comma-separated account list")
     code_p.add_argument("--no-launcher-args", action="store_true",
                         help="launch only the configured executable, dropping its extra launcher arguments")
     # Deliberately no positional for claude's own args: nargs=REMAINDER
@@ -3050,7 +3111,7 @@ def main(argv=None) -> int:
 
     codex_p = sub.add_parser("codex", help="start the daemon if needed, then launch the Codex CLI "
                                             "routed through the pool's ChatGPT/Codex accounts",
-                              usage="%(prog)s [--port N] [--account NAME_OR_ID] [--no-launcher-args] [--] [codex args ...]",
+                              usage="%(prog)s [--port N] [--account NAME_OR_ID | --accounts NAMES_OR_IDS] [--no-launcher-args] [--] [codex args ...]",
                               description="cu's own options are read only right after `codex`, before "
                                           "any other argument. From the first other argument on, "
                                           "everything goes to codex verbatim and in order; a `--` "
@@ -3059,9 +3120,12 @@ def main(argv=None) -> int:
     # --account, not --profile: `-p/--profile` is the Codex CLI's own flag
     # (it selects $CODEX_HOME/<name>.config.toml), so it must reach codex
     # untouched rather than be taken as a pin.
-    codex_p.add_argument("--account", metavar="NAME_OR_ID", default=None,
+    codex_pin = codex_p.add_mutually_exclusive_group()
+    codex_pin.add_argument("--account", metavar="NAME_OR_ID", default=None,
                           help="pin this session to one Codex account (Profile) by name or id, skipping "
                                "the interactive picker")
+    codex_pin.add_argument("--accounts", metavar="NAMES_OR_IDS",
+                           help="override the rotation pool for this session with an ordered comma-separated account list")
     codex_p.add_argument("--no-launcher-args", action="store_true",
                          help="launch only the configured executable, dropping its extra launcher arguments")
     # Unlike code_p above, argparse never sees codex's own arguments: main()
@@ -3100,11 +3164,13 @@ def main(argv=None) -> int:
         return reauth(_resolve_port_or_exit(args.port), profile_id=args.profile)
     if args.cmd == "code":
         return code(_resolve_port_or_exit(args.port), unknown, profile_arg=args.profile,
-                    distribute=args.distribute, no_launcher_args=args.no_launcher_args)
+                    distribute=args.distribute, no_launcher_args=args.no_launcher_args,
+                    accounts_arg=args.accounts)
     if args.cmd == "codex":
         # `unknown` is always empty here: argparse only saw cu's own options.
         return codex(_resolve_port_or_exit(args.port), unknown + codex_verbatim,
-                     profile_arg=args.account, no_launcher_args=args.no_launcher_args)
+                     profile_arg=args.account, no_launcher_args=args.no_launcher_args,
+                     accounts_arg=args.accounts)
     if args.cmd == "desktop":
         return desktop_revert() if args.revert else desktop(_resolve_port_or_exit(args.port))
     if args.cmd == "install":

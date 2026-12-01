@@ -178,6 +178,53 @@ def _pool_used_up_detail(label: str, runtimes: list) -> str:
     return message
 
 
+def _restrict_pool_to_accounts(pool: Pool, snapshot: PoolSnapshot, ids: tuple[str, ...], tool: str):
+    """Give existing pool routing the selected ordered membership for this request."""
+    profiles = {p.id: p for p in pool.profiles}
+    order = [pid for pid in ids if pid in profiles]
+    pools = dict(pool.settings.rotation_pools or {})
+    config = dict(pools.get(tool, {}))
+    config["order"] = order
+    pools[tool] = config
+    settings = replace(pool.settings, rotation_pools=pools)
+    restricted_pool = replace(
+        pool, settings=settings,
+        profiles=[replace(p, forced_for_subagents=False) if p.id not in ids and p.forced_for_subagents else p
+                  for p in pool.profiles])
+    rank = {pid: index for index, pid in enumerate(ids)}
+    runtimes = [replace(rt, pool_position=rank.get(rt.profile_id, 1_000_000))
+                for rt in snapshot.profiles if rt.profile_id in ids]
+    current = snapshot.current_profile_id if snapshot.current_profile_id in ids else None
+    return restricted_pool, PoolSnapshot(profiles=runtimes, current_profile_id=current)
+
+
+def _accounts_used_up_detail(runtimes: list) -> str:
+    deadlines = [deadline for rt in runtimes
+                 if (deadline := _profile_return_time(rt)) is not None]
+    message = "Every account chosen for this session is used up."
+    if deadlines:
+        message += f" The first one is available again at {min(deadlines).astimezone():%H:%M}."
+    return message
+
+
+def _accounts_refusal_detail(label: str, pool: Pool, runtimes: list, ids: tuple[str, ...]) -> str:
+    by_id = {p.id: p for p in pool.profiles}
+    states = {rt.profile_id: rt for rt in runtimes}
+    lines = [f"No account chosen for this session can serve {label}:"]
+    for pid in ids:
+        profile, rt = by_id.get(pid), states.get(pid)
+        if profile is None:
+            reason, name = "account was removed", pid
+        elif not profile.enabled:
+            reason, name = "account is disabled", profile.name
+        elif rt is None or rt.state == ProfileState.AUTH_INVALID:
+            reason, name = "needs re-authentication", profile.name
+        else:
+            reason, name = "cannot serve right now", profile.name
+        lines.append(f"{name} — {reason}")
+    return "\n".join(lines)
+
+
 def _approaching_threshold_message(profile: Profile, runtime: ProfileRuntime, percent: float) -> str:
     window_label = ""
     if uses_weekly_gate(runtime.kind, runtime.no_5h_window):
@@ -2008,7 +2055,8 @@ class Gateway:
 
     def handle(self, method: str, path: str, headers: dict, body: bytes,
                forced_profile_id: Optional[str] = None,
-               distribute: bool = False) -> GatewayResult:
+               distribute: bool = False,
+               allowed_profile_ids: Optional[tuple[str, ...]] = None) -> GatewayResult:
         """forced_profile_id (see session_tokens.py) pins this ONE request
         to exactly that Profile — set by a `tokenwell code --profile`
         terminal session, and scoped to it alone: unlike force_active()
@@ -2022,7 +2070,8 @@ class Gateway:
         if is_openai_ingress(method, path):
             # The Codex CLI. Its own rotation loop over codex-kind Profiles
             # only; nothing below this line runs for it.
-            return self._handle_openai_ingress(method, path, headers, body, forced_profile_id)
+            return self._handle_openai_ingress(method, path, headers, body, forced_profile_id,
+                                               allowed_profile_ids)
         with self._store_probe_lock:
             latched_reason = self._store_outage_reason
         if latched_reason is not None:
@@ -2088,6 +2137,8 @@ class Gateway:
                 with self._lock:
                     pool = load_pool()
                     snapshot = self._sync_snapshot(pool, request_effort, _requested_model(parsed_request))
+                    if allowed_profile_ids is not None:
+                        pool, snapshot = _restrict_pool_to_accounts(pool, snapshot, allowed_profile_ids, "claude")
                     pre_recovery_states = {rt.profile_id: rt.state for rt in snapshot.profiles}
                     snapshot = recover_expired_cooldowns(snapshot, now)
                     self._runtime = {rt.profile_id: rt for rt in snapshot.profiles}
@@ -2218,7 +2269,9 @@ class Gateway:
                                         for rt in pool_runtimes)
                     pool_empty = not pool_runtimes or all(rt.state in (ProfileState.AUTH_INVALID, ProfileState.DISABLED)
                                                           for rt in pool_runtimes)
-                    refusal_detail = _pool_refusal_detail("Claude Code", pool, snapshot.profiles, "claude")
+                    refusal_detail = (_accounts_refusal_detail("Claude Code", pool, snapshot.profiles, allowed_profile_ids)
+                                      if allowed_profile_ids is not None else
+                                      _pool_refusal_detail("Claude Code", pool, snapshot.profiles, "claude"))
                     if not quota_blocked:
                         return GatewayResult(status=503, headers={}, body_chunks=None, profile_id=None,
                                               error="no_usable_profile",
@@ -2239,7 +2292,9 @@ class Gateway:
                         error_headers["retry-after"] = str(retry_after_seconds)
                     return GatewayResult(status=429, headers=error_headers, body_chunks=None, profile_id=None,
                                           error=("all_profiles_exhausted" if exhausted else "no_eligible_profile"),
-                                          error_detail=(_pool_used_up_detail("Claude Code", pool_runtimes)
+                                          error_detail=(_accounts_used_up_detail(pool_runtimes)
+                                                        if allowed_profile_ids is not None and quota_blocked else
+                                                        _pool_used_up_detail("Claude Code", pool_runtimes)
                                                         if quota_blocked else refusal_detail))
 
                 profile = pool.get(decision.profile_id)
@@ -2981,7 +3036,8 @@ class Gateway:
     # ---- OpenAI-shaped ingress (the Codex CLI) ------------------------------
 
     def _handle_openai_ingress(self, method: str, path: str, headers: dict, body: bytes,
-                               forced_profile_id: Optional[str]) -> GatewayResult:
+                               forced_profile_id: Optional[str],
+                               allowed_profile_ids: Optional[tuple[str, ...]] = None) -> GatewayResult:
         """POST /v1/responses[/compact]: the Codex CLI's own request, served
         by codex-kind Profiles only and relayed with nothing translated.
 
@@ -3093,6 +3149,8 @@ class Gateway:
             with self._lock:
                 pool = load_pool()
                 snapshot = self._sync_snapshot(pool)
+                if allowed_profile_ids is not None:
+                    pool, snapshot = _restrict_pool_to_accounts(pool, snapshot, allowed_profile_ids, "codex")
                 pre_recovery_states = {rt.profile_id: rt.state for rt in snapshot.profiles}
                 snapshot = recover_expired_cooldowns(snapshot, now)
                 self._runtime = {rt.profile_id: rt for rt in snapshot.profiles}
@@ -3100,6 +3158,8 @@ class Gateway:
                 not_codex = {rt.profile_id for rt in snapshot.profiles if rt.profile_id not in codex_ids}
                 if self._openai_ingress_profile_id not in codex_ids:
                     self._openai_ingress_profile_id = None
+                if allowed_profile_ids is not None and session_home not in allowed_profile_ids:
+                    session_home = None
                 if pinned:
                     pinned_profile = pool.get(forced_profile_id)
                     if pinned_profile is not None and pinned_profile.kind != "codex":
@@ -3109,6 +3169,31 @@ class Gateway:
                     else:
                         decision = self._forced_decision(pool, forced_profile_id, now)
                         chosen_id, reason = decision.profile_id, decision.reason
+                elif allowed_profile_ids is not None:
+                    chosen_id = self._openai_session_target(pool, session_key, attempted)
+                    if chosen_id in allowed_profile_ids:
+                        by_session, reason = True, "session_affinity"
+                    else:
+                        codex_order = (pool.settings.rotation_pools or {}).get("codex", {}).get("order", [])
+                        codex_rank = {pid: i for i, pid in enumerate(codex_order)}
+                        view = replace(snapshot,
+                                       current_profile_id=(self._openai_ingress_profile_id
+                                                           if self._openai_ingress_profile_id in allowed_profile_ids else None),
+                                       profiles=[replace(rt, pool_position=codex_rank.get(rt.profile_id, 1_000_000))
+                                                 for rt in snapshot.profiles])
+                        decision = choose(view, now, exclude=attempted)
+                        chosen_id, reason = decision.profile_id, decision.reason
+                        if (session_key is not None
+                                and (pool.settings.rotation_pools or {}).get("codex", {}).get("strategy") == "rotate"):
+                            cutoff = now - timedelta(minutes=5)
+                            counts: dict[str, int] = {}
+                            for key, pid in self._openai_sessions.items():
+                                touched = self._openai_session_touches.get(key)
+                                if touched is not None and touched >= cutoff:
+                                    counts[pid] = counts.get(pid, 0) + 1
+                            rotated = _openai_rotate_target(view, counts, attempted)
+                            if rotated is not None:
+                                chosen_id, reason = rotated, "rotated"
                 else:
                     chosen_id = self._openai_session_target(pool, session_key, attempted)
                     if chosen_id is not None:
@@ -3491,18 +3576,22 @@ class Gateway:
                 with self._lock:
                     pool = load_pool()
                     snapshot = self._sync_snapshot(pool)
+                    if allowed_profile_ids is not None:
+                        pool, snapshot = _restrict_pool_to_accounts(pool, snapshot, allowed_profile_ids, "codex")
                 return self._openai_ingress_refusal(pool, snapshot, now, forced_profile_id,
                                                     stopped_because or "rotation_attempts_exhausted",
-                                                    last_failure, headers)
+                                                    last_failure, headers, allowed_profile_ids)
             # Something upstream DID answer, and nothing else could serve the
             # request: that answer is the truth, not a refusal invented here.
             return self._openai_relay_saved_answer(last_answer)
         with self._lock:
             pool = load_pool()
             snapshot = self._sync_snapshot(pool)
+            if allowed_profile_ids is not None:
+                pool, snapshot = _restrict_pool_to_accounts(pool, snapshot, allowed_profile_ids, "codex")
         return self._openai_ingress_refusal(pool, snapshot, now, forced_profile_id,
                                             stopped_because or "rotation_attempts_exhausted",
-                                            last_failure, headers)
+                                            last_failure, headers, allowed_profile_ids)
 
     @staticmethod
     def _openai_relay_saved_answer(answer: _UpstreamAnswer) -> GatewayResult:
@@ -3629,7 +3718,8 @@ class Gateway:
 
     def _openai_ingress_refusal(self, pool: Pool, snapshot: PoolSnapshot, now: datetime,
                                 forced_profile_id: Optional[str], reason: str,
-                                last_failure: Optional[str], headers: dict) -> GatewayResult:
+                                last_failure: Optional[str], headers: dict,
+                                allowed_profile_ids: Optional[tuple[str, ...]] = None) -> GatewayResult:
         """No codex Profile can take this Codex CLI request, and no upstream
         answered it (when one did, _handle_openai_ingress relays that answer
         instead). The status is chosen for how the Codex CLI reacts to it
@@ -3693,13 +3783,17 @@ class Gateway:
                                                                   self._manual_codex_profile_id))]
             cooling = [rt for rt in candidates if rt.state == ProfileState.COOLDOWN]
             spent = [rt for rt in candidates if rt.state in (ProfileState.EXHAUSTED, ProfileState.DRAINING)]
-            if not enabled:
+            if not enabled and allowed_profile_ids is not None:
+                message = _accounts_refusal_detail("Codex CLI", pool, snapshot.profiles, allowed_profile_ids)
+            elif not enabled:
                 pass  # the 400 above: nothing here can ever serve it
             elif candidates and len(spent) + len(cooling) == len(candidates):
                 status, code = 429, OPENAI_ERROR_CODEX_EXHAUSTED
                 codex_pool_runtimes = _pool_runtime_snapshot(pool, snapshot, "codex").profiles
                 self._set_retry_after(error_headers, codex_pool_runtimes, now)
-                message = _pool_used_up_detail("Codex CLI", codex_pool_runtimes)
+                message = (_accounts_used_up_detail(codex_pool_runtimes)
+                           if allowed_profile_ids is not None else
+                           _pool_used_up_detail("Codex CLI", codex_pool_runtimes))
             elif last_failure == "credential" or cooling:
                 # Transient: a cooldown ends by itself, and the Codex CLI
                 # retries a 503. A 429 would stop the turn over seconds.
@@ -3710,7 +3804,9 @@ class Gateway:
                 else:
                     message = "Every Codex/ChatGPT account in Tokenwell that can serve is briefly cooling down."
             elif not candidates:
-                message = _pool_refusal_detail("Codex CLI", pool, snapshot.profiles, "codex")
+                message = (_accounts_refusal_detail("Codex CLI", pool, snapshot.profiles, allowed_profile_ids)
+                           if allowed_profile_ids is not None else
+                           _pool_refusal_detail("Codex CLI", pool, snapshot.profiles, "codex"))
             else:
                 status, code = 503, OPENAI_ERROR_CODEX_UNAVAILABLE
                 message = "No Codex/ChatGPT account in Tokenwell could serve this request right now."

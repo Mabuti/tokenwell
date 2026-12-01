@@ -38,6 +38,33 @@ def test_match_profile_ambiguous_substring_returns_none():
     assert cli._match_profile(profiles, "work") is None
 
 
+def test_accounts_validation_names_unknown_disabled_wrong_kind_and_ambiguous_entries():
+    profiles = [Profile(id="1", name="Work A", kind="oauth"),
+                Profile(id="2", name="Work B", kind="oauth"),
+                Profile(id="3", name="Off", kind="oauth", enabled=False),
+                Profile(id="4", name="Claude", kind="oauth")]
+    assert "ambiguous" in cli._resolve_accounts(profiles, "Work", {"oauth"}, "--accounts")[1]
+    assert "Unknown" in cli._resolve_accounts(profiles, "missing", {"oauth"}, "--accounts")[1]
+    assert "disabled" in cli._resolve_accounts(profiles, "Off", {"oauth"}, "--accounts")[1]
+    assert "cannot serve the Codex CLI" in cli._resolve_accounts(profiles, "Claude", {"codex"}, "--accounts")[1]
+
+
+def test_accounts_validation_removes_duplicates_in_first_position():
+    selected, error = cli._resolve_accounts(_profiles(), "Bob,id-a,Bob", {"oauth", "api"}, "--accounts")
+    assert error is None
+    assert [p.id for p in selected] == ["id-b", "id-a"]
+
+
+@pytest.mark.parametrize("args", [
+    ["code", "--accounts", "a,b", "--profile", "a"],
+    ["code", "--accounts", "a,b", "--distribute"],
+    ["codex", "--accounts", "a,b", "--account", "a"],
+])
+def test_accounts_is_mutually_exclusive_with_pin_and_distribute(args):
+    with pytest.raises(SystemExit):
+        cli.main(args)
+
+
 # ---- _prompt_profile_choice ----
 
 def test_prompt_default_empty_input_means_rotated_accounts(monkeypatch):

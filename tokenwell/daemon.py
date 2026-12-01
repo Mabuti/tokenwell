@@ -1156,6 +1156,22 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"token": session_tokens.get_or_create_distribute()})
                 return
             profile_id = qs.get("profile_id", [None])[0]
+            accounts = qs.get("accounts", [None])[0]
+            if accounts is not None:
+                ids = tuple(dict.fromkeys(item for item in accounts.split(",") if item))
+                if not ids:
+                    self._send_json(400, {"error": "bad_request", "message": "accounts must contain at least one profile id."})
+                    return
+                tool = qs.get("tool", ["claude"])[0]
+                kinds = {"codex"} if tool == "codex" else {"oauth", "api", "codex"}
+                profiles = {p.id: p for p in profile_repo.list_profiles()}
+                for pid in ids:
+                    profile = profiles.get(pid)
+                    if profile is None or not profile.enabled or profile.kind not in kinds:
+                        self._send_json(400, {"error": "invalid_account", "message": f"Account {pid!r} is missing, disabled, or cannot serve this tool."})
+                        return
+                self._send_json(200, {"token": session_tokens.get_or_create_accounts(ids)})
+                return
             if not profile_id:
                 self._send_json(400, {"error": "bad_request",
                                        "message": "profile_id or mode=distribute is required."})
@@ -2034,7 +2050,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         if placeholder_token.matches(presented):
             return (session_tokens.SessionGrant(),)
         grant = session_tokens.resolve_grant(presented)
-        if grant.forced_profile_id is not None or grant.distribute:
+        if grant.forced_profile_id is not None or grant.distribute or grant.allowed_profile_ids is not None:
             return (grant,)
         self._diagnose_rejected_session_token(presented)
         if openai:
@@ -2120,7 +2136,8 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         def serve():
             return _gateway.handle(method, path, inbound_headers, body,
                                    forced_profile_id=grant.forced_profile_id,
-                                   distribute=grant.distribute)
+                                   distribute=grant.distribute,
+                                   allowed_profile_ids=grant.allowed_profile_ids)
 
         if not openai and _wants_event_stream(method, path, body):
             self._serve_with_keepalive(serve)
