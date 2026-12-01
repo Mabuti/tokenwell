@@ -281,6 +281,7 @@ def test_main_sets_up_trust_before_anything_else(monkeypatch):
 def doctor_env(monkeypatch, tmp_path):
     monkeypatch.setattr("tokenwell.config.APP_DIR", tmp_path)
     monkeypatch.setattr("tokenwell.config.CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr("tokenwell.secret_store.store_status_detail", lambda: ("available", ""))
     monkeypatch.setattr(cli.updater, "ensure_cli_aliases", lambda *a, **kw: None)
     monkeypatch.setattr(daemon_installer, "status",
                         lambda: {"installed": True, "running": True, "pid": 1})
