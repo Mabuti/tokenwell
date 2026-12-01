@@ -44,6 +44,17 @@ def test_gpt_6_1_sol_variants_are_selectable_without_entering_default_routing():
     assert "gpt-6.1-sol-272k" not in _MODEL_LADDER
 
 
+def test_gpt_6_2_choices_are_selectable_terminal_pins():
+    models = selectable_models(catalogue=None)
+    assert models[models.index("gpt-6.2-sol"):models.index("gpt-6.2-sol") + 2] == [
+        "gpt-6.2-sol", "gpt-6.2-sol-272k"]
+    assert "gpt-6.2-astra" in models
+    assert all(model not in _MODEL_LADDER for model in
+               ("gpt-6.2-sol", "gpt-6.2-sol-272k", "gpt-6.2-astra"))
+    assert all(fallback_models(model) == [] for model in
+               ("gpt-6.2-sol", "gpt-6.2-sol-272k", "gpt-6.2-astra"))
+
+
 def test_gpt_6_1_sol_variants_are_terminal_pins_and_have_server_labels():
     assert fallback_models("gpt-6.1-sol") == []
     assert fallback_models("gpt-6.1-sol-272k") == []

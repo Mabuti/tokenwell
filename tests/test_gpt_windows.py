@@ -40,6 +40,26 @@ def test_gpt_6_1_sol_uses_the_listed_500k_subscription_window():
     assert (info.window, info.budget, info.assumed) == (500_000, 443_000, False)
 
 
+def test_gpt_6_2_sol_uses_the_listed_500k_subscription_window():
+    assert gw.CODEX_BACKEND_WINDOWS["gpt-6.2-sol"] == (500_000, 872_000)
+    info = gw.window_for("gpt-6.2-sol", auth_mode="chatgpt_subscription")
+    assert (info.window, info.budget, info.assumed) == (500_000, 443_000, False)
+
+
+def test_gpt_6_2_astra_uses_the_listed_272k_subscription_window():
+    assert gw.CODEX_BACKEND_WINDOWS["gpt-6.2-astra"] == (272_000, 872_000)
+    info = gw.window_for("gpt-6.2-astra", auth_mode="chatgpt_subscription")
+    assert (info.window, info.budget, info.assumed) == (272_000, 226_400, False)
+
+
+def test_gpt_6_2_sol_272k_variant_is_capped_but_uses_the_real_slug_upstream():
+    assert gw.CODEX_MODEL_VARIANTS["gpt-6.2-sol-272k"] == ("gpt-6.2-sol", 272_000)
+    assert gw.upstream_slug("GPT-6.2-SOL-272K") == "gpt-6.2-sol"
+    info = gw.window_for("GPT-6.2-SOL-272K", auth_mode="chatgpt_subscription")
+    assert (info.model, info.window, info.budget, info.assumed) == \
+        ("gpt-6.2-sol-272k", 272_000, 226_400, False)
+
+
 def test_gpt_6_1_terra_uses_the_listed_500k_subscription_window():
     assert gw.CODEX_BACKEND_WINDOWS["gpt-6.1-terra"] == (500_000, 872_000)
     info = gw.window_for("gpt-6.1-terra", auth_mode="chatgpt_subscription")
@@ -88,6 +108,11 @@ def test_api_key_profiles_get_the_public_api_window():
     assert info.budget == 922_000 * 95 // 100 - 32_000
 
 
+def test_api_key_profiles_get_gpt_6_2_astra_public_api_window():
+    info = gw.window_for("gpt-6.2-astra", auth_mode="api_key")
+    assert (info.backend, info.window, info.assumed) == (gw.BACKEND_OPENAI_API, 922_000, False)
+
+
 @pytest.mark.parametrize("auth_mode,base_url", [
     ("chatgpt_subscription", None),
     ("api_key", None),
@@ -101,6 +126,12 @@ def test_known_variant_cap_applies_before_backend_assumption(auth_mode, base_url
 
 def test_api_key_profiles_keep_plain_gpt_6_1_sol_at_the_assumed_floor():
     info = gw.window_for("gpt-6.1-sol", auth_mode="api_key")
+    assert (info.window, info.budget, info.assumed) == (272_000, 226_400, True)
+    assert info.assumption_reason == "no_published_api_window"
+
+
+def test_api_key_profiles_keep_plain_gpt_6_2_sol_at_the_assumed_floor():
+    info = gw.window_for("gpt-6.2-sol", auth_mode="api_key")
     assert (info.window, info.budget, info.assumed) == (272_000, 226_400, True)
     assert info.assumption_reason == "no_published_api_window"
 

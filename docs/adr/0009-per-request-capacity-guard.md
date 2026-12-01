@@ -19,9 +19,9 @@ listing it caches, and the installed Claude Code 2.1.278 binary, made a
 per-request guard possible:
 
 1. **The ChatGPT/Codex backend's windows are published, but not uniform.**
-   Every listed slug except `gpt-6.1-sol` (`gpt-6-astra`,
+   Every listed slug except `gpt-6.1-sol` and `gpt-6.2-sol` (`gpt-6-astra`,
    `gpt-5.6-sol/terra/luna`, `gpt-5.5`, …) has `context_window = 272,000` and
-   `effective_context_window_percent = 95`; `gpt-6.1-sol` lists a 500K
+   `effective_context_window_percent = 95`; `gpt-6.1-sol` and `gpt-6.2-sol` list 500K
    `context_window` and an 872K `max_context_window`. The 272K value is
    OpenAI's published API long-context price threshold — API prompts above
    272K input tokens use higher pricing for the whole request — while
@@ -62,6 +62,14 @@ in a profile's Model override widget or a Settings → Models parity Codex cell;
 neither is used unless chosen there. The alias is translated to `gpt-6.1-sol`
 before it reaches the backend, and the Dashboard explains the quota trade-off
 beside both choices.
+
+### Update — 2026-12-01
+
+The refreshed Codex CLI visibility list adds `gpt-6.2-sol` at 500K (872K
+maximum) and `gpt-6.2-astra` at 272K (872K maximum). The selectable
+`gpt-6.2-sol-272k` alias applies an explicit 272K cap on every profile kind.
+As with `gpt-6.1-sol`, API-key profiles use the assumed 272K floor for
+`gpt-6.2-sol`; `gpt-6.2-astra` uses the published 922K API max-input window.
 
 ## Decision
 
