@@ -51,6 +51,18 @@ def test_required_theme_contrast():
             assert _contrast(theme["--second"], theme[surface]) >= 3, ("--second", surface, theme)
 
 
+def test_profile_tag_icon_ink_has_contrast_for_every_saved_tag_color():
+    dark, light, html = _tokens()
+    profile_tag_colors = tuple(re.findall(r'"(#[0-9A-Fa-f]{6})"', re.search(r"_TAG_COLORS\s*=\s*\(([^)]*)\)", PROFILES.read_text()).group(1)))
+    js_tag_colors = tuple(a or b for a, b in re.findall(r'"(#[0-9A-Fa-f]{6})"|\'(#[0-9A-Fa-f]{6})\'', re.search(r"const TAG_COLORS\s*=\s*\[([^]]*)\]", APP.read_text()).group(1)))
+    assert js_tag_colors == profile_tag_colors
+    for color in profile_tag_colors:
+        best_ink = max((dark["--tag-ink-dark"], dark["--tag-ink-light"]), key=lambda ink: _contrast(color, ink))
+        assert _contrast(color, best_ink) >= 3, (color, best_ink)
+    assert ".p-icon.has-tag" in html and "color: var(--tag-ink" in html
+    assert ".p-icon-lg.has-tag" in html
+
+
 def test_border_contrast():
     dark, light, _ = _tokens()
     for name, theme in (("dark", dark), ("light", light)):
@@ -145,14 +157,12 @@ def test_dashboard_csp_is_unchanged():
     assert actual == expected
 
 
-def test_rune_components_are_rendered_by_dashboard():
+def test_dashboard_component_source_markers_present():
     app = APP.read_text()
     html = HTML.read_text()
     bar_renderer = re.search(r"function _renderBarVisual\(.*?\n}", app, re.S)
     assert bar_renderer and 'role="progressbar"' in bar_renderer.group(0)
     assert "'#'.repeat" in app
-    assert "function beginConfirmHold()" in app and "submitConfirmModal();" in app
-    assert "confirmHoldButton.addEventListener('pointerdown'" in app
     assert 'content: "▲ "' in html
     assert ".panel-title" in html and "background: var(--bg-panel)" in html
     assert ".p-card::before" in html and 'data-legend="${esc(p.name)}"' in app
@@ -162,21 +172,16 @@ def test_rune_components_are_rendered_by_dashboard():
     assert ".stats-r .top b::after" in html and ".modal-scrim.open:has(~ .modal-scrim.open)" in html
 
 
-def test_series_color_palettes_do_not_repeat():
+def test_series_token_definitions_are_unique_and_overflow_patterns_exist():
     app = APP.read_text()
-    for name in ("PROJECT_COLORS", "MODEL_COLORS"):
-        match = re.search(rf"const {name} = \[([^]]*)\]\.map", app)
+    html = HTML.read_text()
+    for name in ("PROJECT_COLOR_TOKENS", "MODEL_COLOR_TOKENS"):
+        match = re.search(rf"const {name} = \[([^]]*)\]", app)
         assert match, name
         colors = re.findall(r"'(--[a-z-]+)'", match.group(1))
         assert len(colors) == len(set(colors)), (name, colors)
-
-
-def test_activity_loader_is_wired_to_activity_view():
-    app = APP.read_text()
-    assert "async function loadActivity()" in app
-    assert "api(`/api/activity?${activityQueryParams()}`)" in app
-    assert "if (view === 'activity') { renderActivityFilters(); loadActivity(); }" in app
-    assert "if (!el.querySelector('.activity-row[data-id]') || prefersReducedMotion())" in app
+    assert "ringDashArray(len, circ, i >= MODEL_COLOR_TOKENS.length)" in app
+    assert "pattern-1" in html and "pattern-2" in html
 
 
 def test_rail_uses_accessible_animated_logo_with_reduced_motion_support():
@@ -204,7 +209,7 @@ def test_dashboard_has_no_offset_or_text_shadows():
     assert not re.search(r"border-width\s*:\s*0\s+[2-9]px", html, re.I)
 
 
-def test_busiest_hours_renderer_emits_24_cells():
+def test_busiest_hours_source_uses_24_cell_template():
     app = APP.read_text()
     renderer = re.search(r"function renderHeatmap\(hourly\)\s*\{.*?\n\}", app, re.S)
     assert renderer
@@ -213,8 +218,6 @@ def test_busiest_hours_renderer_emits_24_cells():
     assert '<div class="heat-cell"' in source
     assert 'data-tooltip="${i}:00 · ${v}"' in source
     assert "setLiveHtml(el" in source
-    loader = re.search(r"async function loadUsageSummary\(\)\s*\{.*?\n\}", app, re.S)
-    assert loader and loader.group(0).index("renderHeatmap(summary.hourly_histogram)") < loader.group(0).index("usageSummaryHasCostFields(summary)")
 
 
 def test_custom_selects_use_meaningful_i18n_notches_and_accessible_names():

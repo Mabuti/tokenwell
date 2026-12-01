@@ -348,6 +348,16 @@ function applyTheme(theme) {
   document.getElementById('appRoot').classList.toggle('light-theme', theme === 'light');
   document.querySelectorAll('[data-theme-choice]').forEach((el) => el.classList.toggle('on', el.dataset.themeChoice === theme));
   localStorage.setItem('cu-theme', theme);
+  rerenderProjectUsage();
+  renderModelSplit(_lastModelSplit);
+  if (_lastAccountUsage) {
+    renderAccountUsageChart(_lastAccountUsage.dailyTotals, _lastAccountUsage.profileColors, _lastAccountUsage.profileNames);
+  }
+  renderActivityFilters();
+  if (_lastActivityPreview) renderActivityFeed(document.getElementById('activityPreview'), _lastActivityPreview, false);
+  if (_lastActivityEvents) renderActivityFeed(document.getElementById('activityList'), _lastActivityEvents, false);
+  _statsFingerprint = null;
+  if (_currentView === 'stats') loadStats();
 }
 
 // Each chart card owns its own bars/round preference via a per-card toggle.
@@ -885,7 +895,7 @@ function renderStatsRank(rows, { valueOf, metaOf }) {
     const seriesColor = STATS_SERIES[i % STATS_SERIES.length];
     const pct = Math.max((r.cost_usd || 0) / max * 100, 1.5);
     const filled = Math.round(pct / 10);
-    return `<div class="stats-r${i >= STATS_SERIES.length ? ' patterned' : ''}">
+    return `<div class="stats-r${i >= STATS_SERIES.length ? ` patterned pattern-${Math.floor(i / STATS_SERIES.length) % 3}` : ''}">
       <div class="top"><b><span class="stats-name" title="${esc(label)}">${esc(label)}</span></b><span class="stats-value">${esc(valueOf(r))}</span></div>
       <div class="track"><span class="ascii-progress" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" style="--meter-fill:${seriesColor}">[${'#'.repeat(filled)}${'.'.repeat(10-filled)}] ${Math.round(pct)}%</span></div>
       ${metaOf ? `<div class="top" style="margin:5px 0 0"><span>${esc(metaOf(r))}</span></div>` : ''}
@@ -1016,6 +1026,22 @@ function statsAxisLabel(iso, granularity) {
 
 function statsCssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || 'currentColor';
+}
+
+function tagInkFor(color) {
+  const luminance = (hex) => {
+    const channels = [1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255);
+    const linear = channels.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  };
+  const tagLuminance = luminance(color);
+  const contrast = (ink) => {
+    const [high, low] = [tagLuminance, luminance(ink)].sort((a, b) => b - a);
+    return (high + 0.05) / (low + 0.05);
+  };
+  const darkInk = statsCssVar('--tag-ink-dark');
+  const lightInk = statsCssVar('--tag-ink-light');
+  return contrast(darkInk) >= contrast(lightInk) ? darkInk : lightInk;
 }
 
 /// Resolves a series colour to a real value: the chart library paints to canvas, where a
@@ -1788,7 +1814,7 @@ function renderProfileCard(p) {
       <div class="bar-label-row"><span>${esc(t('profile.cost_estimated'))}</span><span class="mono-num">${p.cost_usd_total !== null ? '$' + p.cost_usd_total.toFixed(2) : '—'}</span></div>
     </div>`;
 
-  const tagStyle = p.tag_color ? ` style="--tag-color:${esc(p.tag_color)}"` : '';
+  const tagStyle = p.tag_color ? ` style="--tag-color:${esc(p.tag_color)};--tag-ink:${tagInkFor(p.tag_color)}"` : '';
   const tagClass = p.tag_color ? ' has-tag' : '';
   const reauthClass = needsReauth ? ' needs-reauth' : '';
 
@@ -1992,7 +2018,7 @@ function renderProfileTableRow(p) {
     ? `${barCell(usageWindowLabelOrBlank(p.usage_window_label), p.usage_5h_percent, has5h, false, p.usage_5h_resets_at, primaryWindowEmptyLabel(p, has5h, has7d))}${has7d ? barCell(usageWindowLabelOrBlank(p.usage_window_label_7d), p.usage_7d_percent, has7d, true, p.usage_7d_resets_at) : '<div class="bar-cell"></div>'}`
     : `${usageCell(t('profile.tokens_used'), formatTokenCount(p.tokens_total))}${usageCell(t('profile.cost_estimated'), p.cost_usd_total !== null ? '$' + p.cost_usd_total.toFixed(2) : '—')}`;
 
-  const tagStyle = p.tag_color ? ` style="--tag-color:${esc(p.tag_color)}"` : '';
+  const tagStyle = p.tag_color ? ` style="--tag-color:${esc(p.tag_color)};--tag-ink:${tagInkFor(p.tag_color)}"` : '';
   const tagClass = p.tag_color ? ' has-tag' : '';
 
   return `
@@ -2331,14 +2357,15 @@ function openConfirmModal({ title, body, confirmText, actionLabel, onConfirm, hi
   document.getElementById('confirm_title').textContent = title;
   document.getElementById('confirm_body').textContent = body;
   document.getElementById('confirm_input').value = '';
-  document.getElementById('confirm_input').style.borderColor = '';
+  const input = document.getElementById('confirm_input');
+  input.style.borderColor = '';
+  input.removeAttribute('aria-invalid');
   document.getElementById('confirm_input').placeholder = confirmText;
   document.getElementById('confirm_input').dataset.expected = confirmText;
   document.querySelector('.confirm-hint').textContent = hint || `${t('modal.confirm.hint_prefix')} "${confirmText}" ${t('modal.confirm.hint_suffix')}`;
   const actionButton = document.getElementById('confirmActionBtn');
   actionButton.textContent = actionLabel;
   actionButton.dataset.actionLabel = actionLabel;
-  actionButton.dataset.holdReady = '0';
   _confirmCallback = onConfirm;
   document.getElementById('confirmScrim').classList.add('open');
 }
@@ -2349,12 +2376,14 @@ function closeConfirmModal() {
 }
 
 async function submitConfirmModal() {
-  if (document.getElementById('confirmActionBtn').dataset.holdReady !== '1') return;
   const input = document.getElementById('confirm_input');
   if (input.value !== input.dataset.expected) {
     input.style.borderColor = 'var(--bad)';
+    input.setAttribute('aria-invalid', 'true');
+    input.focus();
     return;
   }
+  input.removeAttribute('aria-invalid');
   const cb = _confirmCallback;
   closeConfirmModal();
   if (cb) await cb();
@@ -2375,6 +2404,8 @@ function openProfileDetailModal(profileId) {
   pdIcon.classList.toggle('kind-codex', p.kind === 'codex');
   pdIcon.classList.toggle('kind-claude', p.kind === 'oauth');
   pdIcon.style.setProperty('--tag-color', p.tag_color || '');
+  if (p.tag_color) pdIcon.style.setProperty('--tag-ink', tagInkFor(p.tag_color));
+  else pdIcon.style.removeProperty('--tag-ink');
   document.getElementById('pd_name').firstChild.textContent = p.name + ' ';
   document.getElementById('pd_name_input').value = p.name;
   const statusTag = document.getElementById('pd_status_tag');
@@ -2567,7 +2598,7 @@ function removeProfileFromDetail() {
 
 // ---- usage by project (experimental) ----
 
-const PROJECT_COLORS = ['--second', '--accent', '--good', '--bad', '--text', '--text-dim'].map(statsCssVar);
+const PROJECT_COLOR_TOKENS = ['--second', '--accent', '--good', '--bad', '--text', '--text-dim'];
 const PROJECT_PAGE_SIZE = 10;
 
 let _lastProjects = [];
@@ -2600,13 +2631,13 @@ function renderProjectUsageList(projects) {
   const mode = currentMetricMode('project');
   const rows = pageProjects.map((p, pageIndex) => {
     const globalIndex = startIndex + pageIndex;
-    const color = PROJECT_COLORS[globalIndex % PROJECT_COLORS.length];
+    const color = statsCssVar(PROJECT_COLOR_TOKENS[globalIndex % PROJECT_COLOR_TOKENS.length]);
     const valueText = mode === 'tokens' ? formatTokenCount(p.tokens) : `${p.percent}%`;
     return `
       <div class="model-row">
-        <span class="model-dot${globalIndex >= PROJECT_COLORS.length ? ' patterned' : ''}" style="background:${color}"></span>
+        <span class="model-dot${globalIndex >= PROJECT_COLOR_TOKENS.length ? ` patterned pattern-${Math.floor(globalIndex / PROJECT_COLOR_TOKENS.length) % 3}` : ''}" style="--series-color:${color};background:${color}"></span>
         <span class="model-name leader-name" title="${esc(p.project_id)}">${esc(p.display_name)}</span>
-        <span class="ascii-progress${globalIndex >= PROJECT_COLORS.length ? ' patterned' : ''}" role="progressbar" aria-label="${esc(p.display_name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0, Math.min(100, p.percent))}" style="--meter-fill:${color}">[${'#'.repeat(Math.round(Math.max(0, Math.min(100, p.percent)) / 10))}${'.'.repeat(10 - Math.round(Math.max(0, Math.min(100, p.percent)) / 10))}] ${p.percent}%</span>
+        <span class="ascii-progress${globalIndex >= PROJECT_COLOR_TOKENS.length ? ` patterned pattern-${Math.floor(globalIndex / PROJECT_COLOR_TOKENS.length) % 3}` : ''}" role="progressbar" aria-label="${esc(p.display_name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0, Math.min(100, p.percent))}" style="--meter-fill:${color}">[${'#'.repeat(Math.round(Math.max(0, Math.min(100, p.percent)) / 10))}${'.'.repeat(10 - Math.round(Math.max(0, Math.min(100, p.percent)) / 10))}] ${p.percent}%</span>
         <span class="model-pct mono-num">${valueText}</span>
       </div>`;
   }).join('');
@@ -2657,7 +2688,19 @@ async function loadProjectUsage() {
 // Ordered so any two adjacent entries sit in different hue families;
 // same-family neighbors are hard to tell apart as adjacent donut slices.
 // Gray stays last as the lowest-priority overflow color.
-const MODEL_COLORS = ['--second', '--accent', '--good', '--bad', '--text', '--text-dim'].map(statsCssVar);
+const MODEL_COLOR_TOKENS = ['--second', '--accent', '--good', '--bad', '--text', '--text-dim'];
+function modelSeriesColor(index) {
+  return statsCssVar(MODEL_COLOR_TOKENS[index % MODEL_COLOR_TOKENS.length]);
+}
+
+function ringDashArray(length, circumference, patterned) {
+  if (!patterned) return `${length.toFixed(1)} ${(circumference - length).toFixed(1)}`;
+  const dashCount = Math.max(1, Math.floor(length / 6));
+  const dash = Math.min(3, length / (dashCount * 2));
+  const visiblePattern = Array.from({ length: dashCount }, () => [dash.toFixed(1), dash.toFixed(1)]).flat();
+  visiblePattern.push(Math.max(0, circumference - (dashCount * dash * 2)).toFixed(1));
+  return visiblePattern.join(' ');
+}
 
 function formatTokenCount(n) {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
@@ -2779,12 +2822,12 @@ function renderModelSplit(modelSplit) {
       setLiveHtml(list, `<div class="empty" style="border:none;padding:8px 0;">${esc(t('empty.no_usage_yet'))}</div>`);
     } else {
       setLiveHtml(list, modelSplit.map((m, i) => {
-        const color = MODEL_COLORS[i % MODEL_COLORS.length];
+        const color = modelSeriesColor(i);
         const tip = `${esc(m.model)}: ${esc(formatTokenCount(m.tokens))} (${m.percent}%)`;
         return `<div class="model-row">
-          <span class="model-dot${i >= MODEL_COLORS.length ? ' patterned' : ''}" style="background:${color}"></span>
+          <span class="model-dot${i >= MODEL_COLOR_TOKENS.length ? ` patterned pattern-${Math.floor(i / MODEL_COLOR_TOKENS.length) % 3}` : ''}" style="--series-color:${color};background:${color}"></span>
           <span class="model-name leader-name">${esc(m.model)}</span>
-          <span class="ascii-progress${i >= MODEL_COLORS.length ? ' patterned' : ''}" role="progressbar" aria-label="${esc(m.model)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0, Math.min(100, m.percent))}" data-tooltip="${tip}" style="--meter-fill:${color}">[${'#'.repeat(Math.round(Math.max(0, Math.min(100, m.percent)) / 10))}${'.'.repeat(10 - Math.round(Math.max(0, Math.min(100, m.percent)) / 10))}] ${m.percent}%</span>
+          <span class="ascii-progress${i >= MODEL_COLOR_TOKENS.length ? ` patterned pattern-${Math.floor(i / MODEL_COLOR_TOKENS.length) % 3}` : ''}" role="progressbar" aria-label="${esc(m.model)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0, Math.min(100, m.percent))}" data-tooltip="${tip}" style="--meter-fill:${color}">[${'#'.repeat(Math.round(Math.max(0, Math.min(100, m.percent)) / 10))}${'.'.repeat(10 - Math.round(Math.max(0, Math.min(100, m.percent)) / 10))}] ${m.percent}%</span>
           <span class="model-pct mono-num">${valueText(m)}</span>
         </div>`;
       }).join(''));
@@ -2798,21 +2841,21 @@ function renderModelSplit(modelSplit) {
       const r = 36, circ = 2 * Math.PI * r;
       let cum = 0;
       const circles = modelSplit.map((m, i) => {
-        const color = MODEL_COLORS[i % MODEL_COLORS.length];
+        const color = modelSeriesColor(i);
         // Slice geometry stays proportional to token share even in "tokens"
         // display mode — only the label text changes. A donut sized by raw
         // token counts wouldn't sum to a full circle.
         const len = (m.percent / 100) * circ;
-        const rotate = -90 + (cum / 100) * 360;
+        const dashOffset = (-(cum / 100) * circ).toFixed(1);
         cum += m.percent;
         // data-tooltip doesn't render on SVG shape elements; a <title> child
         // is the native equivalent, so these slices use the browser's
         // built-in tooltip rather than the styled one.
         return `<circle cx="43" cy="43" r="${r}" fill="none" stroke="${color}" stroke-width="9"
-                  stroke-dasharray="${len.toFixed(1)} ${circ.toFixed(1)}" stroke-dashoffset="${orderedIds.indexOf(pid) >= 6 ? 3 : 0}" style="--ring-full:${circ.toFixed(1)}"
-                  transform="rotate(${rotate.toFixed(1)} 43 43)"><title>${esc(m.model)}: ${esc(formatTokenCount(m.tokens))} (${m.percent}%)</title></circle>`;
+                  stroke-dasharray="${ringDashArray(len, circ, i >= MODEL_COLOR_TOKENS.length)}" stroke-dashoffset="${dashOffset}" style="--ring-full:${circ.toFixed(1)}"
+                  ><title>${esc(m.model)}: ${esc(formatTokenCount(m.tokens))} (${m.percent}%)</title></circle>`;
       }).join('');
-      const legend = modelSplit.map((m, i) => `<div class="donut-legend-row"><span class="model-dot" style="background:${MODEL_COLORS[i % MODEL_COLORS.length]}"></span>${esc(m.model)} · <span class="mono-num">${valueText(m)}</span></div>`).join('');
+      const legend = modelSplit.map((m, i) => `<div class="donut-legend-row"><span class="model-dot${i >= MODEL_COLOR_TOKENS.length ? ` patterned pattern-${Math.floor(i / MODEL_COLOR_TOKENS.length) % 3}` : ''}" style="--series-color:${modelSeriesColor(i)};background:${modelSeriesColor(i)}"></span>${esc(m.model)} · <span class="mono-num">${valueText(m)}</span></div>`).join('');
       setLiveHtml(donutWrap, `
         <svg width="86" height="86" viewBox="0 0 86 86">
           <circle cx="43" cy="43" r="${r}" fill="none" stroke="var(--track)" stroke-width="9"/>
@@ -2875,7 +2918,7 @@ function renderCostRow(profiles, costByProfile) {
 function accountColorFor(profileId, profileColors, orderedIds) {
   if (profileColors[profileId]) return profileColors[profileId];
   const idx = orderedIds.indexOf(profileId);
-  return [statsCssVar('--second'), statsCssVar('--accent'), statsCssVar('--good'), statsCssVar('--bad'), statsCssVar('--text'), statsCssVar('--text-dim')][(idx < 0 ? 0 : idx) % 6];
+  return statsCssVar(PROJECT_COLOR_TOKENS[(idx < 0 ? 0 : idx) % PROJECT_COLOR_TOKENS.length]);
 }
 
 function accountProfileValue(day, field, profileId) {
@@ -2944,7 +2987,8 @@ function renderAccountUsageChart(dailyTotals, profileColors, profileNames) {
         const cost = Number(rawCost) || 0;
         const share = dayTotal ? (cost / dayTotal) * 100 : 0;
         const color = accountColorFor(pid, profileColors, orderedIds);
-        return `<div class="stack-bar-seg series-${orderedIds.indexOf(pid) % 6}${orderedIds.indexOf(pid) >= 6 ? ' patterned' : ''}" style="height:${share}%;background:${color}" data-tooltip="${esc(accountUsageTooltip(profileNames[pid] || pid, cost, d, pid))}"></div>`;
+        const seriesIndex = orderedIds.indexOf(pid);
+        return `<div class="stack-bar-seg series-${seriesIndex % 6}${seriesIndex >= 6 ? ` patterned pattern-${Math.floor(seriesIndex / 6) % 3}` : ''}" style="--series-color:${color};height:${share}%;background:${color}" data-tooltip="${esc(accountUsageTooltip(profileNames[pid] || pid, cost, d, pid))}"></div>`;
       }).join('');
     const label = new Date(d.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short' });
     return `<div class="stack-bars-col">
@@ -2970,11 +3014,12 @@ function renderAccountUsageChart(dailyTotals, profileColors, profileNames) {
         const color = accountColorFor(pid, profileColors, orderedIds);
         const sharePct = (cost / dayTotal) * 100;
         const len = (sharePct / 100) * circ;
-        const rotate = -90 + (cum / 100) * 360;
+        const dashOffset = (-(cum / 100) * circ).toFixed(1);
         cum += sharePct;
-        return `<circle class="series-${orderedIds.indexOf(pid) % 6}${orderedIds.indexOf(pid) >= 6 ? ' patterned' : ''}" cx="24" cy="24" r="${r}" fill="none" stroke="${color}" stroke-width="5"
-                  stroke-dasharray="${len.toFixed(1)} ${circ.toFixed(1)}" stroke-dashoffset="${orderedIds.indexOf(pid) >= 6 ? 3 : 0}" style="--ring-full:${circ.toFixed(1)}"
-                  transform="rotate(${rotate.toFixed(1)} 24 24)"><title>${esc(accountUsageTooltip(profileNames[pid] || pid, cost, d, pid))}</title></circle>`;
+        const seriesIndex = orderedIds.indexOf(pid);
+        return `<circle class="series-${seriesIndex % 6}${seriesIndex >= 6 ? ` patterned pattern-${Math.floor(seriesIndex / 6) % 3}` : ''}" cx="24" cy="24" r="${r}" fill="none" stroke="${color}" stroke-width="5"
+                  stroke-dasharray="${ringDashArray(len, circ, seriesIndex >= 6)}" stroke-dashoffset="${dashOffset}" style="--ring-full:${circ.toFixed(1)}"
+                  ><title>${esc(accountUsageTooltip(profileNames[pid] || pid, cost, d, pid))}</title></circle>`;
       }).join('') : '';
       const dayTooltipData = {
         input_tokens: Object.values(d.profiles_input_tokens || {}).reduce((a, b) => a + (Number(b) || 0), 0),
@@ -3008,7 +3053,8 @@ function renderAccountUsageChart(dailyTotals, profileColors, profileNames) {
       : mode === 'tokens'
       ? formatUsageMetric(grandTotals[pid], usesCost)
       : `${Math.round((grandTotals[pid] / totalAll) * 100)}%`;
-    return `<div class="stack-legend-row"><span class="stack-legend-dot${orderedIds.indexOf(pid) >= 6 ? ' patterned' : ''}" style="background:${color}"></span><span class="legend-name" title="${name}">${name}</span><span class="leader" aria-hidden="true"></span><span class="mono-num">${valueText}</span></div>`;
+    const seriesIndex = orderedIds.indexOf(pid);
+    return `<div class="stack-legend-row"><span class="stack-legend-dot${seriesIndex >= 6 ? ` patterned pattern-${Math.floor(seriesIndex / 6) % 3}` : ''}" style="--series-color:${color};background:${color}"></span><span class="legend-name" title="${name}">${name}</span><span class="leader" aria-hidden="true"></span><span class="mono-num">${valueText}</span></div>`;
   }).join(''));
 }
 
@@ -3058,13 +3104,18 @@ async function loadUsageSummary() {
     }
     setUnpricedUsageNote('usageUnpricedNote', summary.unpriced_requests);
   } catch (e) {
-    // Overview stays usable even if usage data can't be loaded.
+    console.error('Could not load usage summary', e);
   }
 }
 
 // ---- activity ----
 
-const CATEGORY_COLORS = { rotation: statsCssVar('--accent'), session: statsCssVar('--second'), config: statsCssVar('--good'), error: statsCssVar('--bad') };
+function activityCategoryColors() {
+  return { rotation: statsCssVar('--accent'), session: statsCssVar('--second'), config: statsCssVar('--good'), error: statsCssVar('--bad') };
+}
+
+let _lastActivityPreview = null;
+let _lastActivityEvents = null;
 const CATEGORY_ICONS = {
   rotation: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg>',
   session: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/></svg>',
@@ -3073,7 +3124,7 @@ const CATEGORY_ICONS = {
 };
 
 function renderActivityRow(ev, { compact }) {
-  const color = CATEGORY_COLORS[ev.category] || statsCssVar('--text-dim');
+  const color = activityCategoryColors()[ev.category] || statsCssVar('--text-dim');
   const icon = CATEGORY_ICONS[ev.category] || '';
   const fullTimestamp = esc(new Date(ev.timestamp).toLocaleString());
   const relativeTime = esc(formatPastRelative(ev.timestamp));
@@ -3084,7 +3135,7 @@ function renderActivityRow(ev, { compact }) {
   if (compact) {
     return `
       <div class="activity-row" data-id="${key}">
-        <span class="activity-icon" style="background:${color}22;color:${color}">${icon}</span>
+        <span class="activity-icon" style="background:color-mix(in srgb,${color} 14%,transparent);color:${color}">${icon}</span>
         <div class="activity-body">
           <span class="activity-time">${relativeTime}<span class="activity-time-tip">${fullTimestamp}</span></span>
           <span class="activity-text">${esc(ev.text)}</span>
@@ -3093,7 +3144,7 @@ function renderActivityRow(ev, { compact }) {
   }
   return `
     <div class="activity-row" data-id="${key}">
-      <span class="activity-icon" style="background:${color}22;color:${color}">${icon}</span>
+      <span class="activity-icon" style="background:color-mix(in srgb,${color} 14%,transparent);color:${color}">${icon}</span>
       <div class="activity-body">
         <span class="activity-time">${relativeTime}<span class="activity-time-tip">${fullTimestamp}</span></span>
         <span class="activity-text">${esc(ev.text)}${ev.meta ? `<span class="activity-meta">${esc(ev.meta)}</span>` : ''}</span>
@@ -3150,6 +3201,7 @@ async function loadActivityPreview() {
   const el = document.getElementById('activityPreview');
   try {
     const { events } = await api('/api/activity?limit=8');
+    _lastActivityPreview = events;
     renderActivityFeed(el, events, false);
   } catch (e) {
     setLiveHtml(el, `<div class="empty">${esc(t('empty.activity_load_error_prefix'))} ${esc(e.message)}</div>`);
@@ -3161,12 +3213,13 @@ let _activityFilter = null;
 function renderActivityFilters() {
   const el = document.getElementById('activityFilters');
   if (!el) return;
+  const colors = activityCategoryColors();
   const cats = [
     { key: null, label: t('activity.filter_all'), color: null },
-    { key: 'rotation', label: t('activity.category.rotation'), color: CATEGORY_COLORS.rotation },
-    { key: 'session', label: t('activity.category.session'), color: CATEGORY_COLORS.session },
-    { key: 'config', label: t('activity.category.config'), color: CATEGORY_COLORS.config },
-    { key: 'error', label: t('activity.category.error'), color: CATEGORY_COLORS.error },
+    { key: 'rotation', label: t('activity.category.rotation'), color: colors.rotation },
+    { key: 'session', label: t('activity.category.session'), color: colors.session },
+    { key: 'config', label: t('activity.category.config'), color: colors.config },
+    { key: 'error', label: t('activity.category.error'), color: colors.error },
   ];
   el.innerHTML = cats.map((c) => `
     <div class="filter-chip ${_activityFilter === c.key ? 'on' : ''}" data-filter="${c.key ?? ''}">
@@ -3199,6 +3252,7 @@ async function loadActivity() {
   const el = document.getElementById('activityList');
   try {
     const { events } = await api(`/api/activity?${activityQueryParams()}`);
+    _lastActivityEvents = events;
     renderActivityFeed(el, events, false);
   } catch (e) {
     setLiveHtml(el, `<div class="empty">${esc(t('empty.activity_load_error_prefix'))} ${esc(e.message)}</div>`);
@@ -4981,42 +5035,11 @@ wireScrimClickOutside(document.getElementById('profileDetailScrim'), closeProfil
 
 // Confirm modal
 document.getElementById('confirmCancelBtn').addEventListener('click', closeConfirmModal);
-const confirmHoldButton = document.getElementById('confirmActionBtn');
-confirmHoldButton.type = 'button';
-let confirmHoldTimer = null;
-let confirmHoldStarted = 0;
-function cancelConfirmHold() {
-  confirmHoldButton.classList.remove('holding');
-  if (confirmHoldTimer) clearInterval(confirmHoldTimer);
-  confirmHoldTimer = null;
-  confirmHoldStarted = 0;
-  confirmHoldButton.dataset.holdReady = '0';
-  confirmHoldButton.textContent = confirmHoldButton.dataset.actionLabel || '';
-}
-function beginConfirmHold() {
-  if (document.getElementById('confirm_input').value !== document.getElementById('confirm_input').dataset.expected) return;
-  cancelConfirmHold();
-  confirmHoldButton.classList.add('holding');
-  confirmHoldStarted = Date.now();
-  confirmHoldTimer = setInterval(() => {
-    const progress = Math.min(100, Math.floor((Date.now() - confirmHoldStarted) / 9));
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) confirmHoldButton.textContent = `${confirmHoldButton.dataset.actionLabel} ${progress}%`;
-    if (progress >= 100) {
-      clearInterval(confirmHoldTimer);
-      confirmHoldTimer = null;
-      confirmHoldButton.dataset.holdReady = '1';
-      confirmHoldButton.classList.remove('holding');
-      submitConfirmModal();
-    }
-  }, 30);
-}
-confirmHoldButton.addEventListener('pointerdown', (event) => { if (event.button === 0) beginConfirmHold(); });
-confirmHoldButton.addEventListener('pointerup', cancelConfirmHold);
-confirmHoldButton.addEventListener('pointerleave', cancelConfirmHold);
-confirmHoldButton.addEventListener('pointercancel', cancelConfirmHold);
-confirmHoldButton.addEventListener('keydown', (event) => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); if (!confirmHoldTimer) beginConfirmHold(); } });
-confirmHoldButton.addEventListener('keyup', (event) => { if (event.key === ' ' || event.key === 'Enter') cancelConfirmHold(); });
-confirmHoldButton.addEventListener('click', (event) => { event.preventDefault(); });
+document.getElementById('confirm_input').addEventListener('input', (event) => {
+  event.currentTarget.removeAttribute('aria-invalid');
+  event.currentTarget.style.borderColor = '';
+});
+document.getElementById('confirmActionBtn').addEventListener('click', submitConfirmModal);
 wireScrimClickOutside(document.getElementById('confirmScrim'), closeConfirmModal);
 
 document.querySelectorAll('.add-profile-btn').forEach((btn) => btn.addEventListener('click', openModal));

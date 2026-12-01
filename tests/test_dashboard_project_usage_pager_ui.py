@@ -23,7 +23,7 @@ def test_project_usage_renderer_slices_current_page_and_keeps_global_colors():
     body = _function_body(_APP_JS, "renderProjectUsageList")
     assert "projects.slice(startIndex, startIndex + PROJECT_PAGE_SIZE)" in body
     assert "const globalIndex = startIndex + pageIndex" in body
-    assert "PROJECT_COLORS[globalIndex % PROJECT_COLORS.length]" in body
+    assert "statsCssVar(PROJECT_COLOR_TOKENS[globalIndex % PROJECT_COLOR_TOKENS.length])" in body
 
 
 def test_project_usage_pager_only_renders_above_page_size():

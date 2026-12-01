@@ -16,7 +16,7 @@
   :root {
     --bg:#0D1316; --bg-rail:#0D1316; --bg-panel:#141C20; --bg-panel-alt:#1B252A; --bg-field:#141C20;
     --radius:4px; --border-width:1px; --rule-width:2px; --border:#3B484E; --border-control:#6E7C82; --border-soft:#3B484E; --line:#2C3A40;
-    --text:#EEF3F4; --text-dim:#A3B2B7; --text-faint:#A3B2B7;
+    --text:#EEF3F4; --text-dim:#A3B2B7; --text-faint:#A3B2B7; --tag-ink-dark:#0A0D12; --tag-ink-light:#FFFFFF;
     --accent:#FFB020; --accent-ink:#0A0D12; --second:#3FB6C0; --ink:#0A0D12;
     --good:#35D07F; --bad:#FF5C5C; --warn:var(--accent);
     --accent-soft:color-mix(in srgb,var(--accent) 14%,transparent); --accent-border:color-mix(in srgb,var(--accent) 40%,var(--line));
@@ -30,7 +30,7 @@
   html.light-theme, .app.light-theme {
     --bg:#F4F7F7; --bg-rail:#F4F7F7; --bg-panel:#FFFFFF; --bg-panel-alt:#E9F0F1; --bg-field:#FFFFFF;
     --radius:4px; --border-width:1px; --rule-width:2px; --border:#D0DBDD; --border-control:#849196; --border-soft:#D0DBDD; --line:#D3DEE0;
-    --text:#1B2328; --text-dim:#52646A; --text-faint:#52646A;
+    --text:#1B2328; --text-dim:#52646A; --text-faint:#52646A; --tag-ink-dark:#0A0D12; --tag-ink-light:#FFFFFF;
     --accent:#A76000; --accent-ink:#FFFFFF; --second:#0E7C86; --ink:#FFFFFF;
     --good:#1C823E; --bad:#D42B2B; --warn:var(--accent);
     --accent-soft:color-mix(in srgb,var(--accent) 12%,transparent); --accent-border:color-mix(in srgb,var(--accent) 35%,var(--line));
@@ -42,9 +42,9 @@
   }
   body {
     background: var(--bg); color: var(--text); min-height: 100vh;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    font-family: var(--font);
   }
-  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .mono { font-family: var(--font); }
   a { color: var(--accent); }
 
   .app { display: flex; min-height: 100vh; position: relative; }
@@ -99,7 +99,7 @@
   .rail-item.active { background: var(--accent-soft); color: var(--accent); }
   .rail-spacer { flex: 1; }
   .rail-lang { width: 40px; height: 26px; border-radius: var(--radius); border: var(--border-width) solid var(--border); background: var(--bg-field);
-               color: var(--text-dim); font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 10.5px;
+               color: var(--text-dim); font-family: var(--font); font-size: 10.5px;
                font-weight: 700; letter-spacing: 0.02em; display: flex; align-items: center; justify-content: center;
                cursor: pointer; text-transform: uppercase; }
   /* One unit, so the rail's 20px gap separates the PAIR from the rest
@@ -247,9 +247,9 @@
   /* A Profile's tag color, carried on the card/row as --tag-color, makes its
      icon bolder and bigger so the color reads as a Profile identity rather
      than a cosmetic dot. */
-  .p-icon.has-tag { width: 30px; height: 30px; color: var(--text); background: var(--tag-color); }
+  .p-icon.has-tag { width: 30px; height: 30px; color: var(--tag-ink, var(--text)); background: var(--tag-color); }
   .p-icon.has-tag svg { width: 16px; height: 16px; }
-  .p-icon-lg.has-tag { color: var(--text); background: var(--tag-color); }
+  .p-icon-lg.has-tag { color: var(--tag-ink, var(--text)); background: var(--tag-color); }
   /* An explicit tag color always wins over the provider accent below, the
      same priority order tag-color has over any kind-based default. */
   .p-icon.kind-codex:not(.has-tag) { color: var(--codex); background: var(--codex-soft); }
@@ -267,7 +267,7 @@
   .p-priority-icon { width: 9px; height: 9px; flex-shrink: 0; }
   .p-disabled-badge { font-size: var(--fs-micro); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
                        color: var(--text-faint); background: var(--bg-panel-alt); padding: 2px 7px; border-radius: var(--radius); margin-left: auto; }
-  .mono-num { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .mono-num { font-family: var(--font); }
 
   /* Plan badge — Pro/Max/API, styled distinctly per tier. */
   .plan-badge { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-micro); font-weight: 700;
@@ -325,9 +325,9 @@
   .bar-threshold { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--track-marker); }
   .bar-threshold::after { content: ""; position:absolute; top:-3px; left:-2px; width:5px; height:5px; border-radius: var(--radius); background: var(--track-marker); }
   .bar-threshold-tag { position: absolute; top: 0; font-size: 9px; color: var(--text-faint); white-space: nowrap;
-                        font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+                        font-family: var(--font); }
   .bar-usage-tag { position: absolute; bottom: 0; font-size: 10px; font-weight: 700; white-space: nowrap;
-                    font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+                    font-family: var(--font); }
   .bar-usage-tag.not-observed { position: static; font-size: var(--fs-micro); font-weight: 400; color: var(--text-faint); }
 
   .p-foot { display: flex; align-items: center; gap: 12px; margin-top: 14px; font-size: var(--fs-micro); color: var(--text-faint); position: relative; flex-wrap: wrap; }
@@ -349,7 +349,7 @@
   .p-reauth-command-caption { font-size: var(--fs-micro); color: var(--text-faint); }
   .p-reauth-command-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .p-reauth-command code { min-width: 0; flex: 1; overflow-x: auto; white-space: nowrap; color: var(--bad);
-                           font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: var(--fs-micro); }
+                           font-family: var(--font); font-size: var(--fs-micro); }
   .empty { color: var(--text-faint); font-size: var(--fs-body); padding: 24px; text-align: center;
            border: var(--border-width) dashed var(--border); border-radius: var(--radius); }
 
@@ -367,12 +367,16 @@
      shorter bar than a short-named row with a smaller share. Ellipsis is the
      safety net for a model id longer than this width. */
   .model-name { flex: 0 1 200px; min-width: 0; color: var(--text-dim); font-weight: 600;
-                font-family: ui-monospace, "SF Mono", Menlo, monospace;
+                font-family: var(--font);
                 font-size: var(--fs-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .model-name.leader-name::after { content: " ........"; color: var(--text-dim); }
   .model-dot.patterned, .stack-legend-dot.patterned, .stack-bar-seg.patterned { background-image: repeating-linear-gradient(135deg, transparent 0 2px, color-mix(in srgb, var(--bg) 55%, transparent) 2px 3px); }
+  .model-dot.pattern-1, .stack-legend-dot.pattern-1, .stack-bar-seg.pattern-1 { background-image: repeating-linear-gradient(45deg, transparent 0 2px, color-mix(in srgb, var(--bg) 65%, transparent) 2px 3px); }
+  .model-dot.pattern-2, .stack-legend-dot.pattern-2, .stack-bar-seg.pattern-2 { background-image: repeating-linear-gradient(90deg, transparent 0 2px, color-mix(in srgb, var(--bg) 65%, transparent) 2px 3px); }
   .ascii-progress.patterned { text-decoration: underline dotted; text-underline-offset: 2px; }
   .stats-r.patterned .ascii-progress { text-decoration: underline dotted; text-underline-offset: 2px; }
+  .ascii-progress.pattern-1, .stats-r.pattern-1 .ascii-progress { text-decoration: underline dashed; text-underline-offset: 2px; }
+  .ascii-progress.pattern-2, .stats-r.pattern-2 .ascii-progress { text-decoration: underline double; text-underline-offset: 2px; }
   .model-bar-track { flex: 1; min-width: 20px; height: 5px; border-radius: var(--radius); background: var(--track); }
   .model-bar-fill { height: 100%; border-radius: var(--radius); transform-origin: left; animation: grow-x 700ms cubic-bezier(.16,1,.3,1) both; background: var(--accent); }
   .model-row .ascii-progress { flex: 1 1 auto; min-width: 7ch; }
@@ -392,11 +396,11 @@
   .activity-icon { width: 18px; height: 18px; border-radius: var(--radius); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .activity-icon svg { width: 10px; height: 10px; }
   .activity-body { display: flex; flex-direction: row; align-items: baseline; gap: 8px; min-width: 0; flex: 1; }
-  .activity-time { position: relative; font-size: var(--fs-micro); color: var(--text-faint); font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  .activity-time { position: relative; font-size: var(--fs-micro); color: var(--text-faint); font-family: var(--font);
                     cursor: default; border-bottom: var(--border-width) dotted var(--border); width: fit-content; }
   .activity-time-tip {
     position: absolute; bottom: 100%; left: 0; margin-bottom: 6px;
-    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: var(--fs-micro); white-space: nowrap;
+    font-family: var(--font); font-size: var(--fs-micro); white-space: nowrap;
     color: var(--text-dim); background: var(--bg-panel); border: var(--border-width) solid var(--border); border-radius: var(--radius);
     padding: 3px 7px; opacity: 0; pointer-events: none; transition: opacity 150ms ease; z-index: 5;
 
@@ -469,7 +473,7 @@
   .cmd-row { display: flex; flex-direction: column; gap: 6px; padding: 3px 0; }
   .cmd-row .code-row { margin-top: 0; }
   .cmd-row .code-row code { flex: none; color: var(--accent); font-weight: 700; white-space: nowrap; }
-  .cmd-optional { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: var(--fs-body); color: var(--text-faint); }
+  .cmd-optional { font-family: var(--font); font-size: var(--fs-body); color: var(--text-faint); }
   .cmd-row .code-row .copy-btn { margin-left: auto; }
   .cmd-row .field-sub { font-size: var(--fs-body); color: var(--text-dim); }
 
@@ -485,7 +489,7 @@
 
   .code-row { display: flex; align-items: center; gap: 10px; background: var(--bg-field); border: var(--border-width) solid var(--border);
               border-radius: var(--radius); padding: 10px 12px; margin-top: 8px; }
-  .code-row code { flex: 1; min-width: 0; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: var(--fs-body); color: var(--text);
+  .code-row code { flex: 1; min-width: 0; font-family: var(--font); font-size: var(--fs-body); color: var(--text);
                     white-space: pre-wrap; overflow-wrap: anywhere; }
   .copy-btn { display: flex; align-items: center; gap: 5px; font-size: var(--fs-micro); font-weight: 700; color: var(--text-faint); cursor: pointer; flex-shrink: 0; }
   .copy-btn svg { width: 12px; height: 12px; }
@@ -710,7 +714,7 @@
   .seg-btn.on { background: var(--accent); color: var(--accent-ink); }
 
   .credential-input { position: relative; display: flex; align-items: center; }
-  .credential-input .text-input { padding-right: 36px; font-family: ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.02em; }
+  .credential-input .text-input { padding-right: 36px; font-family: var(--font); letter-spacing: 0.02em; }
   .eye-btn { position: absolute; right: 10px; color: var(--text-faint); cursor: pointer; background: none; border: none; padding: 0; }
   .eye-btn svg { width: 15px; height: 15px; }
 
@@ -781,7 +785,7 @@
   @media (prefers-reduced-motion: reduce) { .update-spinner { animation-duration: 2.4s; } }
   .update-notes { margin: 6px 0 0; padding: 12px 14px; max-height: 260px; overflow: auto;
                    background: var(--bg-field); border: var(--border-width) solid var(--border); border-radius: var(--radius);
-                   font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: var(--fs-micro);
+                   font-family: var(--font); font-size: var(--fs-micro);
                    color: var(--text-dim); white-space: pre-wrap; word-break: break-word; }
 
   /* ---- toasts ---- */
@@ -940,7 +944,7 @@
   .file-icon { width: 34px; height: 34px; border-radius: var(--radius); background: var(--accent-soft); color: var(--accent);
                display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .file-icon svg { width: 16px; height: 16px; }
-  .file-name { font-size: var(--fs-body); font-weight: 700; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  .file-name { font-size: var(--fs-body); font-weight: 700; font-family: var(--font);
                overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .file-meta { font-size: var(--fs-micro); color: var(--text-faint); }
   .file-change { margin-left: auto; font-size: var(--fs-micro); font-weight: 700; color: var(--accent); cursor: pointer;
@@ -973,7 +977,7 @@
   .mini-metric-toggle { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--bg-field); border: var(--border-width) solid var(--border); flex-shrink: 0; }
   .mini-metric-opt { min-width: 20px; height: 20px; padding: 0 5px; display: flex; align-items: center; justify-content: center;
                       border-radius: var(--radius); color: var(--text-faint); cursor: pointer; font-size: 10px; font-weight: 700;
-                      font-family: ui-monospace, "SF Mono", Menlo, monospace; transition: background 120ms ease, color 120ms ease; }
+                      font-family: var(--font); transition: background 120ms ease, color 120ms ease; }
   .mini-metric-opt.on { background: var(--accent-soft); color: var(--accent); }
   .select-input-compact { padding: 4px 8px; min-width: 0; gap: 6px; font-size: var(--fs-micro); }
   .select-input-compact svg { width: 9px; height: 9px; }
@@ -1013,7 +1017,7 @@
   .js-tooltip {
     position: fixed; transform: translate(-50%, calc(-100% - 7px));
     background: var(--bg-panel); border: var(--border-width) solid var(--border); color: var(--text);
-    font-size: var(--fs-micro); font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: var(--fs-micro); font-family: var(--font);
     /* Wraps past 280px and is clamped into the viewport by _positionTooltip —
        a long one-line tooltip on the rail ran off the left edge. */
     width: max-content; max-width: min(280px, calc(100vw - 16px)); white-space: normal; line-height: 1.45;
@@ -1049,7 +1053,7 @@
   .cost-tag { font-size: 8.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; padding: 1px 5px;
               border-radius: var(--radius); background: var(--bg-panel-alt); color: var(--text-faint); flex-shrink: 0; }
   .cost-tag.metered { color: var(--accent); background: var(--accent-soft); }
-  .cost-value { font-size: var(--fs-name); font-weight: 700; margin-top: 4px; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .cost-value { font-size: var(--fs-name); font-weight: 700; margin-top: 4px; font-family: var(--font); }
   .cost-sub { font-size: var(--fs-micro); color: var(--text-dim); margin-top: 2px; }
 
   /* ---- date range ---- */
@@ -1080,17 +1084,16 @@
   .modal-body-text { font-size: var(--fs-body); color: var(--text-dim); line-height: 1.55; margin-top: 8px; }
   .confirm-input { margin-top: 14px; width: 100%; background: var(--bg-field); border: var(--border-width) solid var(--border);
                     border-radius: var(--radius); padding: 10px 12px; font-size: var(--fs-body); color: var(--text);
-                    font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+                    font-family: var(--font); }
   .confirm-hint { font-size: var(--fs-micro); color: var(--text-faint); margin-top: 6px; }
   .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 
   /* Rune Terminal dashboard layer */
   html, body, .app { background-color: var(--bg); color: var(--text); font-family: var(--font); font-size: 13px; }
   .app { background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--text) 3%, transparent) 0 1px, transparent 1px 9px), repeating-linear-gradient(-45deg, color-mix(in srgb, var(--text) 3%, transparent) 0 1px, transparent 1px 9px); }
-  :where(*, *::before, *::after) { border-radius: var(--radius); }
   :where(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 3px solid var(--second) !important; outline-offset: 3px; }
   .rail, .section, .panel, .stat-chip, .p-card, .side-card, .activity-row, .chart-card, .cost-card, .table, .modal, .toast, .js-tooltip, .stats-tip, .dropdown, .context-menu, .select-pop { border: var(--border-width) solid var(--border); background-color: var(--bg-panel); }
-  .rail { border: 0; border-right: var(--border-width) solid var(--border); }
+  .rail { border: 0; border-right: var(--border-width) solid var(--border); position: sticky; top: 0; height: 100vh; min-height: 100vh; align-self: flex-start; }
   .btn, button, .project-usage-page-btn, .seg-btn, .seg2-item, .mini-chart-opt, .mini-metric-opt, .filter-chip { font-family: var(--font); border: var(--border-width) solid var(--border); border-radius: var(--radius); transition: transform 120ms ease, border-color 120ms ease, background-color 120ms ease; }
   .btn.primary, .seg-btn.on, .seg2-item.on, .mini-chart-opt.on, .mini-metric-opt.on { background: var(--accent); color: var(--accent-ink); }
   .text-input, input, select, textarea { font: inherit; color: var(--text); background: var(--bg-panel); border: var(--border-width) solid var(--border); }
@@ -1140,8 +1143,10 @@
   .panel-title::after, .chart-title::after, .section-title::after { content: " ]"; color: var(--text-dim); }
   .p-card:hover, .activity-row:hover, .model-row:hover, .stats-r:hover, .table tr:hover,
   .activity-row:focus-within, .model-row:focus-within { background: var(--text); color: var(--bg) !important; }
-  .p-card:hover *, .activity-row:hover *, .model-row:hover *, .stats-r:hover *, .table tr:hover *,
+  .activity-row:hover *, .model-row:hover *, .stats-r:hover *, .table tr:hover *,
   .activity-row:focus-within *, .model-row:focus-within * { color: var(--bg) !important; border-color: var(--bg) !important; }
+  .p-card:hover .p-name, .p-card:hover .p-kind, .p-card:hover .p-foot,
+  .p-card:hover .bar-label-row > span, .p-card:hover .bar-usage-tag, .p-card:hover .bar-threshold-tag { color: var(--bg) !important; }
   .status-pill::before, .status-tag.good::before, .status-tag.bad::before, .p-status-word.good::before,
   .p-status-word.bad::before { content: "■ "; color: currentColor; }
   .warn-tag::before, .p-status-word.warn::before, .status-tag.warn::before { content: "▲ "; color: var(--warn); }
@@ -1237,6 +1242,9 @@
   .rail-dot, .model-dot, .filter-chip .dot, .status-pill .dot, .banner-dot, .used-now-dot,
   .stack-legend-dot, .stats-legend i, .u-legend .u-marker, .bar-threshold::after,
   .heat-cal i, .heat-scale i, .tag-dot { border-radius: 0; }
+  .heat-cell, .heat-scale div, .rail-dot, .model-dot, .filter-chip .dot, .status-pill .dot,
+  .banner-dot, .used-now-dot, .stack-legend-dot, .stats-legend i, .u-legend .u-marker,
+  .bar-threshold::after, .tag-dot { border-radius: 0; }
   /* Shared soft panel boundaries and higher-contrast interactive boundaries. */
   .rail, .section, .panel, .stat-chip, .p-card, .side-card, .activity-row, .chart-card, .cost-card,
   .table, .modal, .toast, .js-tooltip, .stats-tip, .dropdown, .context-menu, .select-pop,
@@ -2587,6 +2595,13 @@
       </div>
       <div class="section-body">
         <div class="field-sub" data-i18n="help.widget.body">A floating dock showing every account as a circle with two usage rings: the 5-hour window outside, the weekly one inside (blue, red from 90%). The number under it names its window (5h or w); an account that needs re-auth says Reauth in red. The logo takes the account's colour from the Profiles page. An API-key account shows its estimated total cost instead, with its token cap as the ring when it has one. On macOS it installs with Tokenwell and starts with you — there is nothing to build. It also adds a menu bar item showing the first account within its 15-minute recent-use grace, or the rotation pointer when none is recent; the detail card shows the five-minute "N active (open or last 5 min)" line for agents and sessions routed through branch pinning (Claude Code agents, or apps sending a session id), and Codex CLI sessions are not counted. Drag it anywhere — near a screen edge it pulls onto the edge and docks there when you let go, turning to run along it — and hover a profile for its details. Right-click (or Control-click) a profile to take it over, to enable or disable it, or to choose whether its percentage shows the 5-hour or the weekly window — remembered per profile. The cog sets size, orientation, background and transparency. If you close it, reopen it with the button directly above the language selector, or with `cu hud install`; `cu hud remove` takes it away for good. It only ever talks to 127.0.0.1, and the only two things it changes are Take over and enabling or disabling a profile: the same actions as the Dashboard's, sent with the daemon's per-run security token.</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head"><div class="section-title">About Tokenwell</div></div>
+      <div class="section-body">
+        <div class="field-sub">Tokenwell is derived from <a href="https://github.com/DevDock-AI/claude-unlimited" target="_blank" rel="noopener noreferrer">DevDock-AI/claude-unlimited</a> (MIT).</div>
       </div>
     </div>
 
