@@ -1094,7 +1094,8 @@
   .app { background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--text) 3%, transparent) 0 1px, transparent 1px 9px), repeating-linear-gradient(-45deg, color-mix(in srgb, var(--text) 3%, transparent) 0 1px, transparent 1px 9px); }
   :where(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 3px solid var(--second) !important; outline-offset: 3px; }
   .rail, .section, .panel, .stat-chip, .p-card, .side-card, .activity-row, .chart-card, .cost-card, .table, .modal, .toast, .js-tooltip, .stats-tip, .dropdown, .context-menu, .select-pop { border: var(--border-width) solid var(--border); background-color: var(--bg-panel); }
-  .rail { border: 0; border-right: var(--border-width) solid var(--border); position: sticky; top: 0; height: 100vh; min-height: 100vh; align-self: flex-start; }
+  .rail { border: 0; border-right: var(--border-width) solid var(--border); position: fixed; inset: 0 auto 0 0; height: 100vh; min-height: 100vh; align-self: flex-start; }
+  .main { margin-left: 80px; }
   .btn, button, .project-usage-page-btn, .seg-btn, .seg2-item, .mini-chart-opt, .mini-metric-opt, .filter-chip { font-family: var(--font); border: var(--border-width) solid var(--border); border-radius: var(--radius); transition: transform 120ms ease, border-color 120ms ease, background-color 120ms ease; }
   .btn.primary, .seg-btn.on, .seg2-item.on, .mini-chart-opt.on, .mini-metric-opt.on { background: var(--accent); color: var(--accent-ink); }
   .text-input, input, select, textarea { font: inherit; color: var(--text); background: var(--bg-panel); border: var(--border-width) solid var(--border); }
@@ -1149,6 +1150,7 @@
   .p-card:hover .p-name, .p-card:hover .p-kind, .p-card:hover .p-foot,
   .p-card:hover .bar-label-row > span, .p-card:hover .bar-usage-tag, .p-card:hover .bar-threshold-tag { color: var(--bg) !important; }
   .p-card:hover .ascii-progress { color: var(--bg) !important; }
+  .p-card:hover :is(.p-status-word, .p-disabled-badge, .plan-badge, .used-now-pill, .credits-pill, .p-priority, .toggle) { background: var(--bg-panel) !important; }
   .status-pill::before, .status-tag.good::before, .status-tag.bad::before, .p-status-word.good::before,
   .p-status-word.bad::before { content: "■ "; color: currentColor; }
   .warn-tag::before, .p-status-word.warn::before, .status-tag.warn::before { content: "▲ "; color: var(--warn); }
@@ -3212,7 +3214,7 @@
     <div class="modal-title" id="confirm_title">—</div>
     <div class="modal-body-text" id="confirm_body"></div>
     <input class="confirm-input" id="confirm_input" autocomplete="off" spellcheck="false" data-i18n-aria-label="modal.confirm.input_label">
-    <div class="field-error" id="confirm_error" data-i18n="modal.confirm.invalid_name" hidden></div>
+    <div class="field-error" id="confirm_error" data-for="confirm_input" data-i18n="modal.confirm.invalid_name" role="alert" hidden></div>
     <div class="confirm-hint" data-i18n="modal.confirm.hint">Type the profile name to confirm</div>
     <div class="modal-actions">
       <button type="button" class="btn" id="confirmCancelBtn" data-i18n="modal.cancel">Cancel</button>

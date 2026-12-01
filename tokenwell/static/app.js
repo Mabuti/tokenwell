@@ -901,7 +901,7 @@ function renderStatsRank(rows, { valueOf, metaOf }) {
 }
 
 // One colour per provider kind, from the theme tokens — the same mapping the
-// dock uses, so a Codex line is teal in both places.
+// dock uses, so a Codex line is neutral grey in both places.
 const STATS_KIND_COLOR = { codex: 'var(--codex)', oauth: 'var(--accent)', api: 'var(--text-dim)', other: 'var(--warn)' };
 
 // The chart is drawn by a small vendored chart library (served from /vendor). Hand-rolled
@@ -1063,6 +1063,7 @@ function statsDestroyPlot() {
 /// because the chart library measures its container to size the canvas.
 function mountStatsChart(host, buckets, series, granularity) {
   if (!host || !window.uPlot || !buckets || !buckets.length) return;
+  host.querySelectorAll('.stats-legend, .stats-tip').forEach((el) => el.remove());
 
   const labels = buckets.map((b) => statsAxisLabel(b.date || b.label, granularity));
   const xs = buckets.map((_, i) => i);
@@ -1506,7 +1507,7 @@ function _renderBarVisual(pct, thresholdPct, has, color, usageText, thresholdTex
   const bar = `[${'#'.repeat(filled)}${'.'.repeat(10 - filled)}] ${has ? `${Math.round(value)}%` : usageText}`;
   const threshold = thresholdPct !== null && thresholdPct !== undefined
     ? `<span class="bar-threshold-tag">${thresholdText}</span>` : '';
-  return `<div class="bar-visual rune-meter">${threshold}<span class="ascii-progress" role="progressbar" aria-label="${esc(usageText)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${has ? value : 0}" style="--meter-fill:${color}">${bar}</span></div>`;
+  return `<div class="bar-visual rune-meter">${threshold}<span class="ascii-progress"${has ? ` role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${value}"` : ''} aria-label="${esc(usageText)}" style="--meter-fill:${color}">${bar}</span></div>`;
 }
 
 // resetsAt (ISO string or null) is optional and per-window — a 5h bar and a
@@ -2360,6 +2361,7 @@ function openConfirmModal({ title, body, confirmText, actionLabel, onConfirm, hi
   const error = document.getElementById('confirm_error');
   error.hidden = true;
   error.textContent = '';
+  delete input.dataset.error;
   input.setAttribute('aria-describedby', 'confirm_error');
   document.getElementById('confirm_input').placeholder = confirmText;
   document.getElementById('confirm_input').dataset.expected = confirmText;
@@ -2381,6 +2383,7 @@ async function submitConfirmModal() {
   if (input.value !== input.dataset.expected) {
     input.style.borderColor = 'var(--bad)';
     input.setAttribute('aria-invalid', 'true');
+    input.dataset.error = t('modal.confirm.invalid_name');
     const error = document.getElementById('confirm_error');
     error.textContent = t('modal.confirm.invalid_name');
     error.hidden = false;
@@ -3084,6 +3087,11 @@ let _usageRange = localStorage.getItem('cu-usage-range') || '1w';
 async function loadUsageSummary() {
   try {
     const summary = await api(`/api/usage/summary?range=${encodeURIComponent(_usageRange)}`);
+    try {
+      renderHeatmap(summary.hourly_histogram);
+    } catch (heatmapError) {
+      console.error('Could not render usage heatmap', heatmapError);
+    }
     const usesCost = usageSummaryHasCostFields(summary);
     applyMiniChartStyle('tokens', currentMiniChartStyle('tokens'));
     applyMiniChartStyle('model', currentMiniChartStyle('model'));
@@ -3106,7 +3114,6 @@ async function loadUsageSummary() {
         : 'panel.usage_by_account_sub_legacy');
     }
     setUnpricedUsageNote('usageUnpricedNote', summary.unpriced_requests);
-    renderHeatmap(summary.hourly_histogram);
   } catch (e) {
     console.error('Could not load usage summary', e);
   }
