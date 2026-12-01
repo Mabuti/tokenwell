@@ -1372,7 +1372,7 @@ class Gateway:
         self._store_probe_done = threading.Event()
         self._store_probe_done.set()
         self._store_outage_reason: Optional[str] = None
-        self._store_latch_stop = threading.Event()
+        self._store_latch_event = None
         self._store_latch_thread = None
         self._store_latch_last_read_at = 0.0
         self._runtime: dict[str, ProfileRuntime] = {}
@@ -1539,12 +1539,17 @@ class Gateway:
         self._current_profile_id = persisted["current_profile_id"]
 
     def credential_store_status(self, *, force: bool = False,
-                                failed_at: Optional[float] = None) -> tuple[str, str]:
+                                failed_at: Optional[float] = None,
+                                latch_event=None) -> tuple[str, str]:
         """Return cached daemon-wide credential-store health and record transitions."""
         probe = getattr(secret_store, "store_status_detail", None)
         deadline = time.monotonic() + 2 * _STORE_PROBE_WAIT_SECONDS
         while True:
             with self._store_probe_lock:
+                if (latch_event is not None and
+                        (self._store_latch_event is not latch_event or
+                         self._store_outage_reason is None or latch_event.is_set())):
+                    return self._store_probe_result or ("unreachable", "credential-store latch ended")
                 now = time.monotonic()
                 result_is_fresh = (self._store_probe_result is not None and
                                    (failed_at is None or self._store_probe_result_started_at > failed_at))
@@ -1566,7 +1571,7 @@ class Gateway:
                     run_probe = True
             if run_probe:
                 threading.Thread(target=self._run_store_probe,
-                                 args=(probe, generation, self._store_probe_started_at),
+                                 args=(probe, generation, self._store_probe_started_at, latch_event),
                                  daemon=True, name="credential-store-probe").start()
                 done = self._store_probe_done
             remaining = deadline - time.monotonic()
@@ -1576,13 +1581,17 @@ class Gateway:
                 return "unreachable", "credential store did not answer in time"
             force = False
 
-    def _run_store_probe(self, probe, generation: int, started_at: float) -> None:
+    def _run_store_probe(self, probe, generation: int, started_at: float,
+                         latch_event=None) -> None:
         try:
             result = probe() if callable(probe) else ("available", "available")
         except Exception as exc:
             result = ("unreachable", str(exc) or "credential store probe failed")
         with self._store_probe_lock:
-            if generation == self._store_generation:
+            latch_is_current = (latch_event is None or
+                                (self._store_latch_event is latch_event and
+                                 self._store_outage_reason is not None and not latch_event.is_set()))
+            if generation == self._store_generation and latch_is_current:
                 self._record_store_result_locked(result)
                 self._store_probe_result_started_at = started_at
                 self._store_probe_at = time.monotonic()
@@ -1600,42 +1609,55 @@ class Gateway:
             self._start_store_latch_reprobe_locked()
         elif kind in {"available", "locked"} and previous is not None:
             self._store_outage_reason = None
-            self._store_latch_stop.set()
+            if self._store_latch_event is not None:
+                self._store_latch_event.set()
             activity.record("config", "Credential store reachable again — login keyring is locked"
                             if kind == "locked" else "Credential store available again")
 
     def _start_store_latch_reprobe_locked(self) -> None:
-        if self._store_latch_thread is not None and self._store_latch_thread.is_alive():
-            return
-        self._store_latch_stop.clear()
+        latch_event = threading.Event()
+        self._store_latch_event = latch_event
         self._store_latch_last_read_at = time.monotonic()
         self._store_latch_thread = threading.Thread(target=self._store_latch_reprobe_loop,
+            args=(latch_event,),
             daemon=True, name="credential-store-latch-reprobe")
         self._store_latch_thread.start()
 
-    def _store_latch_reprobe_loop(self) -> None:
-        while not self._store_latch_stop.wait(_STORE_LATCH_REPROBE_SECONDS):
+    def _store_latch_reprobe_loop(self, latch_event) -> None:
+        while not latch_event.wait(_STORE_LATCH_REPROBE_SECONDS):
             with self._store_probe_lock:
-                if self._store_outage_reason is None:
+                if (self._store_outage_reason is None or
+                        self._store_latch_event is not latch_event):
                     return
-            self.credential_store_status(force=True)
+            self.credential_store_status(force=True, latch_event=latch_event)
             now = time.monotonic()
             with self._store_probe_lock:
                 if (self._store_outage_reason is None or
+                        self._store_latch_event is not latch_event or latch_event.is_set() or
                         now - self._store_latch_last_read_at < _STORE_LATCH_REAL_READ_SECONDS):
                     continue
                 self._store_latch_last_read_at = now
             # A real read can recover a partial outage even when the probe is
             # wrong. Keep the credential only for the duration of this check.
-            try:
-                profile = next((p for p in load_pool().enabled_profiles()), None)
-                if profile is None:
+            profiles = load_pool().enabled_profiles()[:3]
+            for profile in profiles:
+                try:
+                    credential = secret_store.get_token(profile.id)
+                    del credential
+                except CredentialNotFoundError:
+                    answered = True
+                except Exception:
+                    answered = False
+                else:
+                    answered = True
+                if not answered:
                     continue
-                credential = secret_store.get_token(profile.id)
-                del credential
-            except Exception:
-                continue
-            self.note_credential_read_success()
+                with self._store_probe_lock:
+                    if (self._store_outage_reason is None or
+                            self._store_latch_event is not latch_event or latch_event.is_set()):
+                        return
+                self.note_credential_read_success()
+                break
 
     def credential_store_checked_at(self) -> Optional[float]:
         with self._store_probe_lock:
