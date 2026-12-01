@@ -195,6 +195,7 @@ async function loadLocales() {
 async function setLanguage(code, { persist } = { persist: true }) {
   const { strings } = await api(`/api/locales/${encodeURIComponent(code)}`);
   _strings = strings;
+  document.documentElement?.setAttribute('lang', code);
   applyTranslations();
   renderNotifList();
   renderLauncherRows();

@@ -186,7 +186,15 @@ def test_rail_and_button_padding_and_navigation_state():
     assert base_button
     padding = re.search(r"padding\s*:\s*(\d+(?:\.\d+)?px)\s+(\d+(?:\.\d+)?px)", base_button.group(1))
     assert padding and float(padding.group(1)[:-2]) >= 4 and float(padding.group(2)[:-2]) >= 6
-    assert "padding-block: max(4px" in html and "padding-inline: max(6px" in html
+    minimum_padding = re.search(r":where\(button, \.btn,.*?\)\s*\{([^}]*)\}", html, re.S)
+    assert minimum_padding
+    assert re.search(r"padding-block\s*:\s*4px\s*;", minimum_padding.group(1))
+    assert re.search(r"padding-inline\s*:\s*6px\s*;", minimum_padding.group(1))
+    assert "padding-inline: 6px" in html and "!important" not in minimum_padding.group(1)
+    label = re.search(r"\.rail-item-label\s*\{([^}]*)\}", html)
+    assert label and re.search(r"overflow-wrap\s*:\s*normal", label.group(1))
+    assert re.search(r"hyphens\s*:\s*auto", label.group(1))
+    assert 'lang="en"' in html and "document.documentElement?.setAttribute('lang', code)" in APP.read_text()
     assert 'class="rail-item active" aria-current="page"' in html
     assert ".rail-item.active::before" not in html
     assert ".set-nav-item.active::before" in html
@@ -238,9 +246,9 @@ def test_dashboard_has_no_offset_or_text_shadows():
 def test_overview_layout_is_fluid_and_keeps_analytics_grouped():
     html = HTML.read_text()
     assert re.search(r"\.main-inner\s*\{[^}]*max-width\s*:\s*1180px", html)
-    assert re.search(r"\.main-inner:has\(\.view\[data-view-panel=\"overview\"\]:not\(\[style\*=\"display: none\"\]\)\)\s*\{[^}]*max-width\s*:\s*2400px", html)
+    assert re.search(r"\.main-inner:has\(\.view\[data-view-panel=\"overview\"\]:not\(\[style\*=\"display: none\"\]\)\)\s*\{[^}]*max-width\s*:\s*2400px[^}]*container-type\s*:\s*inline-size", html)
     assert re.search(r"\.overview-layout\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*1fr\)\s+440px", html)
-    assert re.search(r"@media\s*\(max-width\s*:\s*957px\)", html)
+    assert re.search(r"@container\s*\(max-width\s*:\s*817px\)", html)
     assert re.search(r"\.profiles\.cells-view\s*\{[^}]*grid-template-columns\s*:\s*repeat\(auto-fill,\s*minmax\(min\(100%,\s*360px\),\s*1fr\)\)", html)
     assert 'class="content overview-layout"' in html
     assert 'class="col-profiles overview-left"' in html
