@@ -31,10 +31,19 @@ from tokenwell.config import Profile
 VERIFIED = (2, 1, 278)
 
 
+def pool_settings(profiles, **values):
+    from tokenwell.config import Settings
+    return Settings(rotation_pools={
+        "claude": {"order": [p.id for p in profiles if p.kind in {"oauth", "api", "codex"} and p.automatic], "strategy": "fill_first"},
+        "codex": {"order": [p.id for p in profiles if p.kind == "codex" and p.automatic], "strategy": "fill_first"},
+    }, **values)
+
+
 def decide(mode="auto", profiles=None, forced=None, env=None, version=VERIFIED):
     if profiles is None:
         profiles = [Profile(id="a", name="A", kind="oauth", automatic=True)]
-    return _one_million_decision(mode, profiles, forced, env or {}, version)
+    pool_order = [p.id for p in profiles if getattr(p, "automatic", False)]
+    return _one_million_decision(mode, profiles, forced, env or {}, version, pool_order)
 
 
 # --- the happy path --------------------------------------------------------
@@ -265,7 +274,7 @@ def test_the_settings_endpoint_publishes_the_decision_reason(monkeypatch, tmp_pa
     mixed = Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True),
                             Profile(id="c", name="C", kind="codex", automatic=True,
                                     auth_mode="chatgpt_subscription")],
-                  settings=Settings(context_1m="auto"))
+                  settings=pool_settings([Profile(id="a", name="A", kind="oauth", automatic=True), Profile(id="c", name="C", kind="codex", automatic=True, auth_mode="chatgpt_subscription")], context_1m="auto"))
     preview = daemon._context_1m_preview(mixed)
     assert (preview["enabled"], preview["reason"]) == (True, "enabled_1m_guarded")
     # The guard block names the codex account and the window it is held to.
@@ -277,12 +286,12 @@ def test_the_settings_endpoint_publishes_the_decision_reason(monkeypatch, tmp_pa
     assert entry["model_budgets"]
 
     claude_only = Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True)],
-                        settings=Settings(context_1m="auto"))
+                        settings=pool_settings([Profile(id="a", name="A", kind="oauth", automatic=True)], context_1m="auto"))
     assert daemon._context_1m_preview(claude_only) == {"enabled": True,
                                                         "reason": "enabled_1m_verified"}
 
     off = Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True)],
-                settings=Settings(context_1m="prefer_200k"))
+                settings=pool_settings([Profile(id="a", name="A", kind="oauth", automatic=True)], context_1m="prefer_200k"))
     assert daemon._context_1m_preview(off) == {"enabled": False, "reason": "user_forced_200k"}
 
 
@@ -293,7 +302,7 @@ def test_the_preview_flags_an_assumed_window_and_a_codex_only_pool(monkeypatch):
     monkeypatch.setattr(daemon, "_cached_client_version", lambda: VERIFIED)
     codex_only = Pool(profiles=[Profile(id="c", name="C", kind="codex", automatic=True,
                                         auth_mode="chatgpt_subscription", codex_model="gpt-99-nova")],
-                      settings=Settings(context_1m="auto"))
+                      settings=pool_settings([Profile(id="c", name="C", kind="codex", automatic=True, auth_mode="chatgpt_subscription", codex_model="gpt-99-nova")], context_1m="auto"))
     preview = daemon._context_1m_preview(codex_only)
     assert (preview["enabled"], preview["reason"]) == (False, "codex_only_route")
     [entry] = preview["guard"]["profiles"]
@@ -303,7 +312,7 @@ def test_the_preview_flags_an_assumed_window_and_a_codex_only_pool(monkeypatch):
 
     forced = Pool(profiles=[Profile(id="c", name="C", kind="codex", automatic=True,
                                     auth_mode="chatgpt_subscription")],
-                  settings=Settings(context_1m="force_1m"))
+                  settings=pool_settings([Profile(id="c", name="C", kind="codex", automatic=True, auth_mode="chatgpt_subscription")], context_1m="force_1m"))
     preview = daemon._context_1m_preview(forced)
     assert (preview["enabled"], preview["reason"]) == (True, "forced_1m")
     assert preview["guard"]["profiles"][0]["budget"] == 226_400   # the guard stays on
@@ -315,20 +324,20 @@ def test_the_launch_note_names_each_codex_account_and_its_window():
 
     codex = Profile(id="c", name="Work ChatGPT", kind="codex", automatic=True,
                     auth_mode="chatgpt_subscription")
-    pool = Pool(profiles=[_OAUTH, codex], settings=Settings())
+    pool = Pool(profiles=[_OAUTH, codex], settings=pool_settings([_OAUTH, codex]))
     [line] = cli._codex_guard_lines(pool, pool.profiles, None)
     assert "Work ChatGPT" in line and "~226K" in line and "gpt-5.6-terra" in line
     assert "assumed" not in line
-    assert cli._codex_guard_lines(Pool(profiles=[_OAUTH], settings=Settings()), [_OAUTH], None) == []
+    assert cli._codex_guard_lines(Pool(profiles=[_OAUTH], settings=pool_settings([_OAUTH])), [_OAUTH], None) == []
 
     unknown = Profile(id="u", name="U", kind="codex", automatic=True, codex_model="gpt-99-nova",
                       auth_mode="chatgpt_subscription")
-    [line] = cli._codex_guard_lines(Pool(profiles=[unknown], settings=Settings()), [unknown], None)
+    [line] = cli._codex_guard_lines(Pool(profiles=[unknown], settings=pool_settings([unknown])), [unknown], None)
     assert "assumed" in line and "gpt-99-nova" in line
 
     api_variant = Profile(id="k", name="K", kind="codex", automatic=True,
                           auth_mode="api_key", codex_model="gpt-6.1-sol")
-    [line] = cli._codex_guard_lines(Pool(profiles=[api_variant], settings=Settings()),
+    [line] = cli._codex_guard_lines(Pool(profiles=[api_variant], settings=pool_settings([api_variant])),
                                     [api_variant], None)
     assert "no published API window for gpt-6.1-sol yet" in line
     assert "not in gpt_windows.py" not in line
@@ -355,19 +364,19 @@ def test_the_launch_note_shows_each_distinct_resolved_budget():
         {"claude_model": "claude-fable-5", "model": "gpt-6.1-sol", "effort": "medium"},
         {"claude_model": "claude-opus-5-5", "model": "gpt-6-sol", "effort": "high"},
     ]
-    pool = Pool(profiles=[codex], settings=Settings(model_parity=parity))
+    pool = Pool(profiles=[codex], settings=pool_settings([codex], model_parity=parity))
     [line] = cli._codex_guard_lines(pool, pool.profiles, None)
     assert "~443K on gpt-6.1-sol" in line
     assert "~226K on gpt-6-sol" in line
 
     # An api_key codex Profile talks to api.openai.com: the public API's window.
     public = Profile(id="k", name="K", kind="codex", automatic=True, auth_mode="api_key")
-    [line] = cli._codex_guard_lines(Pool(profiles=[public], settings=Settings()), [public], None)
+    [line] = cli._codex_guard_lines(Pool(profiles=[public], settings=pool_settings([public])), [public], None)
     assert "~843K" in line
 
     unknown = Profile(id="u2", name="U2", kind="codex", automatic=True, codex_model="gpt-99-nova",
                       auth_mode="chatgpt_subscription")
-    [line] = cli._codex_guard_lines(Pool(profiles=[unknown], settings=Settings()), [unknown], None)
+    [line] = cli._codex_guard_lines(Pool(profiles=[unknown], settings=pool_settings([unknown])), [unknown], None)
     assert "assumed" in line and "gpt-99-nova" in line
 
 

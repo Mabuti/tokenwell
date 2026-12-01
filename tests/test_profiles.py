@@ -479,8 +479,7 @@ def test_create_raises_when_keychain_write_fails_before_any_config_write(fake_st
 
 def test_update_profile_changes_allowed_fields(fake_store):
     p = profiles.create_profile(name="X", kind="oauth", credential="sk-ant-12345678", account_uuid="acct-x")
-    updated = profiles.update_profile(p.id, priority=2, switch_threshold=95.0, enabled=False)
-    assert updated.priority == 2
+    updated = profiles.update_profile(p.id, switch_threshold=95.0, enabled=False)
     assert updated.switch_threshold == 95.0
     assert updated.enabled is False
 
@@ -493,7 +492,7 @@ def test_update_profile_rejects_unknown_field(fake_store):
 
 def test_update_missing_profile_raises(fake_store):
     with pytest.raises(profiles.ProfileRepositoryError):
-        profiles.update_profile("nonexistent", priority=1)
+        profiles.update_profile("nonexistent", switch_threshold=95.0)
 
 
 def test_delete_profile_removes_config_and_credential(fake_store):
@@ -577,10 +576,10 @@ def test_update_profile_refuses_a_value_that_would_break_the_next_load(fake_stor
 def test_update_profile_still_accepts_the_real_values_the_dashboard_sends(fake_store):
     p = _a_profile(fake_store)
     updated = profiles.update_profile(
-        p.id, priority=3, switch_threshold=80.5, enabled=False, automatic=True,
+        p.id, switch_threshold=80.5, enabled=False,
         token_threshold=5000, monthly_budget_cap=25.0, name="Renamed")
-    assert (updated.priority, updated.switch_threshold) == (3, 80.5)
-    assert updated.enabled is False and updated.automatic is True
+    assert updated.switch_threshold == 80.5
+    assert updated.enabled is False
     assert (updated.token_threshold, updated.monthly_budget_cap) == (5000, 25.0)
     # Ints where a float is expected are normal JSON and must keep working.
     assert profiles.update_profile(p.id, switch_threshold=90).switch_threshold == 90

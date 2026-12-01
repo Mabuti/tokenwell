@@ -247,7 +247,9 @@ def test_every_setting_survives_a_save_and_load(pool_env):
                    "model_parity": {"rows": []}, "launchers": {"claude": "claude --dangerously-skip-permissions"},
                    "port": 5555, "eco_tier": "light", "speech_level": "ultra",
                    "codex_spend_credits": True, "return_to_preferred": True,
-                   "fable_limit_all_profiles": True, "context_1m": "prefer_200k"}
+                   "fable_limit_all_profiles": True, "context_1m": "prefer_200k",
+                   "rotation_pools": {"claude": {"order": [], "strategy": "rotate"},
+                                      "codex": {"order": [], "strategy": "fill_first"}}}
     assert set(non_default) == {f.name for f in fields(Settings)}, "add the new field to this test"
     save_pool(Pool(profiles=[], settings=Settings(**non_default)))
     loaded = load_pool().settings

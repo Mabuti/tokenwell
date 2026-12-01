@@ -1437,7 +1437,10 @@ def _codex_guard_lines(pool, enabled_profiles, forced_profile) -> list:
     window the gateway's capacity guard holds it to (docs/adr/0009) — so a
     1M session on a mixed pool knows where its long turns will and will not
     go. Empty when the route has no codex account."""
-    codex = codex_profiles_in_route(enabled_profiles, forced_profile)
+    claude_order = (getattr(getattr(pool, "settings", None), "rotation_pools", None) or {}).get(
+        "claude", {},
+    ).get("order", [])
+    codex = codex_profiles_in_route(enabled_profiles, forced_profile, claude_order)
     if not codex:
         return []
     from . import openai_models
@@ -2144,6 +2147,7 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
     # to pick between, and a non-interactive stdin must never block on a
     # prompt it cannot answer. Both fall through to "Rotated accounts".
     forced_profile = None
+    live_profiles = None
     try:
         pool = load_pool()
         enabled_profiles = pool.enabled_profiles()
@@ -2175,7 +2179,9 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
             if all_enabled_profiles:
                 print("Available: " + ", ".join(p.name for p in all_enabled_profiles), file=sys.stderr)
             return 1
-    elif pool is None or (refusal := _pool_launch_refusal(pool, "claude", "Claude Code", port)):
+    elif pool is None or (refusal := _pool_launch_refusal(
+            pool, "claude", "Claude Code", port,
+            live_profiles := _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0))):
         print(refusal if pool is not None else "No account in the Claude Code rotation pool can serve\nAdd accounts in Settings → Rotation pools.", file=sys.stderr)
         return 1
     elif distribute:
@@ -2187,7 +2193,6 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
         # Short timeout deliberately: this is the interactive launch path,
         # and an unreachable daemon must not stall the picker — it just
         # renders bare names (see _fetch_live_profiles' own None fallback).
-        live_profiles = _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
         try:
             forced_profile = _prompt_profile_choice(picker_profiles, live_profiles)
         except (KeyboardInterrupt, EOFError):
@@ -2593,14 +2598,19 @@ def _fetch_live_profiles(host: str, port: int, timeout: float = 2.0) -> Optional
         return None
 
 
-def _pool_launch_refusal(pool, tool: str, label: str, port: int) -> Optional[str]:
+_LIVE_PROFILES_UNSET = object()
+
+
+def _pool_launch_refusal(pool, tool: str, label: str, port: int,
+                         live_profiles=_LIVE_PROFILES_UNSET) -> Optional[str]:
     """Build the stable launcher refusal from config and best-effort live state."""
     from .config import ROTATION_POOL_ALLOWED_KINDS
     order = (pool.settings.rotation_pools or {}).get(tool, {}).get("order", [])
     enabled = [p for p in pool.profiles if p.enabled and p.kind in ROTATION_POOL_ALLOWED_KINDS[tool]]
     by_id = {p.id: p for p in enabled}
     members = [by_id[pid] for pid in order if pid in by_id]
-    live = _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
+    live = (_fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
+            if live_profiles is _LIVE_PROFILES_UNSET else live_profiles)
     states = {entry.get("id"): entry for entry in (live or []) if isinstance(entry, dict)}
     available = any(states.get(p.id, {}).get("state", "eligible") not in
                     ("auth_invalid", "disabled", "exhausted", "cooldown") for p in members)

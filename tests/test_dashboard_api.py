@@ -125,9 +125,9 @@ def test_full_crud_roundtrip_with_valid_csrf(running_server):
     status, body = _request(f"{base}/api/profiles")
     assert len(body["profiles"]) == 1
 
-    status, body = _request(f"{base}/api/profiles/{profile_id}", "PATCH", {"priority": 2}, headers=headers)
+    status, body = _request(f"{base}/api/profiles/{profile_id}", "PATCH", {"switch_threshold": 95.0}, headers=headers)
     assert status == 200
-    assert body["profile"]["priority"] == 2
+    assert body["profile"]["switch_threshold"] == 95.0
 
     status, body = _request(f"{base}/api/profiles/{profile_id}", "DELETE", headers=headers)
     assert status == 200

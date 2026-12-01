@@ -1179,7 +1179,7 @@ def test_a_standing_take_over_on_codex_over_capacity_gets_the_400(pool_env, monk
     save_pool(Pool(profiles=[_codex_profile(priority=1), _oauth()]))
     served = _codex_recorder(monkeypatch)
     gw = Gateway(transport=_anthropic_ok)
-    assert gw.force_active("c")
+    assert gw.force_active("c", tool="claude")
     result = gw.handle("POST", "/v1/messages", {}, _big_body())
     assert result.status == 400 and result.error == "request_exceeds_every_window"
     assert served == []

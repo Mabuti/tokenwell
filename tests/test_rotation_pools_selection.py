@@ -21,8 +21,9 @@ def test_choose_for_new_branch_uses_pool_position_for_ties():
 
 
 def test_nonmember_codex_profile_is_not_a_claude_candidate():
-    result = choose(PoolSnapshot([runtime("codex-only", 1_000_000), runtime("claude", 0)]), NOW)
-    assert result.profile_id == "claude"
+    result = choose(PoolSnapshot([runtime("codex-only", 1_000_000)]), NOW)
+    assert result.profile_id is None
+    assert result.reason == "no_eligible_profile"
 
 
 def test_codex_rotate_spreads_new_sessions_and_fill_first_keeps_pool_order():

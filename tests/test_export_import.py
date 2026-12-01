@@ -210,7 +210,7 @@ def test_apply_import_use_imported_updates_the_whole_profile_not_just_credential
     }))
     bundle_profiles = [{
         "name": "Renamed on the other machine", "kind": "oauth", "base_url": None, "auth_mode": "api_key",
-        "priority": 3, "switch_threshold": 90.0, "enabled": False, "automatic": False,
+        "switch_threshold": 90.0, "enabled": False,
         "default_model": "claude-opus-5", "monthly_budget_cap": 50.0, "tag_color": "#FFB020",
         "account_uuid": "dup-uuid", "credential": "imported-tok-long",
     }]
@@ -222,10 +222,9 @@ def test_apply_import_use_imported_updates_the_whole_profile_not_just_credential
     updated = pool.profiles[0]
     assert updated.id == existing.id  # same row, not a duplicate
     assert updated.name == "Renamed on the other machine"
-    assert updated.priority == 3
+    assert updated.priority == 1  # Rotation order is imported through pools, not Profile data.
     assert updated.switch_threshold == 90.0
     assert updated.enabled is False
-    assert updated.automatic is False
     assert updated.default_model == "claude-opus-5"
     assert updated.monthly_budget_cap == 50.0
     assert updated.tag_color == "#FFB020"

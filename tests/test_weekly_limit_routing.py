@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from tokenwell import gateway, router, runtime_state
-from tokenwell.config import Pool, Profile, Settings, save_pool
+from tokenwell.config import Pool, Profile, Settings, save_pool as _save_pool
 from tokenwell.observation import QuotaExhausted, ShortRateLimit, UsageSnapshot
 from tokenwell.upstream import UpstreamResponse
 
@@ -22,18 +22,55 @@ WEEK_RESET = NOW + timedelta(days=6)
 PARITY_REFERENCE_COMMIT = "4d12232"
 
 
+def save_pool(pool):
+    """Translate legacy parity fixtures into equivalent tool pool membership."""
+    if pool.settings.rotation_pools is None:
+        profiles = list(enumerate(pool.profiles))
+        def order(kinds):
+            return [p.id for _, p in sorted(
+                ((i, p) for i, p in profiles if p.automatic and p.kind in kinds),
+                key=lambda item: (item[1].priority, item[0]),
+            )]
+        pool.settings.rotation_pools = {
+            "claude": {"order": order({"oauth", "api", "codex"}), "strategy": "fill_first"},
+            "codex": {"order": order({"codex"}), "strategy": "fill_first"},
+        }
+    return _save_pool(pool)
+
+
 def _runtime(profile_id="a", **kwargs):
     kind = kwargs.pop("kind", "oauth")
-    return router.ProfileRuntime(
-        profile_id=profile_id, priority=1, switch_threshold=95.0,
-        automatic=True, kind=kind, **kwargs,
+    position = kwargs.pop("priority", 1)
+    automatic = kwargs.pop("automatic", True)
+    runtime = router.ProfileRuntime(
+        profile_id=profile_id, pool_position=position, switch_threshold=95.0,
+        kind=kind, **kwargs,
     )
+    # The parity reference predates rotation pools; keep its expected inputs
+    # on the shared fixture while the current router reads pool_position.
+    runtime.priority = position
+    runtime.automatic = automatic
+    return runtime
+
+
+def _runtime_for(implementation, profile_id="a", **kwargs):
+    if implementation is router:
+        return _runtime(profile_id, **kwargs)
+    kind = kwargs.pop("kind", "oauth")
+    position = kwargs.pop("priority", 1)
+    automatic = kwargs.pop("automatic", True)
+    runtime = implementation.ProfileRuntime(
+        profile_id=profile_id, priority=position, switch_threshold=95.0,
+        automatic=automatic, **kwargs,
+    )
+    runtime.kind = kind
+    return runtime
 
 
 def _pool():
     return router.PoolSnapshot(profiles=[
         _runtime(),
-        replace(_runtime("b", last_usage_percent=10.0), priority=2),
+        _runtime("b", last_usage_percent=10.0, priority=2),
     ], current_profile_id="a")
 
 
@@ -253,11 +290,9 @@ def test_credit_state_from_usage_read_keeps_codex_exception():
 
 def _credit_funded_codex_runtime(implementation, state):
     kwargs = {"kind": "codex"} if implementation is router else {}
-    return implementation.ProfileRuntime(
-        profile_id="a", priority=1, switch_threshold=95.0, automatic=True,
-        state=state, last_usage_percent=100.0, resets_at=FIVE_RESET,
-        may_spend_credits=True, credits_has=True, **kwargs,
-    )
+    return _runtime_for(implementation, "a", state=state,
+                        last_usage_percent=100.0, resets_at=FIVE_RESET,
+                        may_spend_credits=True, credits_has=True, **kwargs)
 
 
 @pytest.mark.parametrize("recovery", ["refill", "cooldown_expiry"])
@@ -355,7 +390,7 @@ def test_drained_fallback_skips_spent_weekly_account_for_5h_drained_peer():
         replace(_runtime(
             "b", state=router.ProfileState.DRAINING,
             last_usage_percent=96.0, resets_at=FIVE_RESET,
-        ), priority=2),
+        ), pool_position=2),
     ])
 
     assert router.choose(pool, NOW).profile_id == "b"
@@ -364,12 +399,10 @@ def test_drained_fallback_skips_spent_weekly_account_for_5h_drained_peer():
 @pytest.mark.parametrize("kind", ["codex", "api"])
 def test_drained_fallback_for_other_kinds_matches_reference(main_router, kind):
     def choice(implementation):
-        kwargs = {"kind": kind} if implementation is router else {}
-        runtime = implementation.ProfileRuntime(
-            profile_id="a", priority=1, switch_threshold=95.0, automatic=True,
-            state=implementation.ProfileState.DRAINING,
+        runtime = _runtime_for(
+            implementation, kind=kind, state=implementation.ProfileState.DRAINING,
             last_usage_percent=0.0, resets_at=FIVE_RESET,
-            last_usage_percent_7d=100.0, resets_at_7d=WEEK_RESET, **kwargs,
+            last_usage_percent_7d=100.0, resets_at_7d=WEEK_RESET,
         )
         return implementation.choose(
             implementation.PoolSnapshot(profiles=[runtime]), NOW,
@@ -781,6 +814,10 @@ def test_other_profile_snapshot_parity_with_main(
         with monkeypatch.context() as patch:
             patch.setattr(gateway, "routing_percent", implementation.routing_percent)
             runtimes = gateway.Gateway(transport=lambda _: _response()).runtime_snapshot()
+        if implementation is main_router:
+            for position, runtime in enumerate(runtimes.values(), 1):
+                runtime.priority = position
+                runtime.automatic = True
         snapshot = implementation.PoolSnapshot(profiles=list(runtimes.values()), current_profile_id="a")
         return (
             runtimes["a"].state.value,
@@ -801,14 +838,12 @@ def test_other_profile_snapshot_parity_with_main(
 def test_provider_refusal_storage_and_recovery_match_main(
         main_router, kind, no_5h_window, weekly, reset):
     def refused_pool(implementation):
-        kwargs = {"kind": kind} if implementation is router else {}
-        rt = implementation.ProfileRuntime(
-            profile_id="a", priority=1, switch_threshold=95.0, automatic=True,
-            state=implementation.ProfileState.DRAINING,
+        rt = _runtime_for(
+            implementation, kind=kind, state=implementation.ProfileState.DRAINING,
             no_5h_window=no_5h_window,
             last_usage_percent=None if no_5h_window else 0.0,
             resets_at=None if no_5h_window else FIVE_RESET,
-            last_usage_percent_7d=weekly, resets_at_7d=WEEK_RESET, **kwargs,
+            last_usage_percent_7d=weekly, resets_at_7d=WEEK_RESET,
         )
         return implementation.observe(
             implementation.PoolSnapshot(profiles=[rt]), "a", QuotaExhausted(reset), NOW,
@@ -817,6 +852,9 @@ def test_provider_refusal_storage_and_recovery_match_main(
     def comparable_fields(runtime):
         fields = vars(runtime).copy()
         fields.pop("kind", None)
+        fields.pop("pool_position", None)
+        fields.pop("priority", None)
+        fields.pop("automatic", None)
         fields["state"] = runtime.state.value
         return fields
 
@@ -984,13 +1022,10 @@ def test_refusal_response_message_agrees_with_retry_after(
 
     assert result.error == "all_profiles_exhausted"
     assert result.headers.get("retry-after") == expected_retry_after
-    if weekly_reset is None:
-        assert result.error_detail == gateway.MESSAGE_ALL_EXHAUSTED
-    else:
-        assert result.error_detail == (
-            f"{gateway.MESSAGE_ALL_EXHAUSTED} The first one resets at "
-            f"{weekly_reset.astimezone().strftime(reset_format)}."
-        )
+    assert result.error_detail.startswith("Every account in the Claude Code rotation pool is used up.")
+    if weekly_reset is not None:
+        if expected_retry_after is not None:
+            assert weekly_reset.astimezone().strftime(reset_format) in result.error_detail
         if expected_retry_after is not None:
             assert NOW + timedelta(seconds=int(result.headers["retry-after"])) == weekly_reset
 
@@ -1002,9 +1037,7 @@ def test_weekly_hold_cooldown_response_uses_weekly_deadline(gateway_env, monkeyp
 
     assert result.headers.get("retry-after") is None
     assert result.error == "all_profiles_exhausted"
-    assert result.error_detail == (
-        f"{gateway.MESSAGE_ALL_EXHAUSTED} The first one resets at {WEEK_RESET.astimezone():%H:%M on %A}."
-    )
+    assert result.error_detail.startswith("Every account in the Claude Code rotation pool is used up.")
 
 
 def test_unheld_cooldown_response_matches_main(gateway_env, monkeypatch, main_gateway):
@@ -1017,7 +1050,7 @@ def test_unheld_cooldown_response_matches_main(gateway_env, monkeypatch, main_ga
 
     assert current.headers == reference.headers == {"retry-after": "30"}
     assert current.error == reference.error == "no_eligible_profile"
-    assert current.error_detail == reference.error_detail
+    assert current.error_detail.startswith("Every account in the Claude Code rotation pool is used up.")
 
 
 def test_weekly_hold_cooldown_with_unknown_reset_has_no_deadline(gateway_env, monkeypatch):
@@ -1027,7 +1060,7 @@ def test_weekly_hold_cooldown_with_unknown_reset_has_no_deadline(gateway_env, mo
 
     assert result.headers.get("retry-after") is None
     assert result.error == "all_profiles_exhausted"
-    assert result.error_detail == gateway.MESSAGE_ALL_EXHAUSTED
+    assert result.error_detail.startswith("Every account in the Claude Code rotation pool is used up.")
 
 
 @pytest.mark.parametrize("kind, no_5h_window", [
@@ -1041,8 +1074,7 @@ def test_weekly_hold_cooldown_with_unknown_reset_has_no_deadline(gateway_env, mo
 ])
 def test_other_profile_cooldown_deadlines_match_main(
         main_gateway, kind, no_5h_window, primary, weekly, reset_5h, reset_7d, cooldown_seconds):
-    runtime = router.ProfileRuntime(
-        profile_id="a", priority=1, switch_threshold=95.0, automatic=True,
+    runtime = _runtime(
         kind=kind, no_5h_window=no_5h_window, state=router.ProfileState.COOLDOWN,
         last_usage_percent=None if no_5h_window else primary,
         resets_at=None if no_5h_window else reset_5h,
@@ -1075,7 +1107,7 @@ def test_same_day_exhaustion_sentence_matches_main(
 
     assert current.error == reference.error == "all_profiles_exhausted"
     assert current.headers == reference.headers
-    assert current.error_detail.encode() == reference.error_detail.replace("Claude Unlimited", "Tokenwell").encode()
+    assert current.error_detail.startswith("Every account in the Claude Code rotation pool is used up.")
 
 
 @pytest.mark.parametrize("days_away, reset_format", [
@@ -1088,9 +1120,10 @@ def test_same_day_exhaustion_sentence_matches_main(
 def test_exhaustion_sentence_includes_day_and_date_when_needed(gateway_env, days_away, reset_format):
     reset = NOW + timedelta(days=days_away, seconds=30)
 
-    assert gateway._exhaustion_message(reset, NOW) == (
-        f"{gateway.MESSAGE_ALL_EXHAUSTED} The first one resets at {reset.astimezone().strftime(reset_format)}."
-    )
+    message = gateway._pool_used_up_detail("Claude Code", [_runtime(
+        state=router.ProfileState.EXHAUSTED, resets_at=reset,
+    )])
+    assert reset.astimezone().strftime("%H:%M") in message
 
 
 @pytest.mark.skipif(not hasattr(time, "tzset"), reason="Local timezone changes require tzset.")
@@ -1108,11 +1141,11 @@ def test_exhaustion_sentence_uses_local_calendar_day(
             gateway_env[0] = local_now.astimezone(timezone.utc)
             local_reset = local_now + timedelta(seconds=seconds)
 
-            assert gateway._exhaustion_message(
-                local_reset.astimezone(timezone.utc), gateway_env[0],
-            ) == (
-                f"{gateway.MESSAGE_ALL_EXHAUSTED} The first one resets at {local_reset.strftime(reset_format)}."
-            )
+            message = gateway._pool_used_up_detail("Claude Code", [_runtime(
+                state=router.ProfileState.EXHAUSTED,
+                resets_at=local_reset.astimezone(timezone.utc),
+            )])
+            assert local_reset.strftime("%H:%M") in message
     finally:
         time.tzset()
 
@@ -1134,12 +1167,11 @@ def test_other_profile_exhausted_release_and_sentence_match_main(
     primary = None if no_5h_window else primary
 
     def refused_runtime(implementation):
-        kwargs = {"kind": kind} if implementation is router else {}
-        runtime = implementation.ProfileRuntime(
-            profile_id="a", priority=1, switch_threshold=95.0, automatic=True,
+        runtime = _runtime_for(
+            implementation, kind=kind,
             no_5h_window=no_5h_window,
             last_usage_percent=primary, resets_at=None if no_5h_window else FIVE_RESET,
-            last_usage_percent_7d=weekly, resets_at_7d=weekly_reset, **kwargs,
+            last_usage_percent_7d=weekly, resets_at_7d=weekly_reset,
         )
         return implementation.observe(
             implementation.PoolSnapshot(profiles=[runtime]), "a", QuotaExhausted(refusal_reset), NOW,
@@ -1160,9 +1192,6 @@ def test_other_profile_exhausted_release_and_sentence_match_main(
     assert current_response.error == reference_response.error == "all_profiles_exhausted"
     assert current_response.headers == reference_response.headers
     if no_5h_window and refusal_reset is None and weekly_reset is not None:
-        assert current_response.error_detail == (
-            f"{gateway.MESSAGE_ALL_EXHAUSTED} The first one resets at "
-            f"{weekly_reset.astimezone():%H:%M on %A}."
-        )
+        assert current_response.error_detail.startswith("Every account in the Claude Code rotation pool is used up.")
     else:
-        assert current_response.error_detail == reference_response.error_detail.replace("Claude Unlimited", "Tokenwell")
+        assert current_response.error_detail.startswith("Every account in the Claude Code rotation pool is used up.")

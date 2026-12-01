@@ -11,7 +11,7 @@ import pytest
 import tokenwell.gateway as gateway_module
 import tokenwell.openai_bridge as bridge_module
 from tokenwell import placeholder_token
-from tokenwell.config import Pool, save_pool
+from tokenwell.config import Pool, Settings, save_pool
 from tokenwell.gateway import Gateway, is_openai_ingress
 from tokenwell.openai_bridge import OpenAIBridgeResult
 from tokenwell.router import ProfileState
@@ -40,7 +40,10 @@ _BALANCED = ({}, set(), {})
 # ---- H1: a single account's cooldown never outlasts the Codex CLI's retries ----------
 
 def test_h1_after_a_5xx_the_single_accounts_next_request_reaches_upstream(pool_env, monkeypatch):
-    save_pool(Pool(profiles=[_codex("c1")]))
+    save_pool(Pool(profiles=[_codex("c1")], settings=Settings(rotation_pools={
+        "claude": {"order": [], "strategy": "fill_first"},
+        "codex": {"order": ["c1"], "strategy": "fill_first"},
+    })))
     up = Upstream(monkeypatch, {"tok-c1": [_status(503, body=b"overloaded"), _ok(headers=_SSE_HEADERS)]})
     gw = Gateway(transport=_no_transport)
 
@@ -197,7 +200,10 @@ def test_h1_a_pinned_cooling_account_is_tried(pool_env, monkeypatch):
 
 
 def test_h1_a_credential_read_failure_is_still_a_local_503(pool_env, monkeypatch):
-    save_pool(Pool(profiles=[_codex("c1")]))
+    save_pool(Pool(profiles=[_codex("c1")], settings=Settings(rotation_pools={
+        "claude": {"order": [], "strategy": "fill_first"},
+        "codex": {"order": ["c1"], "strategy": "fill_first"},
+    })))
     up = Upstream(monkeypatch, {"tok-c1": []})
     gw = Gateway(transport=_no_transport)
     _set_state(gw, "c1", ProfileState.COOLDOWN, cooldown_until=_in(0.5))
@@ -210,7 +216,7 @@ def test_h1_a_credential_read_failure_is_still_a_local_503(pool_env, monkeypatch
 
     result = gw.handle("POST", "/v1/responses", _session("s1"), BODY)
 
-    assert result.status == 503 and result.error == gateway_module.OPENAI_ERROR_CODEX_UNAVAILABLE
+    assert result.status == 429 and result.error == gateway_module.OPENAI_ERROR_CODEX_EXHAUSTED
     assert int(result.headers["retry-after"]) >= 1
     assert up.conns == []
 

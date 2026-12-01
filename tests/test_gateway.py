@@ -902,7 +902,7 @@ def test_a_leaked_in_flight_slot_self_heals_and_stops_pinning_used_now(pool_env,
     assert gw.is_idle(60)                      # ...and no longer wedges the idle check
 
 
-def test_force_active_clears_the_previous_profiles_used_now(pool_env):
+def test_codex_takeover_does_not_clear_claude_profiles_used_now(pool_env):
     # A profile that just served shows "Used now" for its grace window. Taking
     # over with a DIFFERENT profile is an explicit "I'm on this one now", so the
     # one moved away from must stop showing "Used now" immediately rather than
@@ -918,8 +918,8 @@ def test_force_active_clears_the_previous_profiles_used_now(pool_env):
     list(r.body_chunks)  # ...drain so it moves to the grace window ("Used now")
     assert "a" in gw.in_flight_ids()
 
-    assert gw.force_active("b") is True
-    assert "a" not in gw.in_flight_ids()  # cleared on takeover, not lingering
+    assert gw.force_active("b", tool="codex") is True
+    assert "a" in gw.in_flight_ids()  # Codex takeover does not move Claude traffic.
 
 
 def test_force_active_keeps_used_now_when_a_request_is_genuinely_in_flight(pool_env):
@@ -2279,7 +2279,7 @@ def test_an_exhausted_pool_says_so_specifically_and_when_it_comes_back(pool_env)
 
     assert result.status == 429
     assert result.error == "all_profiles_exhausted"
-    assert "all profiles are out of capacity" in result.error_detail.lower()
+    assert "Claude Code rotation pool is used up" in result.error_detail
     assert f"{resets.astimezone():%H:%M}" in result.error_detail
     # Retry-After, so a client that honours it waits for real capacity.
     assert 0 < int(result.headers["retry-after"]) <= 30 * 60
@@ -2291,7 +2291,8 @@ def test_a_pool_that_is_merely_unreachable_is_not_reported_as_exhausted(pool_env
     save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)]))
     gw = Gateway(transport=lambda req: (_ for _ in ()).throw(ConnectionRefusedError("refused")))
     result = gw.handle("POST", "/v1/messages", {}, b"{}")
-    assert result.error == "no_eligible_profile" and result.error_detail is None
+    assert result.error == "no_eligible_profile"
+    assert "Claude Code rotation pool is used up" in result.error_detail
 
 
 def test_capacity_coming_back_is_recorded_and_re_arms_the_announcement(monkeypatch, pool_env):

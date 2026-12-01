@@ -120,8 +120,8 @@ def test_no_codex_profile_refuses_without_launching(monkeypatch, codex_env, caps
     assert cli.codex(4317, [], profile_arg=None) == 1
     assert codex_env == []
     err = capsys.readouterr().err
-    assert "No enabled Codex/ChatGPT account" in err
-    assert "add-codex-account" in err
+    assert "Codex CLI rotation pool" in err
+    assert "Settings → Rotation pools" in err
 
 
 def test_no_profiles_at_all_refuses_without_launching(monkeypatch, codex_env, capsys):

@@ -24,7 +24,7 @@ def test_profile_defaults():
     assert p.kind == "oauth"
     assert p.switch_threshold == DEFAULT_SWITCH_THRESHOLD
     assert p.enabled is True
-    assert p.automatic is False
+    assert Settings().rotation_pools is None  # Profile default does not enroll it in any tool pool.
 
 
 def test_unified_api_kind_has_no_gateway_split():
@@ -55,7 +55,7 @@ def test_save_and_load_pool_roundtrip(tmp_path, monkeypatch):
     pool = Pool(profiles=[
         Profile(id="a", name="Personal Max", kind="oauth", priority=1, switch_threshold=98.0, automatic=True,
                 account_uuid="uuid-a", plan="max"),
-        Profile(id="b", name="Team Gateway", kind="api", base_url="https://gw.example", priority=4,
+        Profile(id="b", name="Team Gateway", kind="api", base_url="https://gw.example", priority=2,
                 monthly_budget_cap=50.0, token_threshold=250000, tag_color="#43C6FF"),
     ])
     save_pool(pool)
