@@ -2690,9 +2690,8 @@ async function loadProjectUsage() {
 
 // ---- usage summary charts (list-price usage weight, model split, busiest hours, cost) ----
 
-// Ordered so any two adjacent entries sit in different hue families;
-// same-family neighbors are hard to tell apart as adjacent donut slices.
-// Gray stays last as the lowest-priority overflow color.
+// Token colors repeat after the available palette; overflow series also carry
+// visible dash patterns so adjacent data remains distinguishable.
 const MODEL_COLOR_TOKENS = ['--second', '--accent', '--good', '--bad', '--text', '--text-dim'];
 function modelSeriesColor(index) {
   return statsCssVar(MODEL_COLOR_TOKENS[index % MODEL_COLOR_TOKENS.length]);
