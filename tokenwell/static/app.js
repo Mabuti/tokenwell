@@ -870,7 +870,7 @@ let _statsRange = '1m';
 // codex teal for the Codex lineup, accent cyan for Claude, warn/bad for the
 // tiers worth noticing. Identity never comes from colour alone — every row
 // carries its own label.
-const STATS_SERIES = ['var(--codex)', 'var(--accent)', 'var(--warn)', 'var(--bad)', 'var(--good)', 'var(--chip-off)'];
+const STATS_SERIES = ['var(--second)', 'var(--accent)', 'var(--good)', 'var(--bad)', 'var(--text)', 'var(--text-dim)'];
 
 function statsMoney(n) {
   if (n === null || n === undefined) return '—';
@@ -882,9 +882,12 @@ function renderStatsRank(rows, { valueOf, metaOf }) {
   const max = Math.max(...rows.map((r) => r.cost_usd || 0), 0.0001);
   return `<div class="stats-rank">${rows.map((r, i) => {
     const label = r.other ? t('stats.other') : (r.label || r.key || t('stats.unattributed'));
-    return `<div class="stats-r">
-      <div class="top"><b>${esc(label)}</b><span>${esc(valueOf(r))}</span></div>
-      <div class="track"><i style="width:${Math.max((r.cost_usd || 0) / max * 100, 1.5)}%;background:${STATS_SERIES[Math.min(i, STATS_SERIES.length - 1)]}"></i></div>
+    const seriesColor = STATS_SERIES[i % STATS_SERIES.length];
+    const pct = Math.max((r.cost_usd || 0) / max * 100, 1.5);
+    const filled = Math.round(pct / 10);
+    return `<div class="stats-r${i >= STATS_SERIES.length ? ' patterned' : ''}">
+      <div class="top"><b><span class="stats-name" title="${esc(label)}">${esc(label)}</span></b><span class="stats-value">${esc(valueOf(r))}</span></div>
+      <div class="track"><span class="ascii-progress" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" style="--meter-fill:${seriesColor}">[${'#'.repeat(filled)}${'.'.repeat(10-filled)}] ${Math.round(pct)}%</span></div>
       ${metaOf ? `<div class="top" style="margin:5px 0 0"><span>${esc(metaOf(r))}</span></div>` : ''}
     </div>`;
   }).join('')}</div>`;
@@ -2564,7 +2567,7 @@ function removeProfileFromDetail() {
 
 // ---- usage by project (experimental) ----
 
-const PROJECT_COLORS = ['--second', '--accent', '--good', '--bad', '--codex', '--text-dim'].map(statsCssVar);
+const PROJECT_COLORS = ['--second', '--accent', '--good', '--bad', '--text', '--text-dim'].map(statsCssVar);
 const PROJECT_PAGE_SIZE = 10;
 
 let _lastProjects = [];
@@ -2601,9 +2604,9 @@ function renderProjectUsageList(projects) {
     const valueText = mode === 'tokens' ? formatTokenCount(p.tokens) : `${p.percent}%`;
     return `
       <div class="model-row">
-        <span class="model-dot" style="background:${color}"></span>
-        <span class="model-name" title="${esc(p.project_id)}">${esc(p.display_name)}</span>
-        <span class="ascii-progress" role="progressbar" aria-label="${esc(p.display_name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0, Math.min(100, p.percent))}" style="--meter-fill:${color}">[${'#'.repeat(Math.round(Math.max(0, Math.min(100, p.percent)) / 10))}${'.'.repeat(10 - Math.round(Math.max(0, Math.min(100, p.percent)) / 10))}] ${p.percent}%</span>
+        <span class="model-dot${globalIndex >= PROJECT_COLORS.length ? ' patterned' : ''}" style="background:${color}"></span>
+        <span class="model-name leader-name" title="${esc(p.project_id)}">${esc(p.display_name)}</span>
+        <span class="ascii-progress${globalIndex >= PROJECT_COLORS.length ? ' patterned' : ''}" role="progressbar" aria-label="${esc(p.display_name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0, Math.min(100, p.percent))}" style="--meter-fill:${color}">[${'#'.repeat(Math.round(Math.max(0, Math.min(100, p.percent)) / 10))}${'.'.repeat(10 - Math.round(Math.max(0, Math.min(100, p.percent)) / 10))}] ${p.percent}%</span>
         <span class="model-pct mono-num">${valueText}</span>
       </div>`;
   }).join('');
@@ -2654,7 +2657,7 @@ async function loadProjectUsage() {
 // Ordered so any two adjacent entries sit in different hue families;
 // same-family neighbors are hard to tell apart as adjacent donut slices.
 // Gray stays last as the lowest-priority overflow color.
-const MODEL_COLORS = ['--second', '--accent', '--good', '--bad', '--codex', '--text-dim'].map(statsCssVar);
+const MODEL_COLORS = ['--second', '--accent', '--good', '--bad', '--text', '--text-dim'].map(statsCssVar);
 
 function formatTokenCount(n) {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
@@ -2779,9 +2782,9 @@ function renderModelSplit(modelSplit) {
         const color = MODEL_COLORS[i % MODEL_COLORS.length];
         const tip = `${esc(m.model)}: ${esc(formatTokenCount(m.tokens))} (${m.percent}%)`;
         return `<div class="model-row">
-          <span class="model-dot" style="background:${color}"></span>
-          <span class="model-name">${esc(m.model)}</span>
-          <span class="ascii-progress" role="progressbar" aria-label="${esc(m.model)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0, Math.min(100, m.percent))}" data-tooltip="${tip}" style="--meter-fill:${color}">[${'#'.repeat(Math.round(Math.max(0, Math.min(100, m.percent)) / 10))}${'.'.repeat(10 - Math.round(Math.max(0, Math.min(100, m.percent)) / 10))}] ${m.percent}%</span>
+          <span class="model-dot${i >= MODEL_COLORS.length ? ' patterned' : ''}" style="background:${color}"></span>
+          <span class="model-name leader-name">${esc(m.model)}</span>
+          <span class="ascii-progress${i >= MODEL_COLORS.length ? ' patterned' : ''}" role="progressbar" aria-label="${esc(m.model)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0, Math.min(100, m.percent))}" data-tooltip="${tip}" style="--meter-fill:${color}">[${'#'.repeat(Math.round(Math.max(0, Math.min(100, m.percent)) / 10))}${'.'.repeat(10 - Math.round(Math.max(0, Math.min(100, m.percent)) / 10))}] ${m.percent}%</span>
           <span class="model-pct mono-num">${valueText(m)}</span>
         </div>`;
       }).join(''));
@@ -2806,7 +2809,7 @@ function renderModelSplit(modelSplit) {
         // is the native equivalent, so these slices use the browser's
         // built-in tooltip rather than the styled one.
         return `<circle cx="43" cy="43" r="${r}" fill="none" stroke="${color}" stroke-width="9"
-                  stroke-dasharray="${len.toFixed(1)} ${circ.toFixed(1)}" style="--ring-full:${circ.toFixed(1)}"
+                  stroke-dasharray="${len.toFixed(1)} ${circ.toFixed(1)}" stroke-dashoffset="${orderedIds.indexOf(pid) >= 6 ? 3 : 0}" style="--ring-full:${circ.toFixed(1)}"
                   transform="rotate(${rotate.toFixed(1)} 43 43)"><title>${esc(m.model)}: ${esc(formatTokenCount(m.tokens))} (${m.percent}%)</title></circle>`;
       }).join('');
       const legend = modelSplit.map((m, i) => `<div class="donut-legend-row"><span class="model-dot" style="background:${MODEL_COLORS[i % MODEL_COLORS.length]}"></span>${esc(m.model)} · <span class="mono-num">${valueText(m)}</span></div>`).join('');
@@ -2871,7 +2874,7 @@ function renderCostRow(profiles, costByProfile) {
 function accountColorFor(profileId, profileColors, orderedIds) {
   if (profileColors[profileId]) return profileColors[profileId];
   const idx = orderedIds.indexOf(profileId);
-  return TAG_COLORS[(idx < 0 ? 0 : idx) % TAG_COLORS.length];
+  return [statsCssVar('--second'), statsCssVar('--accent'), statsCssVar('--good'), statsCssVar('--bad'), statsCssVar('--text'), statsCssVar('--text-dim')][(idx < 0 ? 0 : idx) % 6];
 }
 
 function accountProfileValue(day, field, profileId) {
@@ -2940,7 +2943,7 @@ function renderAccountUsageChart(dailyTotals, profileColors, profileNames) {
         const cost = Number(rawCost) || 0;
         const share = dayTotal ? (cost / dayTotal) * 100 : 0;
         const color = accountColorFor(pid, profileColors, orderedIds);
-        return `<div class="stack-bar-seg" style="height:${share}%;background:${color}" data-tooltip="${esc(accountUsageTooltip(profileNames[pid] || pid, cost, d, pid))}"></div>`;
+        return `<div class="stack-bar-seg series-${orderedIds.indexOf(pid) % 6}${orderedIds.indexOf(pid) >= 6 ? ' patterned' : ''}" style="height:${share}%;background:${color}" data-tooltip="${esc(accountUsageTooltip(profileNames[pid] || pid, cost, d, pid))}"></div>`;
       }).join('');
     const label = new Date(d.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short' });
     return `<div class="stack-bars-col">
@@ -2968,8 +2971,8 @@ function renderAccountUsageChart(dailyTotals, profileColors, profileNames) {
         const len = (sharePct / 100) * circ;
         const rotate = -90 + (cum / 100) * 360;
         cum += sharePct;
-        return `<circle cx="24" cy="24" r="${r}" fill="none" stroke="${color}" stroke-width="5"
-                  stroke-dasharray="${len.toFixed(1)} ${circ.toFixed(1)}" style="--ring-full:${circ.toFixed(1)}"
+        return `<circle class="series-${orderedIds.indexOf(pid) % 6}${orderedIds.indexOf(pid) >= 6 ? ' patterned' : ''}" cx="24" cy="24" r="${r}" fill="none" stroke="${color}" stroke-width="5"
+                  stroke-dasharray="${len.toFixed(1)} ${circ.toFixed(1)}" stroke-dashoffset="${orderedIds.indexOf(pid) >= 6 ? 3 : 0}" style="--ring-full:${circ.toFixed(1)}"
                   transform="rotate(${rotate.toFixed(1)} 24 24)"><title>${esc(accountUsageTooltip(profileNames[pid] || pid, cost, d, pid))}</title></circle>`;
       }).join('') : '';
       const dayTooltipData = {
@@ -3004,7 +3007,7 @@ function renderAccountUsageChart(dailyTotals, profileColors, profileNames) {
       : mode === 'tokens'
       ? formatUsageMetric(grandTotals[pid], usesCost)
       : `${Math.round((grandTotals[pid] / totalAll) * 100)}%`;
-    return `<div class="stack-legend-row"><span class="stack-legend-dot" style="background:${color}"></span>${name} · <span class="mono-num">${valueText}</span></div>`;
+    return `<div class="stack-legend-row"><span class="stack-legend-dot${orderedIds.indexOf(pid) >= 6 ? ' patterned' : ''}" style="background:${color}"></span><span class="legend-name" title="${name}">${name}</span><span class="leader" aria-hidden="true"></span><span class="mono-num">${valueText}</span></div>`;
   }).join(''));
 }
 
@@ -3107,7 +3110,9 @@ function renderActivityFeed(el, events, compact) {
     return;
   }
   const html = events.map((ev) => renderActivityRow(ev, { compact })).join('');
-  if (prefersReducedMotion()) { setLiveHtml(el, html); return; }
+  // The first full history is a large cold render; there are no existing row
+  // positions to animate, so skip FLIP measurement until subsequent updates.
+  if (!el.querySelector('.activity-row[data-id]') || prefersReducedMotion()) { setLiveHtml(el, html); return; }
 
   const firstRects = new Map();
   for (const row of el.children) {

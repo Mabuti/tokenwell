@@ -98,7 +98,9 @@ def test_dashboard_csp_is_unchanged():
 def test_rune_components_are_rendered_by_dashboard():
     app = APP.read_text()
     html = HTML.read_text()
-    assert 'role="progressbar"' in app and "'#'.repeat" in app
+    bar_renderer = re.search(r"function _renderBarVisual\(.*?\n}", app, re.S)
+    assert bar_renderer and 'role="progressbar"' in bar_renderer.group(0)
+    assert "'#'.repeat" in app
     assert "function beginConfirmHold()" in app and "submitConfirmModal();" in app
     assert "confirmHoldButton.addEventListener('pointerdown'" in app
     assert 'content: "▲ "' in html
@@ -117,3 +119,11 @@ def test_series_color_palettes_do_not_repeat():
         assert match, name
         colors = re.findall(r"'(--[a-z-]+)'", match.group(1))
         assert len(colors) == len(set(colors)), (name, colors)
+
+
+def test_activity_loader_is_wired_to_activity_view():
+    app = APP.read_text()
+    assert "async function loadActivity()" in app
+    assert "api(`/api/activity?${activityQueryParams()}`)" in app
+    assert "if (view === 'activity') { renderActivityFilters(); loadActivity(); }" in app
+    assert "if (!el.querySelector('.activity-row[data-id]') || prefersReducedMotion())" in app

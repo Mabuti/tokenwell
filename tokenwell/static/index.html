@@ -159,6 +159,7 @@
      overlap whatever content ends the page (the Overview heatmap). */
   .main { flex: 1; padding: 24px 30px 24px; position: relative; z-index: 1; display: flex; justify-content: center; }
   .main-inner { max-width: 1180px; width: 100%; min-width: 0; }
+  .attribution { text-align: center; padding: 12px; color: var(--text-faint); font-size: var(--fs-micro); }
   .view[style*="display:none"] { display: none; }
 
   /* Actions (theme/chart/refresh/add) must never drop to a second row under
@@ -368,19 +369,24 @@
   .side-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 0; padding: 16px 18px; }
   .chart-sub { font-size: var(--fs-micro); color: var(--text-faint); margin-bottom: 10px; }
   .model-list { display: flex; flex-direction: column; gap: 9px; }
-  .model-row { display: flex; align-items: center; gap: 10px; font-size: var(--fs-body); }
+  .model-row { display: flex; align-items: center; gap: 8px; font-size: var(--fs-body); min-width: 0; }
   .model-dot { width: 7px; height: 7px; border-radius: 0; flex-shrink: 0; }
   /* A fixed name-column width, not a max-width cap, so every row's
      .model-bar-track is the same width. With only a max-width, track width
      depends on that row's own name length, and a long-named row can render a
      shorter bar than a short-named row with a smaller share. Ellipsis is the
      safety net for a model id longer than this width. */
-  .model-name { flex: 0 0 200px; color: var(--text-dim); font-weight: 600;
+  .model-name { flex: 0 1 200px; min-width: 0; color: var(--text-dim); font-weight: 600;
                 font-family: ui-monospace, "SF Mono", Menlo, monospace;
                 font-size: var(--fs-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .model-name.leader-name::after { content: " ........"; color: var(--text-dim); }
+  .model-dot.patterned, .stack-legend-dot.patterned, .stack-bar-seg.patterned { background-image: repeating-linear-gradient(135deg, transparent 0 2px, color-mix(in srgb, var(--bg) 55%, transparent) 2px 3px); }
+  .ascii-progress.patterned { text-decoration: underline dotted; text-underline-offset: 2px; }
+  .stats-r.patterned .ascii-progress { text-decoration: underline dotted; text-underline-offset: 2px; }
   .model-bar-track { flex: 1; min-width: 20px; height: 5px; border-radius: 0; background: var(--track); }
   .model-bar-fill { height: 100%; border-radius: 0; transform-origin: left; animation: grow-x 700ms cubic-bezier(.16,1,.3,1) both; background: var(--accent); }
-  .model-pct { width: 46px; text-align: right; color: var(--text-dim); font-variant-numeric: tabular-nums; font-size: var(--fs-micro); }
+  .model-row .ascii-progress { flex: 1 1 auto; min-width: 7ch; }
+  .model-pct { width: 46px; flex-shrink: 0; text-align: right; color: var(--text-dim); font-variant-numeric: tabular-nums; font-size: var(--fs-micro); }
   .project-usage-pager { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 6px; }
   .project-usage-page-btn { border: 1px solid var(--border); border-radius: 0; background: var(--bg-panel); color: var(--text-dim); padding: 4px 8px; font: inherit; font-size: var(--fs-micro); cursor: pointer; }
   .project-usage-page-btn:disabled { color: var(--text-faint); cursor: default; opacity: 0.6; }
@@ -496,8 +502,10 @@
   .copy-btn svg { width: 12px; height: 12px; }
 
   .notif-list { display: flex; flex-direction: column; gap: 4px; }
-  .notif-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; gap: 14px; flex-wrap: wrap; }
-  .notif-text { display: flex; align-items: center; gap: 10px; }
+  .notif-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; gap: 14px; flex-wrap: nowrap; }
+  .notif-text { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
+  .notif-text .field-sub { min-width: 0; }
+  .notif-row .notif-toggle { flex: 0 0 auto; }
   .notif-icon { width: 26px; height: 26px; border-radius: 0; background: var(--bg-panel-alt); display: flex;
                 align-items: center; justify-content: center; color: var(--text-dim); flex-shrink: 0; }
   .notif-icon svg { width: 13px; height: 13px; }
@@ -614,8 +622,8 @@
   .stats-r .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 5px; }
   .stats-r .top b { font-size: var(--fs-body); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .stats-r .top span { font-size: var(--fs-micro); color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .stats-r .track { height: 7px; border-radius: 0; background: var(--track); overflow: hidden; }
-  .stats-r .track i { display: block; height: 100%; border-radius: 0; }
+  .stats-r .track { height: auto; border: 0; overflow: hidden; background: transparent; }
+  .stats-r .track .ascii-progress { color: var(--meter-fill); }
   /* Period selector: a single segmented control, so the options read as one
      choice rather than a row of unrelated buttons. */
   .seg-row { display: inline-flex; background: var(--bg-field); border: 1px solid var(--border);
@@ -840,6 +848,7 @@
   .select-input svg { width: 11px; height: 11px; color: var(--text-faint); flex-shrink: 0; transition: transform 150ms ease; }
   .select-input.open svg { transform: rotate(180deg); }
   .select-input .select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .select-input::before { content: "SELECT"; position: absolute; top: -.65em; left: 8px; padding: 0 4px; background: var(--bg-panel); color: var(--text-dim); font-size: var(--fs-micro); line-height: 1; }
   .select-pop { position: absolute; top: calc(100% + 6px); left: 0; right: 0; min-width: 100%; background: var(--bg-panel-alt);
                 border: 1px solid var(--border); border-radius: 0; padding: 5px; box-shadow: 0 20px 40px -20px color-mix(in srgb, var(--text) 18%, transparent);
                 z-index: 20; animation: fade-up 140ms ease-out both; max-height: 260px; overflow: auto; }
@@ -1042,7 +1051,10 @@
   /* Taller than the default bars row so 7 daily bars still read clearly at
      the narrower activity-log column's width. */
   .account-usage-card .stack-bars-row { height: 150px; }
-  .stack-legend-row { display: flex; align-items: center; gap: 7px; font-size: var(--fs-body); color: var(--text-dim); }
+  .stack-legend-row { display: flex; align-items: center; gap: 7px; font-size: var(--fs-body); color: var(--text-dim); min-width: 0; }
+  .stack-legend-row .legend-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stack-legend-row .leader { min-width: 8px; flex: 1 1 auto; border-bottom: 1px dotted var(--text-dim); margin-bottom: 3px; }
+  .stack-legend-row .mono-num { flex: 0 0 auto; white-space: nowrap; }
   .stack-legend-dot { width: 8px; height: 8px; border-radius: 0; flex-shrink: 0; }
 
   .cost-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
@@ -1107,8 +1119,9 @@
   .rail-item.active::before, [aria-current="page"]::before { content: "> "; color: var(--accent); }
   .panel-title, .chart-title, .section-title { color: var(--text); }
   .empty, .stats-empty, .dropzone { border: 2px dashed var(--text-dim); background: transparent; }
-  .bar-track, .model-bar-track, .stats-r .track { height: auto; min-height: 18px; border: 1px solid var(--line); background: var(--bg-panel2, var(--bg-panel-alt)); }
-  .bar-fill, .model-bar-fill, .stats-r .track i { min-height: 14px; background: var(--accent); }
+  .bar-track, .model-bar-track { height: auto; min-height: 18px; border: 1px solid var(--line); background: var(--bg-panel2, var(--bg-panel-alt)); }
+  .bar-fill, .model-bar-fill { min-height: 14px; background: var(--accent); }
+  .stats-r .track { min-height: 0; border: 0; background: transparent; }
   .status-pill::before, .warn-tag::before, .p-status-word::before { content: "■ "; }
   .warn-tag::before, .p-status-word.warn::before { content: "▲ "; }
   .banner, .settings-error, .danger-row { border: 2px dashed var(--bad); background: var(--bg-panel); }
@@ -1143,8 +1156,8 @@
   .table, .dropdown, .context-menu, .select-pop { border: 2px solid var(--text); }
   .panel-title, .chart-title, .section-title { display: flex; align-items: center; gap: 8px; color: var(--text); width: fit-content; padding: 0 6px; background: var(--bg-panel); position: relative; z-index: 1; }
   .panel-title { margin-left: 8px; margin-right: 8px; }
-  .p-card { position: relative; margin-top: 10px; }
-  .p-card::before { content: "[ " attr(data-legend) " ]"; position: absolute; top: -10px; left: 9px; padding: 0 5px; background: var(--bg-panel); color: var(--text); font-weight: 700; }
+  .p-card { position: relative; overflow: visible; margin-top: 18px; padding-top: 22px; }
+  .p-card::before, .p-card.active-card::before { content: "[ " attr(data-legend) " ]"; position: absolute; inset: 0 auto auto 9px; width: max-content; height: auto; transform: translateY(-50%); padding: 0 5px; background: var(--bg-panel); color: var(--text); font-weight: 700; pointer-events: none; }
   .panel-title::before, .chart-title::before, .section-title::before { content: "[ "; color: var(--text-dim); }
   .panel-title::after, .chart-title::after, .section-title::after { content: " ]"; color: var(--text-dim); }
   .p-card:hover, .activity-row:hover, .model-row:hover, .stats-r:hover, .table tr:hover,
@@ -1160,7 +1173,7 @@
   .empty, .stats-empty { border: 2px dashed var(--text-dim); text-align: center; text-transform: none; }
   .empty::first-line, .stats-empty::first-line { text-transform: uppercase; }
   .loading::after, [data-loading="true"]::after, .empty[data-i18n="empty.loading"]::after { content: " █"; color: currentColor; animation: rune-blink 1s steps(1) infinite; }
-  .toggle { display: inline-flex; align-items: center; border: 1px dashed var(--text); color: var(--text); padding: 3px 6px; box-shadow: 4px 4px 0 var(--text); }
+  .toggle { display: inline-flex; align-items: center; border: 0; color: var(--good); padding: 3px 0; box-shadow: none; }
   .toggle::before { content: "[ ]"; }
   .toggle:not(.off)::before { content: "[x]"; color: var(--good); }
   .toggle-knob { display: none; }
@@ -1168,16 +1181,17 @@
   .modal-scrim.open:has(~ .modal-scrim.open) { visibility: hidden; pointer-events: none; }
   .modal { border: 2px solid var(--text); box-shadow: 6px 6px 0 var(--text); }
   .modal-title { border-bottom: 2px solid var(--text); padding-bottom: 8px; }
-  .ascii-progress { display: inline-block; color: var(--meter-fill, var(--accent)); font-family: var(--font); white-space: nowrap; }
+  .ascii-progress { display: inline-block; color: var(--meter-fill, var(--accent)); font-family: var(--font); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .bar-cell .rune-meter, .bar-cell .ascii-progress { min-width: 0; max-width: 100%; }
+  .bar-cell .ascii-progress { display: block; }
   .rune-meter { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
   .rune-meter .bar-threshold-tag { color: var(--text-dim); font-size: var(--fs-micro); }
   .model-row .ascii-progress { flex: 1; min-width: 0; overflow: hidden; }
-  .stats-r .top { gap: 4px; }
-  .stats-r .top b { display: flex; align-items: baseline; flex: 1; min-width: 0; }
-  .stats-r .top b::after { content: " ................................"; overflow: hidden; color: var(--text-dim); white-space: nowrap; }
-  .stats-r .top { gap: 4px; }
-  .stats-r .top b { display: flex; align-items: baseline; flex: 1; min-width: 0; }
-  .stats-r .top b::after { content: " ................................"; overflow: hidden; color: var(--text-dim); white-space: nowrap; }
+  .stats-r .top { display: flex; gap: 6px; min-width: 0; }
+  .stats-r .top b { display: flex; align-items: baseline; flex: 1; min-width: 0; overflow: hidden; font-weight: 600; }
+  .stats-r .top b .stats-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+  .stats-r .top b::after { content: "................................"; overflow: hidden; color: var(--text-dim); white-space: nowrap; flex: 1 1 auto; }
+  .stats-r .top .stats-value { flex: 0 0 auto; }
   .rt-switch-control { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
   .field-group:has(> .field-label > input), .field-group:has(> .field-label + input), .field-row:has(input), .input-row:has(input) { position: relative; }
   .field-group:has(> .field-label + input) > .field-label,
@@ -1276,8 +1290,8 @@
       <div class="topbar-actions" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <div class="toggle-group">
           <div class="seg2">
-            <div class="seg2-item" data-theme-choice="dark" data-i18n-title="topbar.theme_dark" title="Dark">🌙</div>
-            <div class="seg2-item" data-theme-choice="light" data-i18n-title="topbar.theme_light" title="Light">☀️</div>
+            <div class="seg2-item" data-theme-choice="dark" data-i18n-title="topbar.theme_dark" title="Dark">DARK</div>
+            <div class="seg2-item" data-theme-choice="light" data-i18n-title="topbar.theme_light" title="Light">LIGHT</div>
           </div>
         </div>
         <div class="btn" id="refreshBtn">
@@ -2479,19 +2493,10 @@
       </div>
     </div>
 
-    <div class="section">
-      <div class="section-head">
-        <div class="section-title">About Tokenwell</div>
-      </div>
-      <div class="section-body">
-        <div class="field-sub">Tokenwell is derived from <a href="https://github.com/DevDock-AI/claude-unlimited" target="_blank" rel="noopener noreferrer">DevDock-AI/claude-unlimited</a> (MIT).</div>
-      </div>
-    </div>
 </div>
 </div>
 </div>
 
-<footer style="text-align:center;padding:12px;color:var(--text-faint);font-size:var(--fs-micro);">Tokenwell is derived from <a href="https://github.com/DevDock-AI/claude-unlimited" target="_blank" rel="noopener noreferrer">DevDock-AI/claude-unlimited</a> (MIT).</footer>
 
 <div class="modal-scrim" id="scrim">
   <div class="modal wide">
@@ -3101,6 +3106,7 @@
 </div>
 
 </div>
+<footer class="attribution">Tokenwell is derived from <a href="https://github.com/DevDock-AI/claude-unlimited" target="_blank" rel="noopener noreferrer">DevDock-AI/claude-unlimited</a> (MIT).</footer>
 <link rel="stylesheet" href="/vendor/charts.css">
 <script src="/vendor/charts.js"></script>
 <script src="/app.js"></script>
