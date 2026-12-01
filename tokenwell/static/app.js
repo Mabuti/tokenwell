@@ -877,9 +877,7 @@ function refreshCurrentView() {
 let _statsRange = '1m';
 
 // One colour per series, taken from the theme tokens rather than invented:
-// codex teal for the Codex lineup, accent cyan for Claude, warn/bad for the
-// tiers worth noticing. Identity never comes from colour alone — every row
-// carries its own label.
+// Reused token palette for ranked statistics; labels carry series identity.
 const STATS_SERIES = ['var(--second)', 'var(--accent)', 'var(--good)', 'var(--bad)', 'var(--text)', 'var(--text-dim)'];
 
 function statsMoney(n) {
@@ -889,15 +887,14 @@ function statsMoney(n) {
 
 function renderStatsRank(rows, { valueOf, metaOf }) {
   if (!rows || !rows.length) return `<div class="stats-empty">${esc(t('stats.no_data'))}</div>`;
-  const max = Math.max(...rows.map((r) => r.cost_usd || 0), 0.0001);
   return `<div class="stats-rank">${rows.map((r, i) => {
     const label = r.other ? t('stats.other') : (r.label || r.key || t('stats.unattributed'));
     const seriesColor = STATS_SERIES[i % STATS_SERIES.length];
-    const pct = Math.max((r.cost_usd || 0) / max * 100, 1.5);
+    const pct = Math.max(0, Math.min(100, Number(r.share) || 0));
     const filled = Math.round(pct / 10);
     return `<div class="stats-r${i >= STATS_SERIES.length ? ` patterned pattern-${Math.floor(i / STATS_SERIES.length) % 3}` : ''}">
       <div class="top"><b><span class="stats-name" title="${esc(label)}">${esc(label)}</span></b><span class="stats-value">${esc(valueOf(r))}</span></div>
-      <div class="track"><span class="ascii-progress" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}" style="--meter-fill:${seriesColor}">[${'#'.repeat(filled)}${'.'.repeat(10-filled)}] ${Math.round(pct)}%</span></div>
+      <div class="track"><span class="ascii-progress" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" style="--meter-fill:${seriesColor}">[${'#'.repeat(filled)}${'.'.repeat(10-filled)}] ${esc(r.share)}%</span></div>
       ${metaOf ? `<div class="top" style="margin:5px 0 0"><span>${esc(metaOf(r))}</span></div>` : ''}
     </div>`;
   }).join('')}</div>`;
@@ -1214,7 +1211,7 @@ async function loadStats() {
         ${renderStatsRank(data.by_project, { valueOf: (r) => `${statsMoney(r.cost_usd)} · ${r.share}%`,
                                              metaOf: (r) => `${r.requests} ${t('stats.requests_word')}` })}
       </div>
-      <div class="panel">
+      <div class="panel stats-account">
         <div class="panel-title">${esc(t('stats.by_account'))}</div>
         ${renderStatsRank(data.by_profile, { valueOf: (r) => `${statsMoney(r.cost_usd)} · ${r.share}%`,
                                              metaOf: (r) => r.kind || '' })}
@@ -1506,7 +1503,7 @@ function barTagStyle(pct) {
 function _renderBarVisual(pct, thresholdPct, has, color, usageText, thresholdText) {
   const value = Math.max(0, Math.min(100, Number(pct) || 0));
   const filled = Math.round(value / 10);
-  const bar = `[${'#'.repeat(filled)}${'.'.repeat(10 - filled)}] ${has ? `${value}%` : usageText}`;
+  const bar = `[${'#'.repeat(filled)}${'.'.repeat(10 - filled)}] ${has ? `${Math.round(value)}%` : usageText}`;
   const threshold = thresholdPct !== null && thresholdPct !== undefined
     ? `<span class="bar-threshold-tag">${thresholdText}</span>` : '';
   return `<div class="bar-visual rune-meter">${threshold}<span class="ascii-progress" role="progressbar" aria-label="${esc(usageText)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${has ? value : 0}" style="--meter-fill:${color}">${bar}</span></div>`;
@@ -1589,8 +1586,8 @@ function renderTokenBudgetBar(label, tokensUsed, tokenThreshold, color) {
   const pct = hasLimit ? Math.min(100, (tokensUsed / tokenThreshold) * 100) : 0;
   return `
     <div class="bar-group">
-      <div class="bar-label-row"><span>${esc(label)}</span></div>
-      ${_renderBarVisual(pct, hasLimit ? 100 : null, true, color, formatTokenCount(tokensUsed),
+      <div class="bar-label-row"><span>${esc(label)}</span><span class="mono-num">${esc(formatTokenCount(tokensUsed))}</span></div>
+      ${_renderBarVisual(pct, hasLimit ? 100 : null, hasLimit, color, formatTokenCount(tokensUsed),
         hasLimit ? formatTokenCount(tokenThreshold) : '')}
     </div>`;
 }
@@ -2360,6 +2357,10 @@ function openConfirmModal({ title, body, confirmText, actionLabel, onConfirm, hi
   const input = document.getElementById('confirm_input');
   input.style.borderColor = '';
   input.removeAttribute('aria-invalid');
+  const error = document.getElementById('confirm_error');
+  error.hidden = true;
+  error.textContent = '';
+  input.setAttribute('aria-describedby', 'confirm_error');
   document.getElementById('confirm_input').placeholder = confirmText;
   document.getElementById('confirm_input').dataset.expected = confirmText;
   document.querySelector('.confirm-hint').textContent = hint || `${t('modal.confirm.hint_prefix')} "${confirmText}" ${t('modal.confirm.hint_suffix')}`;
@@ -2380,10 +2381,14 @@ async function submitConfirmModal() {
   if (input.value !== input.dataset.expected) {
     input.style.borderColor = 'var(--bad)';
     input.setAttribute('aria-invalid', 'true');
+    const error = document.getElementById('confirm_error');
+    error.textContent = t('modal.confirm.invalid_name');
+    error.hidden = false;
     input.focus();
     return;
   }
   input.removeAttribute('aria-invalid');
+  document.getElementById('confirm_error').hidden = true;
   const cb = _confirmCallback;
   closeConfirmModal();
   if (cb) await cb();
@@ -3080,7 +3085,6 @@ let _usageRange = localStorage.getItem('cu-usage-range') || '1w';
 async function loadUsageSummary() {
   try {
     const summary = await api(`/api/usage/summary?range=${encodeURIComponent(_usageRange)}`);
-    renderHeatmap(summary.hourly_histogram);
     const usesCost = usageSummaryHasCostFields(summary);
     applyMiniChartStyle('tokens', currentMiniChartStyle('tokens'));
     applyMiniChartStyle('model', currentMiniChartStyle('model'));
@@ -3103,6 +3107,7 @@ async function loadUsageSummary() {
         : 'panel.usage_by_account_sub_legacy');
     }
     setUnpricedUsageNote('usageUnpricedNote', summary.unpriced_requests);
+    renderHeatmap(summary.hourly_histogram);
   } catch (e) {
     console.error('Could not load usage summary', e);
   }
@@ -5036,8 +5041,18 @@ wireScrimClickOutside(document.getElementById('profileDetailScrim'), closeProfil
 // Confirm modal
 document.getElementById('confirmCancelBtn').addEventListener('click', closeConfirmModal);
 document.getElementById('confirm_input').addEventListener('input', (event) => {
-  event.currentTarget.removeAttribute('aria-invalid');
-  event.currentTarget.style.borderColor = '';
+  const input = event.currentTarget;
+  input.removeAttribute('aria-invalid');
+  input.style.borderColor = '';
+  const error = document.getElementById('confirm_error');
+  error.hidden = true;
+  error.textContent = '';
+});
+document.getElementById('confirm_input').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    submitConfirmModal();
+  }
 });
 document.getElementById('confirmActionBtn').addEventListener('click', submitConfirmModal);
 wireScrimClickOutside(document.getElementById('confirmScrim'), closeConfirmModal);

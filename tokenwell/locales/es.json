@@ -282,6 +282,7 @@
   "modal.confirm.hint": "Escribe el nombre del perfil para confirmar",
   "modal.confirm.hint_prefix": "Escribe",
   "modal.confirm.hint_suffix": "para confirmar",
+  "modal.confirm.invalid_name": "The name does not match.",
   "modal.confirm.remove_title_prefix": "Eliminar",
   "modal.confirm.remove_body": "Su credencial se elimina del Llavero inmediatamente. Si es el perfil activo, el tráfico rota al siguiente elegible de inmediato. Esto no se puede deshacer — deberás volver a conectar la cuenta para añadirlo de nuevo.",
   "modal.confirm.type_regenerate": "Escribe REGENERATE para confirmar",

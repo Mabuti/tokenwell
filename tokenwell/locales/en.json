@@ -282,6 +282,7 @@
   "modal.confirm.hint": "Type the profile name to confirm",
   "modal.confirm.hint_prefix": "Type",
   "modal.confirm.hint_suffix": "to confirm",
+  "modal.confirm.invalid_name": "The name does not match.",
   "modal.confirm.remove_title_prefix": "Remove",
   "modal.confirm.remove_body": "Its credential is deleted from Keychain immediately. If it's the active profile, traffic rotates to the next eligible one right away. This can't be undone — you'll need to reconnect the account to add it back.",
   "modal.confirm.type_regenerate": "Type REGENERATE to confirm",

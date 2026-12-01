@@ -282,6 +282,7 @@
   "modal.confirm.hint": "Gib den Profilnamen zur Bestätigung ein",
   "modal.confirm.hint_prefix": "Gib",
   "modal.confirm.hint_suffix": "zur Bestätigung ein",
+  "modal.confirm.invalid_name": "The name does not match.",
   "modal.confirm.remove_title_prefix": "Entfernen:",
   "modal.confirm.remove_body": "Sein Credential wird sofort aus dem Schlüsselbund gelöscht. Falls es das aktive Profil ist, wechselt der Verkehr sofort zum nächsten infrage kommenden. Dies kann nicht rückgängig gemacht werden — du musst das Konto erneut verbinden, um es wieder hinzuzufügen.",
   "modal.confirm.type_regenerate": "Gib REGENERATE zur Bestätigung ein",

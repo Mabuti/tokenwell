@@ -282,6 +282,7 @@
   "modal.confirm.hint": "Scrie numele profilului pentru a confirma",
   "modal.confirm.hint_prefix": "Scrie",
   "modal.confirm.hint_suffix": "pentru a confirma",
+  "modal.confirm.invalid_name": "The name does not match.",
   "modal.confirm.remove_title_prefix": "Elimină",
   "modal.confirm.remove_body": "Credențialul său este șters imediat din Keychain. Dacă e profilul activ, traficul rotește imediat către următorul eligibil. Această acțiune nu poate fi anulată — va trebui să reconectezi contul pentru a-l adăuga din nou.",
   "modal.confirm.type_regenerate": "Scrie REGENERATE pentru a confirma",
