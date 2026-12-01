@@ -2826,10 +2826,11 @@ function renderModelSplit(modelSplit) {
 function renderHeatmap(hourly) {
   const el = document.getElementById('heatGrid');
   if (!el) return;
-  const max = Math.max(1, ...hourly);
-  setLiveHtml(el, hourly.map((v, i) => {
-    const t = v / max;
-    const alpha = (0.08 + t * 0.75).toFixed(2);
+  const values = Array.from({ length: 24 }, (_, i) => Number(hourly?.[i]) || 0);
+  const max = Math.max(1, ...values);
+  setLiveHtml(el, values.map((v, i) => {
+    const intensity = v / max;
+    const alpha = (0.12 + intensity * 0.78).toFixed(2);
     return `<div class="heat-cell" style="background:color-mix(in srgb,var(--second) ${alpha * 100}%,transparent);animation-delay:${i * 12}ms" data-tooltip="${i}:00 · ${v}"></div>`;
   }).join(''));
 }
@@ -3033,6 +3034,7 @@ let _usageRange = localStorage.getItem('cu-usage-range') || '1w';
 async function loadUsageSummary() {
   try {
     const summary = await api(`/api/usage/summary?range=${encodeURIComponent(_usageRange)}`);
+    renderHeatmap(summary.hourly_histogram);
     const usesCost = usageSummaryHasCostFields(summary);
     applyMiniChartStyle('tokens', currentMiniChartStyle('tokens'));
     applyMiniChartStyle('model', currentMiniChartStyle('model'));
@@ -3042,7 +3044,6 @@ async function loadUsageSummary() {
     renderTokensChart(summary.daily_totals, summary.granularity, summary.bucket_hours);
     renderAccountUsageChart(summary.daily_totals_by_profile, summary.profile_colors, summary.profile_names);
     renderModelSplit(summary.model_split);
-    renderHeatmap(summary.hourly_histogram);
     renderCostRow(_lastProfiles.length ? _lastProfiles : (await api('/api/profiles')).profiles, summary.cost_by_profile);
     const caption = document.getElementById('tokensSubCaption');
     if (caption) {
@@ -3234,15 +3235,25 @@ function setupSelectInput(el, options, onChange) {
   // parameter so a later reassignment (e.g. re-translated labels after a
   // language change) is honored instead of closing over a stale array.
   el.dataset.cuSelect = '1';
+  if (!el.hasAttribute('role')) el.setAttribute('role', 'button');
+  if (!el.hasAttribute('tabindex')) el.tabIndex = 0;
   function renderValue() {
     const current = el._cuOptions.find((o) => o.value === el.dataset.value) || el._cuOptions[0];
     const span = el.querySelector('.select-value');
     if (span && current) span.textContent = current.label;
+    if (current) {
+      const notch = el.querySelector('.select-notch');
+      const label = notch?.textContent.trim() || el.getAttribute('title') || '';
+      el.setAttribute('aria-label', label ? `${label}: ${current.label}` : current.label);
+    }
   }
   el._cuOptions = options;
   el._cuRenderValue = renderValue;
   renderValue();
 
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); }
+  });
   el.addEventListener('click', (e) => {
     e.stopPropagation();
     const isOpen = el.classList.contains('open');
@@ -4975,6 +4986,7 @@ confirmHoldButton.type = 'button';
 let confirmHoldTimer = null;
 let confirmHoldStarted = 0;
 function cancelConfirmHold() {
+  confirmHoldButton.classList.remove('holding');
   if (confirmHoldTimer) clearInterval(confirmHoldTimer);
   confirmHoldTimer = null;
   confirmHoldStarted = 0;
@@ -4984,6 +4996,7 @@ function cancelConfirmHold() {
 function beginConfirmHold() {
   if (document.getElementById('confirm_input').value !== document.getElementById('confirm_input').dataset.expected) return;
   cancelConfirmHold();
+  confirmHoldButton.classList.add('holding');
   confirmHoldStarted = Date.now();
   confirmHoldTimer = setInterval(() => {
     const progress = Math.min(100, Math.floor((Date.now() - confirmHoldStarted) / 9));
@@ -4992,6 +5005,7 @@ function beginConfirmHold() {
       clearInterval(confirmHoldTimer);
       confirmHoldTimer = null;
       confirmHoldButton.dataset.holdReady = '1';
+      confirmHoldButton.classList.remove('holding');
       submitConfirmModal();
     }
   }, 30);

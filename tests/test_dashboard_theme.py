@@ -152,3 +152,37 @@ def test_rail_uses_accessible_animated_logo_with_reduced_motion_support():
     assert ".logo-coin, .logo-trail, .logo-ripple { animation: none; opacity: 1; transform: none; }" in markup
     assert ".logo-spark { animation: none; opacity: 0; }" in markup
     assert "animation: logo-rise 2.6s ease-out infinite" in markup
+
+
+def test_dashboard_has_no_offset_or_text_shadows():
+    for path in (HTML, APP):
+        source = path.read_text()
+        assert not re.search(r"\bbox-shadow\s*:", source, re.I), path
+        assert not re.search(r"drop-shadow\s*\(", source, re.I), path
+        assert not re.search(r"\btext-shadow\s*:", source, re.I), path
+    html = HTML.read_text()
+    html = re.sub(r"\.page-title(?:::after)?\s*\{[^}]*\}", "", html)  # The ## heading rule is intentional.
+    assert not re.search(r"border-(?:right|bottom)\s*:\s*[2-9]px", html, re.I)
+    assert not re.search(r"border-width\s*:\s*0\s+[2-9]px", html, re.I)
+
+
+def test_busiest_hours_renderer_emits_24_cells():
+    app = APP.read_text()
+    renderer = re.search(r"function renderHeatmap\(hourly\)\s*\{.*?\n\}", app, re.S)
+    assert renderer
+    source = renderer.group(0)
+    assert "Array.from({ length: 24 }" in source
+    assert '<div class="heat-cell"' in source
+    assert 'data-tooltip="${i}:00 · ${v}"' in source
+    assert "setLiveHtml(el" in source
+    loader = re.search(r"async function loadUsageSummary\(\)\s*\{.*?\n\}", app, re.S)
+    assert loader and loader.group(0).index("renderHeatmap(summary.hourly_histogram)") < loader.group(0).index("usageSummaryHasCostFields(summary)")
+
+
+def test_custom_selects_use_meaningful_i18n_notches_and_accessible_names():
+    html = HTML.read_text()
+    app = APP.read_text()
+    assert 'content: "SELECT"' not in html
+    assert 'class="select-notch" data-i18n="panel.usage.title"' in html
+    assert 'class="select-notch" data-i18n="profiles.sort_priority"' in html
+    assert "el.setAttribute('aria-label'" in app
