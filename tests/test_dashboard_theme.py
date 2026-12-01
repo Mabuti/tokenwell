@@ -182,7 +182,7 @@ def test_rail_and_button_padding_and_navigation_state():
     rail = re.search(r"\.rail-item\s*\{([^}]*)\}", html)
     base_button = re.search(r"\.btn\s*\{([^}]*)\}", html)
     assert rail and re.search(r"padding\s*:\s*4px\s+6px", rail.group(1))
-    assert "box-sizing: border-box" in rail.group(1) and "width: 56px" in rail.group(1)
+    assert "box-sizing: border-box" in rail.group(1) and "width: 72px" in rail.group(1)
     assert base_button
     padding = re.search(r"padding\s*:\s*(\d+(?:\.\d+)?px)\s+(\d+(?:\.\d+)?px)", base_button.group(1))
     assert padding and float(padding.group(1)[:-2]) >= 4 and float(padding.group(2)[:-2]) >= 6
@@ -192,7 +192,8 @@ def test_rail_and_button_padding_and_navigation_state():
     assert re.search(r"padding-inline\s*:\s*6px\s*;", minimum_padding.group(1))
     assert "padding-inline: 6px" in html and "!important" not in minimum_padding.group(1)
     label = re.search(r"\.rail-item-label\s*\{([^}]*)\}", html)
-    assert label and re.search(r"overflow-wrap\s*:\s*normal", label.group(1))
+    assert label and re.search(r"font-size\s*:\s*10px", label.group(1))
+    assert re.search(r"overflow-wrap\s*:\s*normal", label.group(1))
     assert re.search(r"hyphens\s*:\s*auto", label.group(1))
     assert 'lang="en"' in html and "document.documentElement?.setAttribute('lang', code)" in APP.read_text()
     assert 'class="rail-item active" aria-current="page"' in html
