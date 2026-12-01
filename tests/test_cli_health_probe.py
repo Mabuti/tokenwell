@@ -72,3 +72,23 @@ def test_health_with_non_ok_status_means_no_daemon(monkeypatch):
     monkeypatch.setattr(cli, "_loopback_urlopen", lambda *a, **k: Response(b'{"status":"starting","version":"1.2.3"}'))
     assert cli._running_version("127.0.0.1", 4317) is None
     assert cli._probe_health("127.0.0.1", 4317) is False
+
+
+def test_loopback_credential_calls_bypass_proxy_environment(monkeypatch):
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
+    seen = []
+
+    class Opener:
+        def open(self, request, timeout):
+            seen.append(request.full_url if hasattr(request, "full_url") else request)
+            url = seen[-1]
+            payload = b'{"token":"local-token"}' if "token" in url else b'{}'
+            return Response(payload)
+
+    monkeypatch.setattr(cli.urllib.request, "build_opener",
+                        lambda *handlers: (seen.append(handlers[0]) or Opener()))
+    assert cli._fetch_placeholder_token("127.0.0.1", 4317) == "local-token"
+    assert cli._fetch_session_token("127.0.0.1", 4317, "profile") == "local-token"
+    assert isinstance(seen[0], cli.urllib.request.ProxyHandler)
+    assert seen[0].proxies == {}
+    assert any("/api/session-token" in str(url) for url in seen)

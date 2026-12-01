@@ -23,15 +23,13 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes as wintypes
+import os
 from pathlib import Path
 
 from ..config import APP_DIR
+from .errors import CredentialNotFoundError, SecretStoreError
 
 SECRETS_DIR = APP_DIR / "secrets"
-
-
-class SecretStoreError(RuntimeError):
-    pass
 
 
 class _DATA_BLOB(ctypes.Structure):
@@ -90,7 +88,7 @@ def set_token(profile_id: str, token: str) -> None:
 def get_token(profile_id: str) -> str:
     path = _path_for(profile_id)
     if not path.exists():
-        raise SecretStoreError(f"No stored credential found for profile {profile_id!r}.")
+        raise CredentialNotFoundError(f"No stored credential found for profile {profile_id!r}.")
     return _unprotect(path.read_bytes()).decode("utf-8")
 
 
@@ -103,3 +101,15 @@ def has_token(profile_id: str) -> bool:
         return bool(get_token(profile_id))
     except Exception:
         return False
+
+
+def store_status() -> tuple[bool, str]:
+    try:
+        if not SECRETS_DIR.exists():
+            return True, "available"
+        if not os.access(SECRETS_DIR, os.R_OK | os.X_OK):
+            return False, "credentials directory is unreadable"
+        list(SECRETS_DIR.iterdir())
+    except OSError:
+        return False, "credentials directory is unreadable"
+    return True, "available"

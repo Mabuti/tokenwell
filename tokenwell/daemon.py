@@ -739,6 +739,8 @@ def _proxy_error_payload(result) -> tuple:
         # wording, so it is relayed RAW — invalid_request_error, no
         # [tokenwell] prefix.
         error_type = "invalid_request_error"
+    elif result.error == "credential_store_unavailable":
+        error_type = "api_error"
     elif result.status == 429:
         # An empty pool is THIS daemon out of accounts, not Anthropic being
         # overloaded, so it must not be dressed as provider overload: a client
@@ -899,7 +901,15 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
 
         if path == "/health":
-            self._send_json(200, {"status": "ok", "version": __version__})
+            payload = {"status": "ok", "version": __version__}
+            store_status = _gateway.cached_credential_store_status()
+            if store_status is not None:
+                checked_at = _gateway.credential_store_checked_at()
+                payload["credential_store"] = {"available": store_status[0] == "available",
+                                                "kind": store_status[0], "reason": store_status[1],
+                                                "checked_at": (datetime.fromtimestamp(checked_at, timezone.utc)
+                                                               .isoformat() if checked_at is not None else None)}
+            self._send_json(200, payload)
             return
 
         if (path.rstrip("/") or "/") in _VIEW_ROUTES:
@@ -2895,6 +2905,10 @@ def run_foreground(host: str = LOOPBACK_HOST, port: int = DEFAULT_PORT) -> None:
             file=sys.stderr,
         )
         raise
+    try:
+        _gateway.credential_store_status(force=True)
+    except Exception:
+        _LOGGER.exception("Credential store status probe failed")
     if config.MIGRATED_LEGACY_APP_DIR:
         try:
             daemon_installer.rewrite_service_paths_after_migration()

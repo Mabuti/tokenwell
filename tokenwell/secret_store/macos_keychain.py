@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import subprocess
 import logging
+import shutil
+from .errors import CredentialNotFoundError
 
 SERVICE_PREFIX = "tokenwell.oauth"
 LEGACY_SERVICE_PREFIX = "claude-unlimited.oauth"
@@ -38,8 +40,15 @@ def set_token(profile_id: str, token: str) -> None:
 def get_token(profile_id: str) -> str:
     try:
         return _get_service_token(_service(profile_id))
-    except subprocess.CalledProcessError:
-        token = _get_service_token(_legacy_service(profile_id))
+    except subprocess.CalledProcessError as primary_exc:
+        if primary_exc.returncode != 44:
+            raise
+        try:
+            token = _get_service_token(_legacy_service(profile_id))
+        except subprocess.CalledProcessError as exc:
+            if exc.returncode != 44:
+                raise
+            raise CredentialNotFoundError(f"No stored credential found for profile {profile_id!r}.") from exc
         try:
             set_token(profile_id, token)
         except Exception as exc:
@@ -58,6 +67,21 @@ def get_token(profile_id: str) -> str:
                         "-s", _legacy_service(profile_id)],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return token
+
+
+def store_status() -> tuple[bool, str]:
+    if shutil.which("security") is None:
+        return False, "security tool not installed"
+    try:
+        subprocess.run(["security", "default-keychain"], check=True, capture_output=True,
+                       text=True, timeout=3)
+    except subprocess.CalledProcessError:
+        return False, "default keychain cannot be used"
+    except (OSError, subprocess.TimeoutExpired):
+        # A hung metadata query is inconclusive; do not call a keychain
+        # unavailable unless the tool reports that directly.
+        return True, "available"
+    return True, "available"
 
 
 def _get_service_token(service: str) -> str:

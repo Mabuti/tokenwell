@@ -1049,6 +1049,9 @@ def test_a_credential_read_failure_is_a_503_not_a_429(pool_env, monkeypatch):
         def get_token(self, profile_id):
             raise RuntimeError("keychain locked")
 
+        def store_status_detail(self):
+            return "locked", "login keyring is locked"
+
     monkeypatch.setattr(gateway_module, "secret_store", LockedStore())
     gw = Gateway(transport=_no_transport)
 
@@ -1056,9 +1059,31 @@ def test_a_credential_read_failure_is_a_503_not_a_429(pool_env, monkeypatch):
     pinned = gw.handle("POST", "/v1/responses", _session("s1"), BODY, forced_profile_id="c1")
 
     for refused in (result, pinned):
-        _assert_refused_without_attempt(refused, up, status=503)
-        assert int(refused.headers["retry-after"]) >= 1
-    assert result.error == gateway_module.OPENAI_ERROR_CODEX_UNAVAILABLE
+        _assert_refused_without_attempt(refused, up, status=400)
+        assert "retry-after" not in refused.headers
+        assert "login keyring is locked and must be unlocked" in refused.error_detail
+    assert result.error == gateway_module.OPENAI_ERROR_BAD_REQUEST
+
+
+def test_store_outage_reason_is_in_openai_ingress_credential_error(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[_codex("c1")]))
+    up = Upstream(monkeypatch, {})
+
+    class UnreachableStore:
+        def get_token(self, _profile_id):
+            raise RuntimeError("backend failed")
+
+        def store_status_detail(self):
+            return "unreachable", "Secret Service not reachable (no session bus?)"
+
+    monkeypatch.setattr(gateway_module, "secret_store", UnreachableStore())
+    gw = Gateway(transport=_no_transport)
+    result = gw.handle("POST", "/v1/responses", _session("s1"), BODY)
+    assert result.status == 400
+    assert result.error == gateway_module.OPENAI_ERROR_BAD_REQUEST
+    assert "Secret Service not reachable" in result.error_detail
+    assert "retry-after" not in result.headers
+    assert up.requests == []
 
 
 # ---- F6/F7: in-flight accounting -----------------------------------------------------

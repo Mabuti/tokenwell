@@ -9,6 +9,17 @@ import tokenwell.daemon as daemon
 from tokenwell import placeholder_token
 from tokenwell.config import Pool, Profile, save_pool
 from tokenwell.upstream import UpstreamResponse
+from tokenwell.gateway import GatewayResult
+
+
+def test_credential_store_outage_is_an_anthropic_api_error():
+    result = GatewayResult(status=503, headers={"x-should-retry": "false"},
+                           body_chunks=None, profile_id=None,
+                           error="credential_store_unavailable", error_detail="keyring locked")
+    status, payload = daemon._proxy_error_payload(result)
+    assert status == 503
+    assert payload["error"]["type"] == "api_error"
+    assert payload["error"]["message"] == "keyring locked"
 
 
 class FakeConnection:

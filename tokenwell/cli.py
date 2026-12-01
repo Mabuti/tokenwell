@@ -75,10 +75,30 @@ def _run_tool(argv: list, **kw):
     return subprocess.run([exe, *argv[1:]], **kw)
 
 
-def _loopback_urlopen(url: str, timeout: float):
+def _loopback_urlopen(url, timeout: float):
     """Open a local daemon URL without consulting proxy environment settings."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     return opener.open(url, timeout=timeout)
+
+
+def _is_tokenwell_health_body(body) -> bool:
+    return (isinstance(body, dict) and body.get("status") == "ok"
+            and isinstance(body.get("version"), str) and bool(body["version"]))
+
+
+def _classify_health(host: str, port: int, timeout: float = 1.0) -> str:
+    """Reporting-only classifier; health helper contracts remain boolean/version."""
+    try:
+        with _loopback_urlopen(f"http://{host}:{port}/health", timeout=timeout) as resp:
+            try:
+                body = json.loads(resp.read())
+            except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+                return "other"
+            return "tokenwell" if _is_tokenwell_health_body(body) else "other"
+    except urllib.error.HTTPError:
+        return "other"
+    except _HEALTH_ERRORS:
+        return "nothing"
 
 
 _HEALTH_ERRORS = (urllib.error.URLError, TimeoutError, json.JSONDecodeError,
@@ -92,10 +112,18 @@ def _probe_health(host: str, port: int, timeout: float = 1.0) -> bool:
     try:
         with _loopback_urlopen(f"http://{host}:{port}/health", timeout=timeout) as resp:
             body = json.loads(resp.read())
-            return (isinstance(body, dict) and body.get("status") == "ok"
-                    and isinstance(body.get("version"), str) and bool(body["version"]))
+            return _is_tokenwell_health_body(body)
     except _HEALTH_ERRORS:
         return False
+
+
+def _health_payload(host: str, port: int, timeout: float = 1.0):
+    try:
+        with _loopback_urlopen(f"http://{host}:{port}/health", timeout=timeout) as resp:
+            body = json.loads(resp.read())
+            return body if _is_tokenwell_health_body(body) else None
+    except _HEALTH_ERRORS:
+        return None
 
 
 def _running_version(host: str, port: int, timeout: float = 1.0) -> Optional[str]:
@@ -108,8 +136,7 @@ def _running_version(host: str, port: int, timeout: float = 1.0) -> Optional[str
     try:
         with _loopback_urlopen(f"http://{host}:{port}/health", timeout=timeout) as resp:
             body = json.loads(resp.read())
-            if (isinstance(body, dict) and body.get("status") == "ok"
-                    and isinstance(body.get("version"), str) and body["version"]):
+            if _is_tokenwell_health_body(body):
                 return body["version"]
     except _HEALTH_ERRORS:
         pass
@@ -194,8 +221,9 @@ def _cli_launcher_status() -> _LauncherStatus:
     return _LauncherStatus(found, missing, cu, hint)
 
 
-def doctor(*, quiet: bool = False) -> int:
-    splash.show(port=resolve_port(None), quiet=quiet)
+def doctor(port: Optional[int] = None, *, quiet: bool = False) -> int:
+    port = resolve_port(port)
+    splash.show(port=port, quiet=quiet)
     _banner()
     ok = True
 
@@ -230,9 +258,14 @@ def doctor(*, quiet: bool = False) -> int:
     try:
         import tokenwell.secret_store as _ss
 
-        print(f"Secret store: OK — {_ss.BACKEND_NAME} backend loaded")
+        kind, reason = _ss.store_status_detail()
+        if kind == "available":
+            print(f"Credential store (this shell): available ({_ss.BACKEND_NAME})")
+        else:
+            print(f"Credential store (this shell): NOT available — {reason}")
+            ok = False
     except Exception as exc:
-        print(f"Secret store: MISSING — {exc}")
+        print(f"Credential store (this shell): state unknown — {exc}")
         ok = False
 
     ensure_app_dir()
@@ -262,7 +295,11 @@ def doctor(*, quiet: bool = False) -> int:
     elif not launchers.missing:
         print("CLI launchers: OK — tokenwell and cu both on PATH")
 
-    print("Live proxy: ready — rotation, credential substitution, and usage tracking active.")
+    health = _health_payload(LOOPBACK_HOST, port)
+    daemon_store = health.get("credential_store") if health else None
+    print("Live proxy: {} — rotation, credential substitution, and usage tracking {}.".format(
+        "ready" if ok and (not daemon_store or daemon_store.get("available")) else "not ready",
+        "active" if ok and (not daemon_store or daemon_store.get("available")) else "may be unavailable"))
 
     if hud_installer.is_supported():
         # Also the least surprising place to repair it: someone running
@@ -286,8 +323,35 @@ def doctor(*, quiet: bool = False) -> int:
     print(f"Desktop notifications: {'OK — ' + notif_via + ' found' if notif_ok else notif_via + ' not found on PATH — unavailable'}")
 
     service_status = daemon_installer.status()
-    health_version = _running_version(LOOPBACK_HOST, resolve_port(None), timeout=1.0)
-    print(f"Daemon /health: {'answering — version ' + health_version if health_version is not None else 'nothing answered'}")
+    health_version = _running_version(LOOPBACK_HOST, port, timeout=1.0)
+    health_state = ("answering" if health_version is not None else
+                    "something answered, but it is not a Tokenwell daemon"
+                    if _classify_health(LOOPBACK_HOST, port) == "other" else "nothing answered")
+    print(f"Daemon /health on port {port}: {health_state}"
+          + (f" — version {health_version}" if health_version is not None else ""))
+    try:
+        with _loopback_urlopen(f"http://{LOOPBACK_HOST}:{port}/health", timeout=1.0) as response:
+            daemon_health = json.loads(response.read())
+        daemon_store = daemon_health.get("credential_store")
+        if daemon_store is not None:
+            label = "available" if daemon_store.get("available") else f"NOT available — {daemon_store.get('reason', 'unknown')}"
+            checked_at = daemon_store.get("checked_at")
+            age = ""
+            if checked_at:
+                try:
+                    checked = datetime.fromisoformat(checked_at.replace("Z", "+00:00"))
+                    age = f" — checked {max(0, int((datetime.now(timezone.utc) - checked).total_seconds()))}s ago"
+                except (TypeError, ValueError):
+                    pass
+            print(f"Credential store (daemon): {label}{age}")
+            if not daemon_store.get("available"):
+                ok = False
+        else:
+            print("Credential store (daemon): not reported")
+    except Exception:
+        print("Credential store (daemon): not reported")
+    if sys.platform == "darwin":
+        print('macOS note: a locked Keychain may still report "available"; requests fail with the existing per-profile errors.')
     if service_status["installed"]:
         print(f"Background service: installed — {'running' if service_status['running'] else 'NOT running'}"
               + (f" (pid {service_status['pid']})" if service_status["pid"] else ""))
@@ -301,40 +365,47 @@ def doctor(*, quiet: bool = False) -> int:
     return 0 if ok else 1
 
 
-def status(port: int) -> int:
+def status(port: int, *, port_explicit: bool = False) -> int:
     _banner()
     s = daemon_installer.status()
     running_version = _running_version(LOOPBACK_HOST, port, timeout=1.0)
+    health_state = _classify_health(LOOPBACK_HOST, port) if running_version is None else "tokenwell"
+    doctor_cmd = f"tokenwell doctor --port {port}" if port_explicit else "tokenwell doctor"
     if not s["installed"]:
         if running_version is not None:
             print(f"A Tokenwell daemon (version {running_version}) is answering at http://{LOOPBACK_HOST}:{port}/, "
                   "though no background service is installed. Request success depends on accounts "
-                  "and stored credentials; run `tokenwell doctor`.")
+                  f"and stored credentials; run `{doctor_cmd}`.")
             if running_version != __version__:
-                print(f"Version {__version__} is installed; restart the daemon to pick it up.")
+                print(f"Package version {__version__} is installed; run `tokenwell restart` to pick it up.")
             return 0
-        print(f"Nothing answered /health on port {port}. " +
+        print((f"Something answered on port {port}, but it is not a Tokenwell daemon. "
+               if health_state == "other" else f"Nothing answered /health on port {port}. ") +
             "Not installed as a background service. Run `tokenwell install` to have "
             "it start automatically on login, or `tokenwell start` to run it in the "
             "foreground of this terminal for now.")
         return 0
     if s["running"]:
         if running_version is None:
-            print(f"Service reports running (pid {s['pid']}), but nothing answers /health on port {port} (still starting, wrong port, or hung).")
+            print(f"Service reports running (pid {s['pid']}), but "
+                  + (f"something answers port {port} but it is not a Tokenwell daemon. "
+                     if health_state == "other" else f"nothing answers /health on port {port}. ")
+                  + "Check the service logs, then run `tokenwell restart` if needed.")
         else:
             print(f"Installed and running — pid {s['pid']}. Version {running_version}. Dashboard: http://{LOOPBACK_HOST}:{port}/")
             if running_version != __version__:
-                print(f"Version {__version__} is installed; restart the daemon to pick it up.")
+                print(f"Package version {__version__} is installed; run `tokenwell restart` to pick it up.")
     else:
         if running_version is not None:
             print(f"A Tokenwell daemon (version {running_version}) is answering at http://{LOOPBACK_HOST}:{port}/, "
                   "but the service manager does not report it running. Request success depends on accounts "
-                  "and stored credentials; run `tokenwell doctor`.")
+                  f"and stored credentials; run `{doctor_cmd}`.")
             if running_version != __version__:
-                print(f"Version {__version__} is installed; restart the daemon to pick it up.")
+                print(f"Package version {__version__} is installed; run `tokenwell restart` to pick it up.")
         else:
-            print(f"Nothing answered /health on port {port}. Installed, but not currently running. "
-                  "Run `tokenwell service-start` to start it.")
+            print((f"Something answered on port {port}, but it is not a Tokenwell daemon. "
+                   if health_state == "other" else f"Nothing answered /health on port {port}. ")
+                  + "Installed, but not currently running. Run `tokenwell service-start` to start it.")
     return 0
 
 
@@ -383,14 +454,14 @@ def _request_models_refresh(host: str, port: int, timeout: float = 0.5) -> None:
     try:
         req = urllib.request.Request(
             f"http://{host}:{port}/api/models/refresh", data=b"", method="POST")
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _loopback_urlopen(req, timeout=timeout) as resp:
             resp.read()
     except Exception:
         pass
 
 
 def _fetch_placeholder_token(host: str, port: int, timeout: float = 2.0) -> str:
-    with urllib.request.urlopen(f"http://{host}:{port}/api/placeholder-token", timeout=timeout) as resp:
+    with _loopback_urlopen(f"http://{host}:{port}/api/placeholder-token", timeout=timeout) as resp:
         return json.loads(resp.read())["token"]
 
 
@@ -435,7 +506,7 @@ def _spawn_background_daemon(port: int) -> None:
 
 def _fetch_session_token(host: str, port: int, profile_id: str, timeout: float = 2.0) -> str:
     url = f"http://{host}:{port}/api/session-token?profile_id={urllib.parse.quote(profile_id)}"
-    with urllib.request.urlopen(url, timeout=timeout) as resp:
+    with _loopback_urlopen(url, timeout=timeout) as resp:
         return json.loads(resp.read())["token"]
 
 
@@ -443,7 +514,7 @@ def _fetch_distribute_token(host: str, port: int, timeout: float = 2.0) -> str:
     """A session token meaning "spread this session's branches across
     accounts" — the main agent and each subagent get their own pin."""
     url = f"http://{host}:{port}/api/session-token?mode=distribute"
-    with urllib.request.urlopen(url, timeout=timeout) as resp:
+    with _loopback_urlopen(url, timeout=timeout) as resp:
         return json.loads(resp.read())["token"]
 
 
@@ -714,7 +785,7 @@ def _fetch_parity_labels(host: str, port: int, token: str, timeout: float = 2.0)
         req = urllib.request.Request(
             f"http://{host}:{port}/v1/models",
             headers={"Authorization": f"Bearer {token}", "x-api-key": token})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _loopback_urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read())
         for entry in data.get("data", []):
             mid = entry.get("id")
@@ -1139,14 +1210,65 @@ def _ensure_daemon(port: int) -> bool:
     if _probe_health(LOOPBACK_HOST, port):
         return True
     print(f"Daemon isn't running on {LOOPBACK_HOST}:{port} yet — starting it now…")
+    if sys.platform == "linux":
+        try:
+            daemon_installer.import_display_environment()
+        except Exception:
+            pass
+        try:
+            service = daemon_installer.status()
+        except Exception:
+            service = {"installed": False, "running": False, "manager_reachable": False}
+        if service.get("manager_reachable", True) is False:
+            print("Warning: starting outside the service manager.", file=sys.stderr)
+        elif service.get("installed"):
+            if service.get("running"):
+                # A running service with no health response may be starting,
+                # hung, or serving a different port. Never start/restart or
+                # spawn over it here.
+                for _ in range(30):
+                    if _probe_health(LOOPBACK_HOST, port):
+                        return True
+                    time.sleep(0.2)
+                print("Service manager reports daemon running, but /health did not answer. "
+                      "Check the service logs and run `tokenwell status`.", file=sys.stderr)
+                return False
+            else:
+                try:
+                    # daemon_installer.start() is a restart, so call only after status() reports not running.
+                    daemon_installer.start()
+                    for _ in range(30):
+                        if _probe_health(LOOPBACK_HOST, port):
+                            print("Started the installed service.")
+                            return True
+                        time.sleep(0.2)
+                    print(f"Installed service did not answer /health on port {port} within 6s.", file=sys.stderr)
+                    return False
+                except Exception as exc:
+                    print(f"Could not start the installed service: {exc}", file=sys.stderr)
+                    return False
     try:
+        try:
+            import tokenwell.secret_store as _ss
+            kind, reason = _ss.store_status_detail()
+            if kind == "locked":
+                print("Warning: login keyring is locked and must be unlocked before the daemon can read credentials.", file=sys.stderr)
+            elif kind == "unreachable":
+                print(f"Warning: credential store unavailable ({reason}); daemon started without a session bus stays unable to read credentials until restarted with `tokenwell restart` after the session is up.", file=sys.stderr)
+            elif kind != "available":
+                print("Warning: credential store state is unknown.", file=sys.stderr)
+        except Exception as exc:
+            print(f"Warning: credential store state is unknown ({exc}).", file=sys.stderr)
         _spawn_background_daemon(port)
     except OSError as exc:
         print(f"Could not start the daemon: {exc}", file=sys.stderr)
         return False
     for _ in range(30):
         if _probe_health(LOOPBACK_HOST, port):
-            print("Started (not installed for auto-start — run `tokenwell install` for that).")
+            if sys.platform == "linux" and service.get("installed") and service.get("manager_reachable") is False:
+                print("Started outside the service manager because it is unreachable.")
+            else:
+                print("Started (not installed for auto-start — run `tokenwell install` for that).")
             return True
         time.sleep(0.2)
     print(f"Daemon didn't come up on {LOOPBACK_HOST}:{port} within 6s — "
@@ -2430,7 +2552,7 @@ def _prime_via_daemon(profile_id: str, port: int = DEFAULT_PORT, timeout: float 
     it. Silent and best-effort: no daemon running, or an unreachable account,
     just means the Dashboard fills in on first real use."""
     try:
-        with urllib.request.urlopen(f"http://{LOOPBACK_HOST}:{port}/api/status", timeout=2.0) as resp:
+        with _loopback_urlopen(f"http://{LOOPBACK_HOST}:{port}/api/status", timeout=2.0) as resp:
             token = json.loads(resp.read()).get("csrf_token")
         if not token:
             return
@@ -2439,7 +2561,7 @@ def _prime_via_daemon(profile_id: str, port: int = DEFAULT_PORT, timeout: float 
             data=b"{}", method="POST",
             headers={"Content-Type": "application/json", "X-CSRF-Token": token},
         )
-        urllib.request.urlopen(req, timeout=timeout).read()
+        _loopback_urlopen(req, timeout=timeout).read()
     except Exception:  # noqa: BLE001 - priming never blocks adding an account
         return
 
@@ -2449,7 +2571,7 @@ def _fetch_live_profiles(host: str, port: int, timeout: float = 2.0) -> Optional
     None if it isn't reachable, so reauth() can fall back to listing every
     OAuth Profile from config instead of blocking."""
     try:
-        with urllib.request.urlopen(f"http://{host}:{port}/api/profiles", timeout=timeout) as resp:
+        with _loopback_urlopen(f"http://{host}:{port}/api/profiles", timeout=timeout) as resp:
             return json.loads(resp.read())["profiles"]
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, KeyError):
         return None
@@ -2823,6 +2945,8 @@ def main(argv=None) -> int:
     status_p.add_argument("--port", type=int, default=None,
                           help="daemon port (resolution: flag > TOKENWELL_PORT > settings > default)")
     doctor_p = sub.add_parser("doctor", help="verify installation and configuration")
+    doctor_p.add_argument("--port", type=int, default=None,
+                          help="daemon port (resolution: flag > TOKENWELL_PORT > settings > default)")
     doctor_p.add_argument("--quiet", action="store_true", default=argparse.SUPPRESS,
                           help="suppress the interactive launch mark")
     sub.add_parser("add-account", aliases=["ac"],
@@ -2905,9 +3029,9 @@ def main(argv=None) -> int:
     if args.cmd == "start":
         return start(_resolve_port_or_exit(args.port), quiet=args.quiet)
     if args.cmd == "status":
-        return status(_resolve_port_or_exit(args.port))
+        return status(_resolve_port_or_exit(args.port), port_explicit=args.port is not None)
     if args.cmd == "doctor":
-        return doctor(quiet=args.quiet)
+        return doctor(_resolve_port_or_exit(args.port), quiet=args.quiet)
     if args.cmd in ("add-account", "ac"):
         return add_account()
     if args.cmd in ("add-codex-account", "aca"):

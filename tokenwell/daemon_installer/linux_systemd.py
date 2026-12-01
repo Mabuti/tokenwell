@@ -17,6 +17,7 @@ import shlex
 import shutil
 import subprocess
 import logging
+import os
 from pathlib import Path
 
 from ..config import APP_DIR
@@ -118,6 +119,7 @@ def _unit_contents(port: int) -> str:
         # Without this, stdout is block-buffered and the journal lags a whole
         # run — the log is only useful if it is written as it happens.
         "Environment=PYTHONUNBUFFERED=1\n"
+        "PassEnvironment=DISPLAY WAYLAND_DISPLAY\n"
         f"ExecStart={exec_start}\n"
         "Restart=on-failure\n"
         "RestartSec=2\n"
@@ -188,6 +190,7 @@ def install(port: int) -> None:
     # call crash.
     probe = _run_systemctl("is-system-running")  # raises DaemonInstallerError if no systemctl
     del probe  # return code is irrelevant; we only needed it not to raise
+    import_display_environment()
 
     old_present = LEGACY_UNIT_PATH.exists()
     old_enabled = False
@@ -280,6 +283,16 @@ def install(port: int) -> None:
     _enable_linger()
 
 
+def import_display_environment() -> None:
+    """Pass caller display variables into the systemd user manager, best-effort."""
+    names = [name for name in ("DISPLAY", "WAYLAND_DISPLAY") if os.environ.get(name)]
+    if names:
+        try:
+            _run_systemctl("import-environment", *names)
+        except Exception:
+            pass
+
+
 def uninstall() -> None:
     for unit in (UNIT_NAME, LEGACY_UNIT_NAME):
         _run_systemctl("disable", "--now", unit)  # ignore failure: fine if it wasn't enabled/running
@@ -309,9 +322,16 @@ def status() -> dict:
     except DaemonInstallerError:
         # systemd disappeared but the unit file is still on disk — report
         # not-running rather than crashing the caller.
-        return {"installed": True, "running": False, "pid": None}
+        return {"installed": True, "running": False, "pid": None, "manager_reachable": False}
     if result.returncode != 0:
-        return {"installed": True, "running": False, "pid": None}
+        diagnostic = (result.stderr or result.stdout or "").lower()
+        unreachable = any(marker in diagnostic for marker in (
+            "failed to connect to bus", "no medium found", "not been booted with systemd",
+        ))
+        result_state = {"installed": True, "running": False, "pid": None}
+        if unreachable:
+            result_state["manager_reachable"] = False
+        return result_state
 
     props = {}
     for line in result.stdout.splitlines():
@@ -330,9 +350,11 @@ def status() -> dict:
 
 
 def start() -> None:
+    # Restart-not-start: `start` is used by the public CLI to pick up changed
+    # configuration even when the unit is already active.
     if not is_installed():
         raise DaemonInstallerError("Not installed — run `tokenwell install` first.")
-    result = _run_systemctl("restart", UNIT_NAME)  # restart, not start: idempotent either way, matches launchd's kickstart -k
+    result = _run_systemctl("restart", UNIT_NAME)
     if result.returncode != 0:
         raise DaemonInstallerError(f"systemctl --user restart failed: {(result.stderr or result.stdout).strip()}")
 

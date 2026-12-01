@@ -1536,7 +1536,7 @@ def test_model_listing_and_picker_honor_independent_profile_pins(
     assert entry["display_name"] == f"{expected_name} · {expected_effort}"
 
     # Exercise CLI parsing of the actual gateway response, with no network.
-    monkeypatch.setattr(cli.urllib.request, "urlopen", lambda *a, **kw: io.BytesIO(body))
+    monkeypatch.setattr(cli, "_loopback_urlopen", lambda *a, **kw: io.BytesIO(body))
     for tier in cli._MODEL_TIER_IDS:
         for suffix in ("", "_NAME", "_DESCRIPTION"):
             monkeypatch.delenv(f"ANTHROPIC_DEFAULT_{tier}_MODEL{suffix}", raising=False)

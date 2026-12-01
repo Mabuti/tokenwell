@@ -15,6 +15,16 @@ written through the `secret-tool` CLI (package `libsecret-tools`). This needs a 
 D-Bus session and an *unlocked* keyring collection; if either is missing, every token
 lookup blocks or fails.
 
+Tokenwell classifies store checks as **available**, **locked**, or
+**unreachable**. A locked keyring fails only the current request; unlock it and
+retry. An unreachable store latches requests with an outage response and the
+daemon re-probes every 10 seconds, recovering within about 10 seconds after
+the store responds as available or locked. Secret lookups (including the
+legacy-name migration lookup) wait up to 30 seconds when `DISPLAY` or
+`WAYLAND_DISPLAY` is set, so a desktop unlock prompt can be answered. Without
+either variable, each lookup is bounded to 5 seconds because no prompt can
+appear.
+
 The fix below also needs `systemd --user`. On WSL that is not on by default: set
 `systemd=true` under `[boot]` in `/etc/wsl.conf` and restart the distro (`wsl --shutdown`
 from Windows). Without it the installer falls back to a session-only daemon and none of
@@ -27,19 +37,14 @@ After a reboot (or, on a real desktop, sometimes after a suspend/resume), you ma
 - an **"Unlock Login Keyring"** dialog appearing repeatedly, or never appearing at all
   on a headless/WSL session where nothing can show it;
 - the dashboard stuck on **"Loading…"**;
-- every request failing with something like
-  `429 … every configured account is exhausted or cooling down`;
-- and, confusingly, running `tokenwell reauth` reports **"No OAuth Profile
-  currently needs re-authentication"** — while every request still 429s.
+- requests failing with **HTTP 503**, a credential-store error that names the
+  reason, and says this is not a quota problem.
 
-Read that last line for what it is: **nothing is actually exhausted.** The daemon
-cannot reach its own credential store, and it currently reports that failure the same
-way it reports a normal rate-limit cooldown, so accounts cycle
-`eligible → cooldown → eligible` forever instead of being marked as needing
-re-auth. `reauth` only acts on accounts already marked `auth_invalid`, so it has
-nothing to do and says so truthfully. This is a known defect in how the failure is
-classified, tracked for a fix — until it lands, treat "every account exhausted"
-immediately after a reboot as a locked-keyring symptom first, not a quota problem.
+**This is a credential-store problem, not exhausted quota.** Run `tokenwell doctor`
+to see the credential-store status in the shell and the daemon's latest check, including
+its reason and age. Follow the repair steps below. If the daemon was started outside your
+user session, run `tokenwell restart` after fixing the keyring so it inherits the session's
+Secret Service connection.
 
 ## Why it happens on WSL specifically
 
@@ -113,8 +118,8 @@ was_active=0
 if systemctl --user is-active --quiet tokenwell.service; then
   was_active=1; systemctl --user stop tokenwell.service
 fi
-# Retry loop: even with the daemon stopped, a straggling secret-tool (an orphan
-# of the daemon's polling) can D-Bus-activate a competing gnome-keyring in the
+# Retry loop: even with the daemon stopped, a straggling secret-tool lookup can
+# D-Bus-activate a competing gnome-keyring in the
 # gap between our pkill and our launch, and it loads the keyring LOCKED and
 # wins the name. So after launching, insist on BOTH: collection unlocked AND
 # exactly one keyring daemon. Re-roll the window if not. Measured.
@@ -151,9 +156,9 @@ A few details worth understanding, not just copying:
   line, including the command line of the shell that is running this very script — an
   unanchored pattern that happens to match your own invocation kills your own shell.
 - **The daemon is stopped *before* gnome-keyring is touched, and started again only
-  after the unlock is verified.** The daemon polls `secret-tool` continuously; if
-  gnome-keyring is killed and restarted while the daemon is still running, the daemon's
-  own polling can D-Bus-activate a *second*, locked instance of the keyring daemon
+  after the unlock is verified.** If gnome-keyring is killed and restarted while
+  requests or the daemon's 10-second outage re-probe are touching Secret Service,
+  they can D-Bus-activate a *second*, locked instance of the keyring daemon
   within about a second, and that instance wins the `org.freedesktop.secrets` bus name
   — so you end up locked again immediately, and it looks like the unlock never worked.
   Stop → fix → verify → start, in that order, every time.
@@ -172,8 +177,8 @@ A few details worth understanding, not just copying:
   `RemainAfterExit` oneshot stays active after its first run — so after boot, `Wants=`
   never fires it again. Running the script as `ExecStartPre` re-checks on every start;
   it exits immediately when nothing is wrong.
-- **The verify-and-retry loop** exists because a straggling `secret-tool` — an orphan of
-  the daemon's polling — can D-Bus-activate a competing keyring in the gap between the
+- **The verify-and-retry loop** exists because a straggling `secret-tool` lookup can
+  D-Bus-activate a competing keyring in the gap between the
   `pkill` and our launch, even with the daemon stopped. The competitor loads the keyring
   locked and wins the name. So the script insists on *both* `Locked=false` *and* exactly
   one keyring daemon, and re-rolls the window up to three times otherwise. Reproduced.
@@ -214,8 +219,8 @@ Save as `~/.config/systemd/user/tokenwell.service.d/keyring.conf`:
 
 ```ini
 # Drop-in: survives `tokenwell install`/updates regenerating the main
-# unit file. Start only after the login keyring is unlocked, or every request
-# 429s with a misleading "exhausted" message.
+# unit file. Start only after the login keyring is unlocked, or requests fail
+# with a credential-store error.
 [Unit]
 After=tokenwell-keyring-unlock.service
 Wants=tokenwell-keyring-unlock.service
@@ -226,11 +231,18 @@ Wants=tokenwell-keyring-unlock.service
 # immediately when already unlocked.
 [Service]
 # Leading "-": a failed unlock is logged and IGNORED, so the daemon still starts
-# (and 429s, as before) instead of crash-looping. Without the "-", the daemon
+# (and returns credential-store errors) instead of crash-looping. Without the "-", the daemon
 # unit's Restart=on-failure + StartLimitIntervalSec=0 would re-run this every 2s
 # forever on a wrong password.
 ExecStartPre=-%h/.local/bin/tokenwell-keyring-unlock
 ```
+
+The generated `tokenwell.service` also passes `DISPLAY` and `WAYLAND_DISPLAY`
+from the systemd user manager to the daemon. `tokenwell install` and a CLI
+start import whichever of those variables exist in the caller's environment
+into that manager before starting the service. This lets the daemon's
+30-second keyring prompt window reach the desktop when one is available; the
+import is best-effort on headless or bus-less sessions.
 
 A **drop-in** (a `.d/` directory next to the unit's own filename, holding one or more
 `.conf` files) is systemd's mechanism for adding directives to a unit without editing
@@ -352,11 +364,10 @@ Two things *won't* rescue you here, and it's worth knowing why before you try th
   token only into the keyring — never back into that file. So that file is a one-shot
   recovery at best: it works only if the account has never refreshed since it was
   added, and goes stale the moment it has.
-- **`tokenwell reauth` will not help until the profile is marked
-  `auth_invalid`.** As covered above, a missing/locked credential currently surfaces
-  as an ordinary cooldown, not as `auth_invalid` — so `reauth` has nothing to act on
-  and will (truthfully, unhelpfully) report that nothing needs re-authentication.
-  Don't wait on it; go straight to re-adding the accounts.
+- **`tokenwell reauth` does not repair a locked or unreachable store.** Those
+  conditions return a store error without changing profile state. Unlock or restore
+  Secret Service first; missing credentials with an available store follow the
+  ordinary per-profile unavailable path.
 
 ## Security note
 

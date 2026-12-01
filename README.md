@@ -323,12 +323,18 @@ the service wasn't registered and step 3 has nothing to attach to. Check
 `tokenwell install` before going on.
 
 The dashboard usually won't open by itself under WSL (no `xdg-open` on a stock distro) —
-open the printed URL in a Windows browser. And read `doctor`'s "Secret store: OK" narrowly: it means the
-backend imports, not that a keyring is running. Step 3 is still required.
+open the printed URL in a Windows browser. `tokenwell doctor` reports
+credential-store status in this shell and, when reachable, the daemon's last
+cached check; it does not read or display any stored credential. Use
+`tokenwell doctor --port N` when the daemon is configured on a non-default port.
 
 **3. Make the keyring unlock itself.** Credentials live in the Linux Secret Service, and
-after every reboot the login keyring comes up locked — which looks like every account
-being exhausted (see [Troubleshooting](#troubleshooting)). Follow
+after every reboot the login keyring may be unavailable to a daemon started
+outside the user session — the daemon now reports this as a credential-store
+error instead of a quota error. A failed request returns HTTP 503 with the
+credential-store reason, and `tokenwell doctor` shows the shell and daemon store
+status. If the daemon was started outside your session, run `tokenwell restart`
+after fixing the keyring (see [Troubleshooting](#troubleshooting)). Follow
 [`docs/linux-keyring.md`](docs/linux-keyring.md) end to end: it creates the keyring on
 first run, installs the unlock script, the unit that runs it before the daemon, and the
 drop-in that re-checks on every daemon start, and shows how to test it short of a reboot.
@@ -342,7 +348,9 @@ code in the terminal.
 If a "Choose password for new keyring" dialog (or similar) appears when you run
 `add-account`, cancel it and go back to step 3 — the keyring doesn't exist yet, and a
 password typed into that dialog is one nothing can supply at boot. After your next
-reboot, every account will look exhausted (see [Troubleshooting](#troubleshooting)).
+reboot, requests can return a credential-store error until the keyring is unlocked.
+Unreachable stores are rechecked every 10 seconds and recover within about 10 seconds
+after Secret Service responds (see [Troubleshooting](#troubleshooting)).
 
 **Updating:** From a checkout, `git pull` then `./install.sh` again —
 `tokenwell restart` on its own only restarts the code that's already installed.
@@ -1366,8 +1374,12 @@ tokenwell status
 tokenwell doctor
 ```
 
+On macOS, the credential-store check can report `available` while Keychain is locked. In that case, requests fail with the existing per-profile errors; unlock Keychain and retry.
+
 If it's installed but stopped: `tokenwell service-start`. Logs are in
 `~/.tokenwell/logs/`.
+
+Credential-store checks have three outcomes: available, locked, or unreachable. Locked means the login keyring must be unlocked; that request fails without cooling or rotating the account. Unreachable means the daemon cannot reach the store; it latches the outage and retries every 10 seconds. After the store recovers, requests resume within about 10 seconds. Linux and WSL secret lookups wait up to 30 seconds when `DISPLAY` or `WAYLAND_DISPLAY` is set (to allow an unlock prompt), and 5 seconds without a display.
 </details>
 
 <details>
@@ -1408,14 +1420,16 @@ is installed, **Settings → Port** does the restart and the unit rewrite for yo
 </details>
 
 <details>
-<summary><b>After a reboot, every request fails "exhausted" and <code>cu reauth</code> says nothing needs re-auth (Linux / WSL)</b></summary>
+<summary><b>After a reboot, requests report a credential-store error (Linux / WSL)</b></summary>
 <br>
 
 On Linux and WSL the usual cause is that the login keyring is locked and nothing unlocked
-it at sign-in, so the daemon can't read its tokens. It treats that as the accounts cooling
-down, not as an auth problem — which is why `reauth` finds nothing to do. Fix:
-[`docs/linux-keyring.md`](docs/linux-keyring.md). Stop the daemon before restarting the
-keyring, or it can come back locked again.
+it at sign-in, so the daemon can't read its tokens. The request returns HTTP 503 with a
+credential-store error naming the reason; this is not a quota problem. Run
+`tokenwell doctor` to see the shell and daemon store status. Follow
+[`docs/linux-keyring.md`](docs/linux-keyring.md) to fix the keyring. Stop the daemon before
+restarting the keyring, or it can come back locked again; if the daemon was started outside
+your user session, run `tokenwell restart` after fixing it.
 </details>
 
 <details>

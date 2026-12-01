@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
+from tokenwell.secret_store import CredentialNotFoundError
 from tokenwell.secret_store import windows_dpapi as backend
 
 
@@ -45,7 +46,7 @@ def test_set_token_writes_through_protect_not_bare_plaintext():
 
 
 def test_get_token_raises_when_no_file_stored():
-    with pytest.raises(backend.SecretStoreError):
+    with pytest.raises(CredentialNotFoundError):
         backend.get_token("never-stored")
 
 

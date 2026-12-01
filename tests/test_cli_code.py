@@ -49,6 +49,27 @@ def test_configured_claude_launcher_args_are_honoured_without_no_launcher_args(
     assert argv[-2:] == ["--model", "opus"]
 
 
+@pytest.mark.parametrize("kind,expected", [
+    ("locked", "login keyring is locked and must be unlocked"),
+    ("unreachable", "no session bus"),
+    ("mystery", "credential store state is unknown"),
+])
+def test_code_spawn_warning_uses_typed_shell_probe(monkeypatch, capsys, kind, expected):
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+    health = iter([False, True])
+    monkeypatch.setattr(cli, "_probe_health", lambda _host, _port: next(health))
+    monkeypatch.setattr(cli.daemon_installer, "status",
+                        lambda: {"installed": False, "running": False,
+                                 "manager_reachable": False})
+    monkeypatch.setattr(cli.daemon_installer, "import_display_environment", lambda: None)
+    monkeypatch.setattr(cli, "_spawn_background_daemon", lambda _port: None)
+    monkeypatch.setattr("tokenwell.secret_store.store_status_detail",
+                        lambda: (kind, "Secret Service not reachable (no session bus?)"), raising=False)
+
+    assert cli._ensure_daemon(4317) is True
+    assert expected in capsys.readouterr().err
+
+
 def test_code_no_launcher_args_drops_configured_args_and_status_line(
         monkeypatch, code_launch_env):
     save_pool(_configured_claude_pool())
