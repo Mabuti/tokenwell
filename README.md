@@ -1133,15 +1133,16 @@ the old `CapacityWidget.app`, the name it had before, keeping your saved positio
   recent-use grace is separate from the five-minute agent count, and several accounts can be lit
   at once. Each account has **two rings**: the outer one is the 5-hour window — green, then amber,
   then red as it nears the switch threshold, the same bands as the Dashboard's bars — and the
-  thinner inner one is the weekly window, blue until 90% and red from there. An account whose
-  provider reports only one window gets a single ring.
+  thinner inner one is the weekly window, teal until 90% and red from there. Both windows use
+  square-tick rings; while an account serves a request, an amber square orbits the outer ring.
+  An account whose provider reports only one window gets a single ring.
 - The number under each account names its window with a small subscript (`5h` or `w`). An
   account that needs re-authentication shows **Reauth** in red instead.
 - The logo in the middle takes the colour you gave the account on the Profiles page.
 - An **API-key** account has no plan windows, so its tile shows the **estimated total cost** so
   far instead (at list rates). If you set a token cap, the ring shows how much of it is used.
-- A first launch starts it **always on top**, **Large**, with **Liquid Glass** where macOS has it
-  (Dark otherwise). Anything you change in the cog menu is kept.
+- A first launch starts it **always on top**, **Large**, and **Dark**. Anything you change in
+  the cog menu is kept.
 - It refreshes every 5 seconds (every 2 while the pointer is over it).
 - Hover a profile for its detail card: plan, usage windows, reset times, today's spend, and a
   session line — the number of agents and sessions routed through branch pinning (Claude
@@ -1158,11 +1159,8 @@ the old `CapacityWidget.app`, the name it had before, keeping your saved positio
   to choose whether its percentage shows the **5-hour** or the **weekly** window (**Percentage
   shows**). The choice is remembered per profile; a window the provider does not report is greyed
   out, and the detail card marks the meter the percentage is showing.
-- The cog appears on hover: size, orientation, background and transparency. Background is
-  **Dark**, **Light**, or — on macOS 26 and later — **Liquid Glass**, which follows the system
-  appearance: light glass with dark text on a light desktop, dark glass on a dark one. With
-  *Reduce transparency* turned on in System Settings, Liquid Glass falls back to the frosted
-  background in whichever direction it resolved. On a light dock the usage colours, the
+- The cog appears on hover: size, orientation and theme (**Dark** or **Light**). On a light
+  dock the usage colours, the
   provider marks and the percentages darken so they still read against white.
 - Closed it? Reopen from the dashboard — the button directly above the language selector.
 
@@ -1606,4 +1604,4 @@ MIT (<a href="tokenwell/static/vendor/LICENSE">license</a>).</sub>
 If this saves you a session, <a href="https://ko-fi.com/devdock">buy me a coffee</a> ☕
 </div>
 
-Dashboard typography uses JetBrains Mono v2.304, distributed under the SIL Open Font License; see `tokenwell/static/vendor/OFL.txt`.
+Dashboard typography uses JetBrains Mono v2.304, distributed under the SIL Open Font License; the HUD bundles the same font. See `tokenwell/static/vendor/OFL.txt`.
