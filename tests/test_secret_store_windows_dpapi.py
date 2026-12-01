@@ -71,3 +71,13 @@ def test_has_token_true_after_set():
          patch.object(backend, "_unprotect", side_effect=_fake_unprotect):
         backend.set_token("profile-1", "secret-token")
         assert backend.has_token("profile-1") is True
+
+
+def test_get_token_permission_error_is_store_error(monkeypatch):
+    from tokenwell.secret_store import SecretStoreError
+    def denied(_path):
+        raise PermissionError("access denied")
+    monkeypatch.setattr(type(backend._path_for("profile-1")), "read_bytes", denied)
+    monkeypatch.setattr(type(backend._path_for("profile-1")), "exists", lambda _path: True)
+    with pytest.raises(SecretStoreError):
+        backend.get_token("profile-1")

@@ -19,8 +19,12 @@ Tokenwell classifies store checks as **available**, **locked**, or
 **unreachable**. A locked keyring fails only the current request; unlock it and
 retry. An unreachable store latches requests with an outage response and the
 daemon re-probes every 10 seconds, recovering within about 10 seconds after
-the store responds as available or locked. Secret lookups (including the
-legacy-name migration lookup) wait up to 30 seconds when `DISPLAY` or
+the store responds as available or locked. While the outage latch is set, about
+once a minute the daemon also tries a real credential read, one enabled account
+at a time in rotation. A clean "no credential stored" answer counts as the store
+responding; that read can delay the next 10 s re-probe by up to one lookup
+timeout. Secret lookups (including the legacy-name migration lookup) wait up to
+30 seconds when `DISPLAY` or
 `WAYLAND_DISPLAY` is set, so a desktop unlock prompt can be answered. Without
 either variable, each lookup is bounded to 5 seconds because no prompt can
 appear.
