@@ -258,6 +258,33 @@ def test_busiest_hours_source_uses_24_cell_template():
     assert "setLiveHtml(el" in source
 
 
+def test_profile_meter_columns_wrap_without_crossing_and_model_share_prints_once():
+    html = HTML.read_text()
+    app = APP.read_text()
+    assert ".p-bars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr))" in html
+    assert ".bar-group { min-width: 0; }" in html
+    assert ".p-card .ascii-progress { display: block; white-space: normal; overflow-wrap: anywhere;" in html
+    assert ".profiles.cells-view .p-bars { grid-template-columns: minmax(0, 1fr); }" in html
+    model_row = re.search(r"modelSplit\.map\(\(m, i\) => \{.*?\n      \}\)\.join\(''\)", app, re.S)
+    assert model_row and "}]</span>" in model_row.group(0)
+    assert "}] ${m.percent}%</span>" not in model_row.group(0)
+
+
+def test_dark_busiest_hours_lowest_step_contrasts_with_panel():
+    dark, _, _ = _tokens()
+    app = APP.read_text()
+    renderer = re.search(r"function renderHeatmap\(hourly\)\s*\{.*?\n\}", app, re.S)
+    assert renderer and "0.25 + intensity * 0.65" in renderer.group(0)
+
+    def mix(foreground, background, alpha):
+        f = [int(foreground[i:i + 2], 16) for i in (1, 3, 5)]
+        b = [int(background[i:i + 2], 16) for i in (1, 3, 5)]
+        return "#" + "".join(f"{round(x * alpha + y * (1 - alpha)):02X}" for x, y in zip(f, b))
+
+    lowest = mix(dark["--second"], dark["--bg-panel"], .25)
+    assert _contrast(lowest, dark["--bg-panel"]) >= 1.3
+
+
 def test_custom_selects_use_meaningful_i18n_notches_and_accessible_names():
     html = HTML.read_text()
     app = APP.read_text()

@@ -317,9 +317,9 @@
     .plan-badge.max { animation: none; background-position: 40% 50%; }
   }
 
-  .p-bars { display: flex; gap: 20px; position: relative; flex-wrap: wrap; }
-  .bar-group { flex: 1; min-width: 140px; }
-  .bar-label-row { display: flex; justify-content: space-between; font-size: var(--fs-micro); color: var(--text-dim); margin-bottom: 4px; }
+  .p-bars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; position: relative; }
+  .bar-group { min-width: 0; }
+  .bar-label-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 6px; min-width: 0; font-size: var(--fs-micro); color: var(--text-dim); margin-bottom: 4px; }
   .bar-label-row .mono-num { color: var(--text); font-weight: 600; }
   /* The right-hand reset label rides in the same row as the bar's own
      name — truncate rather than wrap so a far-out "resets Tue 8:00 PM"
@@ -342,9 +342,8 @@
 
   .p-foot { display: flex; align-items: center; gap: 12px; margin-top: 14px; font-size: var(--fs-micro); color: var(--text-faint); position: relative; flex-wrap: wrap; }
   .p-foot .mono-num { color: var(--text-dim); }
-  .p-card .bar-label-row { flex-wrap: wrap; }
-  .p-card .bar-reset { white-space: normal; overflow: visible; text-overflow: clip; }
-  .p-card .ascii-progress { overflow: visible; text-overflow: clip; }
+  .p-card .bar-reset { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; margin-left: 0; }
+  .p-card .ascii-progress { display: block; white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; }
   .p-foot-spacer { flex: 1; }
   .toggle { width: 30px; height: 17px; border-radius: var(--radius); background: var(--good); position: relative; cursor: pointer; flex-shrink: 0; }
   .toggle.off { background: var(--chip-off); }
@@ -1174,7 +1173,7 @@
     .overview-right .chart-total { overflow-wrap: anywhere; }
     .overview-left .stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .profiles.cells-view { grid-template-columns: minmax(0, 1fr); }
-    .profiles.cells-view .p-bars { flex-direction: column; }
+    .profiles.cells-view .p-bars { grid-template-columns: minmax(0, 1fr); }
     .profiles.cells-view .bar-group { min-width: 0; width: 100%; }
     .p-card::before { max-width: calc(100% - 18px); white-space: normal; overflow-wrap: anywhere; }
   }
@@ -1212,7 +1211,7 @@
   .bar-cell .ascii-progress { display: block; }
   .rune-meter { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
   .rune-meter .bar-threshold-tag { color: var(--text-dim); font-size: var(--fs-micro); }
-  .model-row .ascii-progress { flex: 1; min-width: 0; overflow: hidden; }
+  .model-row .ascii-progress { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
   .stats-r .top { display: flex; gap: 6px; min-width: 0; }
   .stats-r .top b { display: flex; align-items: baseline; flex: 1; min-width: 0; overflow: hidden; font-weight: 600; }
   .stats-r .top b .stats-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }

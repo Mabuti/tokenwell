@@ -2840,7 +2840,7 @@ function renderModelSplit(modelSplit) {
         return `<div class="model-row">
           <span class="model-dot${i >= MODEL_COLOR_TOKENS.length ? ` patterned pattern-${Math.floor(i / MODEL_COLOR_TOKENS.length) % 3}` : ''}" style="--series-color:${color};background:${color}"></span>
           <span class="model-name leader-name">${esc(m.model)}</span>
-          <span class="ascii-progress${i >= MODEL_COLOR_TOKENS.length ? ` patterned pattern-${Math.floor(i / MODEL_COLOR_TOKENS.length) % 3}` : ''}" role="progressbar" aria-label="${esc(m.model)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0, Math.min(100, m.percent))}" data-tooltip="${tip}" style="--meter-fill:${color}">[${'#'.repeat(Math.round(Math.max(0, Math.min(100, m.percent)) / 10))}${'.'.repeat(10 - Math.round(Math.max(0, Math.min(100, m.percent)) / 10))}] ${m.percent}%</span>
+          <span class="ascii-progress${i >= MODEL_COLOR_TOKENS.length ? ` patterned pattern-${Math.floor(i / MODEL_COLOR_TOKENS.length) % 3}` : ''}" role="progressbar" aria-label="${esc(m.model)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.max(0, Math.min(100, m.percent))}" data-tooltip="${tip}" style="--meter-fill:${color}">[${'#'.repeat(Math.round(Math.max(0, Math.min(100, m.percent)) / 10))}${'.'.repeat(10 - Math.round(Math.max(0, Math.min(100, m.percent)) / 10))}]</span>
           <span class="model-pct mono-num">${valueText(m)}</span>
         </div>`;
       }).join(''));
@@ -2886,7 +2886,7 @@ function renderHeatmap(hourly) {
   const max = Math.max(1, ...values);
   setLiveHtml(el, values.map((v, i) => {
     const intensity = v / max;
-    const alpha = (0.12 + intensity * 0.78).toFixed(2);
+    const alpha = (0.25 + intensity * 0.65).toFixed(2);
     return `<div class="heat-cell" style="background:color-mix(in srgb,var(--second) ${alpha * 100}%,transparent);animation-delay:${i * 12}ms" data-tooltip="${i}:00 · ${v}"></div>`;
   }).join(''));
 }
