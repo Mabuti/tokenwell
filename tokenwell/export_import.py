@@ -129,7 +129,7 @@ def build_export_bundle(
                 cred = secret_store.get_token(p.id)
             except Exception as exc:
                 raise ExportImportError(f"Could not read credential for {p.name!r} from Keychain: {exc}") from exc
-            exported.append(asdict(ExportedProfile(
+            exported_item = asdict(ExportedProfile(
                 name=p.name, kind=p.kind, base_url=p.base_url, auth_mode=p.auth_mode,
                 priority=p.priority, switch_threshold=p.switch_threshold, enabled=p.enabled,
                 automatic=p.automatic, default_model=p.default_model, force_model=p.force_model,
@@ -141,7 +141,9 @@ def build_export_bundle(
                 codex_user_id=p.codex_user_id,
                 forced_for_subagents=p.forced_for_subagents,
                 leave_on_fable_limit=p.leave_on_fable_limit,
-            )))
+            ))
+            exported_item["id"] = p.id
+            exported.append(exported_item)
         payload["profiles"] = exported
 
     if include_settings:
@@ -262,6 +264,7 @@ def apply_import(
 
     config_existed = CONFIG_FILE.exists()
     incoming = None
+    imported_rotation_pools = None
     if import_settings and parsed.settings is not None:
         # Validate all settings before any profile or credential writes.
         # A bundle is a file from somewhere else, and settings carry
@@ -275,6 +278,7 @@ def apply_import(
         # chose to send.
         incoming = {k: v for k, v in parsed.settings.items()
                     if k in Settings.__dataclass_fields__ and k not in _MACHINE_LOCAL_SETTINGS}
+        imported_rotation_pools = incoming.pop("rotation_pools", None)
         # Omission preserves an existing table. Explicit empty/null parity,
         # or omission on a fresh install, retains legacy concrete efforts.
         if (("model_parity" not in incoming and not config_existed)
@@ -284,6 +288,7 @@ def apply_import(
         incoming = validated_settings_changes(incoming)
 
     parity_changed = False
+    imported_id_map = {}
 
     def load_import_pool():
         # Called under CONFIG_LOCK before each save. Profile-only imports
@@ -324,6 +329,7 @@ def apply_import(
         # load_pool() per item still sees every earlier item's already-saved
         # effect, so cross-item matching within one bundle is unaffected.
         for item in parsed.profiles:
+            source_id = item.get("id")
             item_uuid = item.get("account_uuid")
             item_org_uuid = item.get("org_uuid")
             item_organization_type = item.get("organization_type")
@@ -438,6 +444,8 @@ def apply_import(
                     continue
 
             if existing is not None:
+                if source_id:
+                    imported_id_map[source_id] = existing.id
                 # "Use imported version" means the whole Profile, not only
                 # its credential: every bundle field below is applied, not
                 # just the stored token.
@@ -485,6 +493,8 @@ def apply_import(
                 forced_for_subagents=bool(item.get("forced_for_subagents", False)),
                 leave_on_fable_limit=item.get("leave_on_fable_limit") is True,
             )
+            if source_id:
+                imported_id_map[source_id] = new_profile.id
             secret_store.set_token(new_profile.id, item["credential"])
             with CONFIG_LOCK:
                 pool = load_import_pool()
@@ -510,6 +520,15 @@ def apply_import(
             # about what writing settings means.
             previous_parity = pool.settings.model_parity
             pool.settings = replace(pool.settings, **incoming)
+            if imported_rotation_pools is not None:
+                remapped = {}
+                for tool, item in imported_rotation_pools.items():
+                    remapped[tool] = {"strategy": item.get("strategy", "fill_first"),
+                                      "order": [imported_id_map[pid] for pid in item.get("order", [])
+                                                if pid in imported_id_map]}
+                from .config import _validated_rotation_pools
+                pool.settings = replace(pool.settings, rotation_pools=
+                                        _validated_rotation_pools(remapped, pool.profiles))
             save_pool(pool)
             parity_changed |= pool.settings.model_parity != previous_parity
         result["settings_applied"] = True

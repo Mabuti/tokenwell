@@ -1444,6 +1444,7 @@ class Gateway:
         # "Take over" — held until another Take Over or until the Profile
         # stops being ELIGIBLE (see _manual_choice).
         self._manual_profile_id: Optional[str] = None
+        self._manual_codex_profile_id: Optional[str] = None
         # One credential-check worker at a time (see _schedule_credential_checks).
         self._credential_check_running = False
         self._in_flight_since: dict[str, float] = {}
@@ -1773,7 +1774,7 @@ class Gateway:
                 restored_state = restored.pop("state", state)
                 restored_runtime = ProfileRuntime(
                     profile_id=p.id, priority=p.priority, switch_threshold=p.switch_threshold,
-                    automatic=p.automatic, kind=p.kind,
+                    automatic=p.id in (pool.settings.rotation_pools or {}).get("claude", {}).get("order", []), kind=p.kind,
                     state=restored_state,
                     credential_seen=p.credential_updated_at,
                     may_spend_credits=_may_spend_credits(p, pool.settings),
@@ -1874,7 +1875,7 @@ class Gateway:
                     new_state = ProfileState.EXHAUSTED
                 self._runtime[p.id] = ProfileRuntime(
                     profile_id=p.id, priority=p.priority, switch_threshold=p.switch_threshold,
-                    automatic=p.automatic, state=new_state, kind=p.kind,
+                    automatic=p.id in (pool.settings.rotation_pools or {}).get("claude", {}).get("order", []), state=new_state, kind=p.kind,
                     last_usage_percent=rt.last_usage_percent, cooldown_until=rt.cooldown_until,
                     resets_at=rt.resets_at,
                     no_5h_window=rt.no_5h_window,
@@ -3053,7 +3054,12 @@ class Gateway:
                             # router.choose() on a view whose sticky pointer
                             # is THIS ingress's own, with every non-codex
                             # Profile excluded.
-                            view = replace(snapshot, current_profile_id=self._openai_ingress_profile_id)
+                            codex_order = (pool.settings.rotation_pools or {}).get("codex", {}).get("order", [])
+                            codex_rank = {pid: i for i, pid in enumerate(codex_order)}
+                            view = replace(snapshot, current_profile_id=self._openai_ingress_profile_id,
+                                           profiles=[replace(rt, automatic=rt.profile_id in codex_rank,
+                                                             priority=codex_rank.get(rt.profile_id, rt.priority))
+                                                     for rt in snapshot.profiles])
                             decision = choose(view, now, exclude=not_codex | attempted)
                             chosen_id, reason = decision.profile_id, decision.reason
                     if chosen_id is None and not last_resort_used:
@@ -3463,7 +3469,7 @@ class Gateway:
 
         Like _manual_choice on the Claude side, a takeover whose codex Profile
         is no longer ELIGIBLE is cleared, so it can never strand the pool."""
-        manual = self._manual_profile_id
+        manual = self._manual_codex_profile_id
         if manual is None:
             return None
         profile = pool.get(manual)
@@ -3471,7 +3477,7 @@ class Gateway:
             return None
         rt = self._runtime.get(manual)
         if not profile.enabled or rt is None or rt.state != ProfileState.ELIGIBLE:
-            self._manual_profile_id = None
+            self._manual_codex_profile_id = None
             return None
         if manual in attempted:
             return None
@@ -3509,7 +3515,8 @@ class Gateway:
             rt = self._runtime.get(profile.id)
             if rt is None or rt.state != ProfileState.COOLDOWN:
                 continue
-            if not (rt.automatic or profile.id in (self._openai_ingress_profile_id, self._manual_profile_id)):
+            if not (profile.id in (pool.settings.rotation_pools or {}).get("codex", {}).get("order", [])
+                    or profile.id in (self._openai_ingress_profile_id, self._manual_codex_profile_id)):
                 continue
             ends = rt.cooldown_until or datetime.min.replace(tzinfo=timezone.utc)
             if best is None or ends < best[0]:
@@ -3600,8 +3607,8 @@ class Gateway:
             # Accounts rotation could hand this request to at all.
             candidates = [rt for rt in runtimes
                           if rt.state not in (ProfileState.AUTH_INVALID, ProfileState.DISABLED)
-                          and (rt.automatic or rt.profile_id in (self._openai_ingress_profile_id,
-                                                                  self._manual_profile_id))]
+                          and (rt.profile_id in (pool.settings.rotation_pools or {}).get("codex", {}).get("order", []) or rt.profile_id in (self._openai_ingress_profile_id,
+                                                                  self._manual_codex_profile_id))]
             cooling = [rt for rt in candidates if rt.state == ProfileState.COOLDOWN]
             spent = [rt for rt in candidates if rt.state in (ProfileState.EXHAUSTED, ProfileState.DRAINING)]
             if not enabled:
@@ -3916,7 +3923,7 @@ class Gateway:
                 load_pool().settings)
         return refreshed.access_token
 
-    def force_active(self, profile_id: str) -> bool:
+    def force_active(self, profile_id: str, tool: Optional[str] = None) -> bool:
         """The Dashboard's "Take over" action: immediately makes this
         Profile the active one for the next request, bypassing normal
         priority/threshold/rotation selection. Resets its live state to
@@ -3936,6 +3943,9 @@ class Gateway:
             profile = pool.get(profile_id)
             if profile is None or not profile.enabled:
                 return False
+            tool = tool or ("codex" if profile.kind == "codex" else "claude")
+            if tool not in ("claude", "codex"):
+                return False
             snapshot = self._sync_snapshot(pool)
             self._runtime = {rt.profile_id: rt for rt in snapshot.profiles}
             rt = self._runtime.get(profile_id)
@@ -3943,15 +3953,21 @@ class Gateway:
                 return False
             self._runtime[profile_id] = replace(rt, state=ProfileState.ELIGIBLE,
                                                   cooldown_until=None, resets_at=None)
-            previous_profile_id = self._current_profile_id
-            self._current_profile_id = profile_id
+            previous_profile_id = self._current_profile_id if tool == "claude" else self._openai_ingress_profile_id
+            if tool == "claude":
+                self._current_profile_id = profile_id
+            else:
+                self._openai_ingress_profile_id = profile_id
             # Hold it against concurrent traffic. The shared pointer alone is
             # not enough: with hundreds of requests in flight, ones that had
             # already picked another account finish and set the pointer back,
             # so a Take Over during a burst flapped between accounts within
             # the same second. The override stands until the user takes over
             # something else, or this Profile stops being usable.
-            self._manual_profile_id = profile_id
+            if tool == "claude":
+                self._manual_profile_id = profile_id
+            else:
+                self._manual_codex_profile_id = profile_id
             # Take Over is an explicit "I'm on THIS one now" — clear the
             # profile it moved away from so it doesn't keep showing "Used now"
             # for the rest of its grace window (in_flight_ids()), exactly as a
@@ -4552,7 +4568,7 @@ class Gateway:
     def _branch_modes_apply(self, pool: Pool, distribute: bool, is_subagent: bool) -> bool:
         """Whether any per-branch routing mode could route this request — the
         same conditions _branch_decision() checks before falling through."""
-        return bool(distribute or pool.settings.distribute_sessions_default
+        return bool(distribute or (pool.settings.rotation_pools or {}).get("claude", {}).get("strategy") == "rotate"
                     or (is_subagent and self._forced_subagent_profile(pool) is not None))
 
     @staticmethod
@@ -4676,7 +4692,7 @@ class Gateway:
         # can only turn distribution on, so a session that asked for it still
         # gets it while the setting is off. Read per request (the pool is
         # already loaded), so toggling it takes effect without a restart.
-        distribute = distribute or pool.settings.distribute_sessions_default
+        distribute = distribute or (pool.settings.rotation_pools or {}).get("claude", {}).get("strategy") == "rotate"
         forced_profile = self._forced_subagent_profile(pool) if is_subagent else None
         if key is None or not (distribute or app_pinned or forced_profile is not None):
             return self._manual_choice(pool, snapshot, now, fit)

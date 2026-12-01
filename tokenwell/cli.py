@@ -2035,13 +2035,18 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
         # Same defensive shape as code(): a config that can't be read reads as
         # "no profiles", which the checks below already treat as "nothing to
         # route through" rather than crashing.
+        pool = None
         enabled_profiles = []
 
-    codex_profiles = [p for p in enabled_profiles if p.kind == "codex"]
+    codex_order = (pool.settings.rotation_pools or {}).get("codex", {}).get("order", []) if enabled_profiles else []
+    codex_by_id = {p.id: p for p in enabled_profiles if p.kind == "codex"}
+    all_codex_profiles = list(codex_by_id.values())
+    codex_profiles = [codex_by_id[pid] for pid in codex_order if pid in codex_by_id]
+    codex_picker_profiles = codex_profiles + [p for p in all_codex_profiles if p.id not in set(codex_order)]
 
     forced_profile = None
     if profile_arg:
-        forced_profile = _match_profile(codex_profiles, profile_arg)
+        forced_profile = _match_profile(all_codex_profiles, profile_arg)
         if forced_profile is None:
             non_codex_match = _match_profile(enabled_profiles, profile_arg)
             if non_codex_match is not None and non_codex_match.kind != "codex":
@@ -2053,15 +2058,14 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
                     print("Available: " + ", ".join(p.name for p in codex_profiles), file=sys.stderr)
             return 1
     elif not codex_profiles:
-        print("No enabled Codex/ChatGPT account in the pool. Add one with "
-              "`cu add-codex-account`, or enable one in the dashboard.", file=sys.stderr)
+        print("No account in the Codex CLI rotation pool can serve. Add accounts in Settings -> Rotation pools.", file=sys.stderr)
         return 1
     elif len(codex_profiles) > 1 and sys.stdin.isatty():
         # Short timeout deliberately, same reasoning as code(): the picker
         # must never stall on an unreachable daemon.
         live_profiles = _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
         try:
-            forced_profile = _prompt_profile_choice(codex_profiles, live_profiles)
+            forced_profile = _prompt_profile_choice(codex_picker_profiles, live_profiles)
         except (KeyboardInterrupt, EOFError):
             print("\nCancelled.", file=sys.stderr)
             return 1
@@ -2142,11 +2146,16 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
     try:
         pool = load_pool()
         enabled_profiles = pool.enabled_profiles()
+        all_enabled_profiles = enabled_profiles
         # Settings → "Balance sessions and subagents across accounts" makes --distribute the default.
         # The daemon enforces this on its own (gateway._branch_decision reads
         # the same setting), but the CLI has to know too: otherwise the picker
         # below would pin the session and quietly override it.
-        distribute = distribute or pool.settings.distribute_sessions_default
+        claude_order = pool.settings.rotation_pools["claude"]["order"]
+        by_id = {p.id: p for p in enabled_profiles}
+        pool_profiles = [by_id[pid] for pid in claude_order if pid in by_id]
+        picker_profiles = pool_profiles + [p for p in all_enabled_profiles if p.id not in set(claude_order)]
+        distribute = distribute or pool.settings.rotation_pools["claude"]["strategy"] == "rotate"
     except Exception:
         # `pool` must still be bound: everything below this block reads it, and
         # a NameError here would turn "your config could not be read" into a
@@ -2154,26 +2163,32 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
         # the conservative default.
         pool = None
         enabled_profiles = []
+        all_enabled_profiles = []
+        pool_profiles = []
+        picker_profiles = []
 
     if profile_arg:
-        forced_profile = _match_profile(enabled_profiles, profile_arg)
+        forced_profile = _match_profile(all_enabled_profiles, profile_arg)
         if forced_profile is None:
             print(f"No enabled profile matches --profile {profile_arg!r}.", file=sys.stderr)
-            if enabled_profiles:
-                print("Available: " + ", ".join(p.name for p in enabled_profiles), file=sys.stderr)
+            if all_enabled_profiles:
+                print("Available: " + ", ".join(p.name for p in all_enabled_profiles), file=sys.stderr)
             return 1
+    elif not pool_profiles:
+        print("No account in the Claude Code rotation pool can serve. Add accounts in Settings -> Rotation pools.", file=sys.stderr)
+        return 1
     elif distribute:
         # --distribute already answered "which account?" — with "all of them,
         # one per branch". Prompting would pin the session and silently undo
         # the flag.
         pass
-    elif len(enabled_profiles) > 1 and sys.stdin.isatty():
+    elif len(picker_profiles) > 1 and sys.stdin.isatty():
         # Short timeout deliberately: this is the interactive launch path,
         # and an unreachable daemon must not stall the picker — it just
         # renders bare names (see _fetch_live_profiles' own None fallback).
         live_profiles = _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
         try:
-            forced_profile = _prompt_profile_choice(enabled_profiles, live_profiles)
+            forced_profile = _prompt_profile_choice(picker_profiles, live_profiles)
         except (KeyboardInterrupt, EOFError):
             print("\nCancelled.", file=sys.stderr)
             return 1

@@ -551,10 +551,8 @@ def _profile_to_public_dict(p, runtime=None, usage=None, in_use_now=False) -> di
         "kind": p.kind,
         "base_url": p.base_url,
         "auth_mode": p.auth_mode,
-        "priority": p.priority,
         "switch_threshold": p.switch_threshold,
         "enabled": p.enabled,
-        "automatic": p.automatic,
         "default_model": p.default_model,
         "force_model": p.force_model,
         "monthly_budget_cap": p.monthly_budget_cap,
@@ -1097,6 +1095,9 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 # entry added at runtime shows up with no daemon.py edit
                 # (plan §3.1) — a literal list here would defeat that.
                 "launcher_kinds": [asdict(lk) for lk in config.LAUNCHER_KINDS],
+                "rotation_pool_allowed_kinds": config.ROTATION_POOL_ALLOWED_KINDS,
+                "take_over": {"claude": _gateway._manual_profile_id,
+                              "codex": _gateway._manual_codex_profile_id},
                 # The port this daemon is ACTUALLY listening on right now,
                 # which is not always settings.port: port 0 resolves to an
                 # OS-assigned one (tests), and a just-changed setting only
@@ -1559,7 +1560,17 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json(400, {"error": "disabled",
                                        "message": "Enable this Profile first — Take over doesn't re-enable it."})
                 return
-            _gateway.force_active(profile_id)
+            try:
+                body = self._read_json_body()
+                tool = body.get("tool", "codex" if profile.kind == "codex" else "claude")
+                if tool not in config.ROTATION_POOL_ALLOWED_KINDS:
+                    raise ValueError("tool must be claude or codex")
+                if profile.kind not in config.ROTATION_POOL_ALLOWED_KINDS[tool]:
+                    raise ValueError(f"Profile kind {profile.kind!r} cannot serve {tool}")
+            except (ValueError, TypeError) as exc:
+                self._send_json(400, {"error": "bad_request", "message": str(exc)})
+                return
+            _gateway.force_active(profile_id, tool=tool)
             runtime_map = _gateway.runtime_snapshot()
             self._send_json(200, {"profile": _profile_to_public_dict(profile, runtime_map.get(profile_id))})
             return
@@ -2289,6 +2300,8 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         if path == "/api/settings":
             try:
                 body = self._read_json_body()
+                if {"priority", "automatic"} & set(body):
+                    raise ValueError("priority and automatic are retired; change settings.rotation_pools instead")
                 s = update_settings(**body)
                 if "model_parity" in body:
                     from . import openai_bridge
