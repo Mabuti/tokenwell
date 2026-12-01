@@ -8,6 +8,15 @@ HTML = ROOT / "tokenwell/static/index.html"
 APP = ROOT / "tokenwell/static/app.js"
 CHARTS = ROOT / "tokenwell/static/vendor/charts.css"
 PROFILES = ROOT / "tokenwell/profiles.py"
+LOGO_START = "<!-- BRAND LOGO EXEMPT START -->"
+LOGO_END = "<!-- BRAND LOGO EXEMPT END -->"
+
+
+def _without_brand_logo(source):
+    assert source.count(LOGO_START) == 1 and source.count(LOGO_END) == 1
+    start = source.index(LOGO_START)
+    end = source.index(LOGO_END, start) + len(LOGO_END)
+    return source[:start] + source[end:]
 
 
 def _tokens():
@@ -45,6 +54,8 @@ def test_required_theme_contrast():
 def test_no_nonzero_border_radius():
     for path in (HTML, APP, CHARTS):
         source = path.read_text()
+        if path == HTML:
+            source = _without_brand_logo(source)
         for match in re.finditer(r"border-radius\s*:\s*([^;}]+)", source, re.I):
             value = match.group(1).strip()
             assert value in {"0", "0px", "0%", "0em", "0rem", "0 !important", "0px !important"}, (path, value)
@@ -63,6 +74,7 @@ def test_colors_are_tokens_or_provider_identity():
         source = path.read_text()
         if path == HTML:
             source = source[:token_block.start()] + source[token_block.end():]
+            source = _without_brand_logo(source)
         if path == APP:
             source = re.sub(r"const TAG_COLORS\s*=\s*\[[^]]*\]", "", source)
         colors = set(re.findall(r"#[0-9a-fA-F]{3,8}\b", source))
@@ -127,3 +139,16 @@ def test_activity_loader_is_wired_to_activity_view():
     assert "api(`/api/activity?${activityQueryParams()}`)" in app
     assert "if (view === 'activity') { renderActivityFilters(); loadActivity(); }" in app
     assert "if (!el.querySelector('.activity-row[data-id]') || prefersReducedMotion())" in app
+
+
+def test_rail_uses_accessible_animated_logo_with_reduced_motion_support():
+    html = HTML.read_text()
+    logo = re.search(r"<!-- BRAND LOGO EXEMPT START -->(.*?)<!-- BRAND LOGO EXEMPT END -->", html, re.S)
+    assert logo
+    markup = logo.group(1)
+    assert '<title id="logo-title">Tokenwell</title>' in markup
+    assert 'role="img" aria-labelledby="logo-title"' in markup
+    assert "@media (prefers-reduced-motion: reduce)" in markup
+    assert ".logo-coin, .logo-trail, .logo-ripple { animation: none; opacity: 1; transform: none; }" in markup
+    assert ".logo-spark { animation: none; opacity: 0; }" in markup
+    assert "animation: logo-rise 2.6s ease-out infinite" in markup
