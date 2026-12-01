@@ -302,7 +302,7 @@ translation path yet.
 
 ## Rotation rules
 
-- Requests go to the enabled Profile with the **lowest priority number**.
+- Requests use the first available enabled Profile in the selected tool rotation pool. Pool order and the fill-first/rotate strategy are configured in Settings → Rotation pools.
 - It stays there — *sticky* — until it crosses its `switch_threshold` or hits a real quota
   limit.
 - A brief rate limit is a cooldown, never a state change away from eligible.

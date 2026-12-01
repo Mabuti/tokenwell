@@ -261,7 +261,7 @@
   .p-icon.has-tag svg { width: 16px; height: 16px; }
   .p-icon-lg.has-tag { color: var(--tag-ink, var(--text)); background: var(--tag-color); }
   /* An explicit tag color always wins over the provider accent below, the
-     same priority order tag-color has over any kind-based default. */
+     same the tag-color precedence over a kind-based default. */
   .p-icon.kind-codex:not(.has-tag) { color: var(--codex); background: var(--codex-soft); }
   .p-icon-lg.kind-codex:not(.has-tag) { color: var(--codex); background: var(--codex-soft); }
   .p-icon.kind-claude:not(.has-tag) { color: var(--claude); background: var(--claude-soft); }
@@ -269,12 +269,6 @@
   .p-name { font-size: var(--fs-body); font-weight: 700; }
   .p-kind { font-size: var(--fs-micro); color: var(--text-faint); margin-left: 2px; }
   .p-status-word { font-size: var(--fs-micro); font-weight: 700; margin-left: auto; padding: 2px 7px; border-radius: var(--radius); white-space: nowrap; }
-  /* A ranked chip (ascending-bars icon + bare number, no "P" prefix) so it
-     reads as position in a list rather than ticket severity; the tooltip
-     spells out "rotation order". */
-  .p-priority { font-size: var(--fs-micro); color: var(--text-faint); display: inline-flex; align-items: center;
-                 gap: 3px; background: var(--bg-panel-alt); padding: 2px 6px 2px 5px; border-radius: var(--radius); }
-  .p-priority-icon { width: 9px; height: 9px; flex-shrink: 0; }
   .p-disabled-badge { font-size: var(--fs-micro); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
                        color: var(--text-faint); background: var(--bg-panel-alt); padding: 2px 7px; border-radius: var(--radius); margin-left: auto; }
   .mono-num { font-family: var(--font); }
@@ -875,17 +869,15 @@
   .filter-chip.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
 
   .table { background: var(--bg-panel); border: var(--border-width) solid var(--border); border-radius: var(--radius); overflow: hidden; }
-  .table-head { display: grid; grid-template-columns: 30px 1.8fr 1.2fr 1.2fr 110px 76px 90px; gap: 12px; padding: 12px 18px;
+  .table-head { display: grid; grid-template-columns: 1.8fr 1.2fr 1.2fr 110px 90px; gap: 12px; padding: 12px 18px;
                 font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint);
                 border-bottom: var(--border-width) solid var(--border); }
-  .row { display: grid; grid-template-columns: 30px 1.8fr 1.2fr 1.2fr 110px 76px 90px; gap: 12px; align-items: center;
+  .row { display: grid; grid-template-columns: 1.8fr 1.2fr 1.2fr 110px 90px; gap: 12px; align-items: center;
          padding: 14px 18px; border-bottom: var(--border-width) solid var(--border-soft); animation: fade-up 350ms ease-out both;
          border: var(--border-width) solid transparent; }
   .row.has-tag { border-color: var(--tag-color); }
   .row:last-child { border-bottom: none; }
   .row.dim { opacity: 0.55; }
-  .row.drag-over { border: var(--border-width) solid var(--accent); }
-  .row.dragging { opacity: 0.4; }
   .drag-handle { color: var(--text-faint); cursor: grab; display: flex; align-items: center; }
   .drag-handle svg { width: 14px; height: 14px; }
   .row-name-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -937,9 +929,6 @@
                      padding: 5px 10px; border-radius: var(--radius); background: var(--bg-panel-alt); color: var(--text);
                      border: var(--border-width) solid var(--border); cursor: pointer; }
   .threshold-chip svg { width: 10px; height: 10px; color: var(--text-faint); }
-  .priority-cell { display: flex; align-items: center; gap: 6px; font-size: var(--fs-body); font-weight: 700; }
-  .priority-num { width: 22px; height: 22px; border-radius: var(--radius); background: var(--bg-panel-alt); display: flex;
-                  align-items: center; justify-content: center; font-size: 11px; }
   .row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 
   /* ---- file dropzone ---- */
@@ -1199,7 +1188,7 @@
   .p-card:hover .p-name, .p-card:hover .p-kind, .p-card:hover .p-foot,
   .p-card:hover .bar-label-row > span, .p-card:hover .bar-usage-tag, .p-card:hover .bar-threshold-tag { color: var(--bg) !important; }
   .p-card:hover .ascii-progress { color: var(--bg) !important; }
-  .p-card:hover :is(.p-status-word, .p-disabled-badge, .plan-badge, .used-now-pill, .credits-pill, .p-priority, .toggle) { background: var(--bg-panel) !important; color: var(--text) !important; }
+  .p-card:hover :is(.p-status-word, .p-disabled-badge, .plan-badge, .used-now-pill, .credits-pill, .toggle) { background: var(--bg-panel) !important; color: var(--text) !important; }
   .status-pill::before, .status-tag.good::before, .status-tag.bad::before, .p-status-word.good::before,
   .p-status-word.bad::before { content: "■ "; color: currentColor; }
   .warn-tag::before, .p-status-word.warn::before, .status-tag.warn::before { content: "▲ "; color: var(--warn); }
@@ -1623,21 +1612,19 @@
         <div class="filter-chip" data-status-filter="enabled" data-i18n="profiles.filter_enabled">Enabled</div>
         <div class="filter-chip" data-status-filter="disabled" data-i18n="profiles.filter_disabled">Disabled</div>
       </div>
-      <div class="select-input" id="profileSortSelect" data-value="priority">
-        <span class="select-notch" data-i18n="profiles.sort_priority">Priority</span>
-        <span class="select-value" data-i18n="profiles.sort_priority">Priority</span>
+      <div class="select-input" id="profileSortSelect" data-value="name">
+        <span class="select-notch" data-i18n="profiles.sort_name">Name</span>
+        <span class="select-value" data-i18n="profiles.sort_name">Name</span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
       </div>
     </div>
 
     <div class="table">
       <div class="table-head">
-        <span></span>
         <span data-i18n="profiles.col_profile">Profile</span>
         <span data-i18n="profiles.col_usage_1">5h / Tokens</span>
         <span data-i18n="profiles.col_usage_2">7d / Cost</span>
         <span data-i18n="modal.add_profile.threshold_label">Switch threshold</span>
-        <span data-i18n="modal.add_profile.priority_label">Priority</span>
         <span></span>
       </div>
       <div id="profilesTableBody"><div class="empty" data-i18n="empty.loading">Loading…</div></div>
@@ -1792,6 +1779,10 @@
       </div>
       <div class="section-body" id="launcherRows"></div>
     </div>
+    <div data-sgroup="routing" class="section" id="rotationPoolsSection">
+      <div class="section-head"><div class="section-title" data-i18n="settings.pools.title">Rotation pools</div><div class="section-sub" data-i18n="settings.pools.sub">Choose accounts and order for each tool</div></div>
+      <div class="section-body" id="rotationPoolCards"></div>
+    </div>
 
     <div data-sgroup="routing" class="section">
       <div class="section-head">
@@ -1810,7 +1801,7 @@
         <div class="field-row">
           <div class="field-text">
             <div class="field-title" data-i18n="settings.routing.return_label">Go back to your first-choice account when it's free</div>
-            <div class="field-sub" data-i18n="settings.routing.return_sub">After a switch, return to the highest-priority account that can serve — but only once nothing has been sent for ten minutes, so no session is moved mid-task. Off by default.</div>
+            <div class="field-sub" data-i18n="settings.routing.return_sub">After a switch, return to the first available account in this tool’s pool — but only once nothing has been sent for ten minutes, so no session is moved mid-task. Off by default.</div>
           </div>
           <div class="toggle off" id="returnPreferredToggle" data-field="return_to_preferred"><div class="toggle-knob"></div></div>
         </div>
@@ -1823,7 +1814,7 @@
           <div class="toggle off" id="fableLimitAllToggle" data-field="fable_limit_all_profiles"><div class="toggle-knob"></div></div>
         </div>
         <div class="routing-explainer">
-          <div data-i18n="settings.routing.explainer">A Claude Code session is not one caller: the agent you type at (the "main agent") and every subagent it spawns send their own requests. Normally they all share one account, chosen by rotation. Turn this on and each new agent goes to the account with the fewest agents active in the last 5 minutes (an open response or recent activity), across all your sessions — ties go to your priority order, then to the least-used account. Over time this spreads your usage across accounts instead of draining one first.</div>
+          <div data-i18n="settings.routing.explainer">A Claude Code session is not one caller: the main agent and every subagent send their own requests. With balancing on, each new agent goes to the account with the fewest agents active in the last 5 minutes; ties follow the Claude Code pool order, then the least-used account. This spreads usage instead of draining one account first.</div>
           <div class="routing-when" data-i18n="settings.routing.when">Balancing happens when an agent starts — a new session, or a new subagent. Each branch stays on its account until that account reaches its switch threshold or a usage limit, becomes unavailable, the branch has had no new request for an hour, or a request gets a transient 429 and another account can take the branch. An open response does not reset the hour, so the next request can move the branch while the old response is still open. It spreads by how many agents have been active on each account in the last 5 minutes (an open response or recent activity), not by usage percentage, so usage evens out roughly rather than exactly.</div>
           <div class="routing-example">
             <div class="routing-example-title" data-i18n="settings.routing.example_off_title">Setting OFF (default) — one account at a time</div>
@@ -2422,7 +2413,7 @@
           </tr>
           <tr>
             <td data-i18n="help.routing.r_default_how">Nothing set (default)</td>
-            <td data-i18n="help.routing.r_default">Normal rotation: every agent shares the account with the lowest priority number, until it hits its threshold or runs out, then all of them move to the next one.</td>
+            <td data-i18n="help.routing.r_default">Normal rotation follows the tool’s pool order and strategy. Fill first keeps using the first available account until it is used up, then moves to the next.</td>
           </tr>
         </table>
         <div class="field-sub" data-i18n="help.routing.context1m_note">Context size: several Claude models hold a million tokens, but Claude Code drops to 200K whenever it is pointed at anything other than Anthropic's own address — including this daemon. For a Claude or Anthropic-API account that caution is unnecessary, so cu code asks for the full window back. On ChatGPT-subscription profiles, ordinary GPT/Codex models are about 272K; only a user-selected 500K GPT-6.1 Sol choice on a ChatGPT-subscription profile budgets past that. API-key profiles use each model's published API window; the per-profile guard line shows the actual budget. An API-key profile for this model uses an assumed 272K window, yielding about 226K estimated input tokens after the guard reserve. Choose either variant in a profile's Model override widget or in a Settings → Models parity Codex cell; neither variant is used unless you choose it there. The daemon sizes every turn before routing it; when no account can hold it, Claude Code is asked to compact. Settings → 1M context window.</div>
@@ -2618,7 +2609,7 @@
         <div class="section-title" data-i18n="help.more.title">Where everything else happens</div>
       </div>
       <div class="section-body">
-        <div class="field-sub" data-i18n="help.more.body">Adding and removing Profiles, thresholds, priority, budget caps, Export/Import, notifications, the launch command for each CLI, and the port this dashboard listens on are all managed right here in the Dashboard — not on the command line. The commands above are only for the daemon's own lifecycle.</div>
+        <div class="field-sub" data-i18n="help.more.body">Adding and removing Profiles, thresholds, Rotation pools, budget caps, Export/Import, notifications, the launch command for each CLI, and the port this dashboard listens on are all managed right here in the Dashboard — not on the command line. In Settings → Rotation pools, order accounts per tool and choose Fill first or Rotate. Take over is per tool. `tokenwell code --accounts` and `tokenwell codex --accounts` select accounts for one launch. The commands above are only for the daemon's own lifecycle.</div>
       </div>
     </div>
 
@@ -2865,26 +2856,12 @@
                 <div class="field-label" data-i18n="modal.detail.token_threshold_label">Token budget</div>
                 <input class="text-input mono" id="f_token_threshold" type="number" min="0" step="1000" data-i18n-placeholder="modal.detail.token_threshold_placeholder" placeholder="No limit">
               </div>
-              <div class="field-group">
-                <div class="field-label" data-i18n="modal.add_profile.priority_label">Priority</div>
-                <div class="stepper">
-                  <div class="stepper-btn" data-step="f_priority" data-delta="-1">–</div>
-                  <div class="stepper-val"><span id="f_priority_val">1</span></div>
-                  <div class="stepper-btn" data-step="f_priority" data-delta="1">+</div>
-                </div>
-              </div>
               <div class="field-group" id="f_budget_wrap" style="display:none;">
                 <div class="field-label" data-i18n="modal.add_profile.budget_label">Monthly budget cap</div>
                 <input class="text-input mono" id="f_budget" placeholder="$50.00">
               </div>
             </div>
-            <div class="toggle-row">
-              <div class="toggle-row-text">
-                <div class="toggle-row-title" data-i18n="modal.add_profile.automatic_label">Eligible for automatic rotation</div>
-                <div class="toggle-row-sub" data-i18n="modal.add_profile.automatic_sub">Off = only reachable by a manual switch, never picked automatically</div>
-              </div>
-              <div class="toggle" id="f_automatic_toggle"><div class="toggle-knob"></div></div>
-            </div>
+            <div class="field-sub" data-i18n="settings.pools.add_after">Not in any rotation pool. Add it after creation in Settings → Rotation pools.</div><button class="btn" id="fPoolsLink" data-i18n="settings.pools.manage">Manage pools</button>
             <div class="toggle-row">
               <div class="toggle-row-text">
                 <div class="toggle-row-title" data-i18n="modal.add_profile.forced_subagents_label">Always use this profile for subagents</div>
@@ -2894,7 +2871,7 @@
             </div>
             <div class="forced-subagents-warning" id="f_forced_subagents_warning" hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>
-              <div data-i18n="modal.add_profile.forced_subagents_warning">Heads up: every subagent in every Claude Code session will be routed to this profile, ignoring priority and rotation. Your main agent keeps rotating normally — that's the point (a Claude orchestrator with GPT subagents, for example). If this profile runs out or becomes unavailable, subagents fall back to alternating across your other accounts. Only one profile can hold this, and you can turn it off any time.</div>
+              <div data-i18n="modal.add_profile.forced_subagents_warning">Heads up: every subagent in every Claude Code session will be routed to this profile, overriding the Claude Code pool. The main agent continues using its pool. If this profile runs out or becomes unavailable, subagents fall back to other available Claude Code pool accounts. Only one profile can hold this, and you can turn it off any time.</div>
             </div>
             <div class="toggle-row" id="f_leave_fable_wrap">
               <div class="toggle-row-text">
@@ -3199,24 +3176,7 @@
         </div>
         <input class="text-input" id="pd_token_threshold_input" type="number" min="0" step="1000" style="max-width:140px;text-align:right;" data-i18n-placeholder="modal.detail.token_threshold_placeholder" placeholder="No limit">
       </div>
-      <div class="field-row">
-        <div class="field-text">
-          <div class="field-title" data-i18n="modal.add_profile.priority_label">Priority</div>
-          <div class="field-sub" data-i18n="modal.detail.priority_sub">Lower number is preferred when multiple profiles are eligible</div>
-        </div>
-        <div class="stepper">
-          <div class="stepper-btn" data-pd-step="priority" data-delta="-1">–</div>
-          <div class="stepper-val"><span id="pd_priority_val">1</span></div>
-          <div class="stepper-btn" data-pd-step="priority" data-delta="1">+</div>
-        </div>
-      </div>
-      <div class="field-row">
-        <div class="field-text">
-          <div class="field-title" data-i18n="modal.add_profile.automatic_label">Eligible for automatic rotation</div>
-          <div class="field-sub" id="pd_automatic_sub"></div>
-        </div>
-        <div class="toggle" id="pd_automatic_toggle"><div class="toggle-knob"></div></div>
-      </div>
+      <div class="field-row" id="pdPoolMembership"><div class="field-text"><div class="field-title" data-i18n="settings.pools.membership">Rotation pool membership</div><div class="field-sub" id="pdPoolChips"></div><button class="btn" id="pdPoolsLink" data-i18n="settings.pools.manage">Manage pools</button></div></div>
       <div class="field-row">
         <div class="field-text">
           <div class="field-title" data-i18n="modal.add_profile.forced_subagents_label">Always use this profile for subagents</div>
@@ -3226,7 +3186,7 @@
       </div>
       <div class="forced-subagents-warning" id="pd_forced_subagents_warning" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>
-        <div data-i18n="modal.add_profile.forced_subagents_warning">Heads up: every subagent in every Claude Code session will be routed to this profile, ignoring priority and rotation. Your main agent keeps rotating normally — that's the point (a Claude orchestrator with GPT subagents, for example). If this profile runs out or becomes unavailable, subagents fall back to alternating across your other accounts. Only one profile can hold this, and you can turn it off any time.</div>
+        <div data-i18n="modal.add_profile.forced_subagents_warning">Heads up: every subagent in every Claude Code session will be routed to this profile, overriding the Claude Code pool. The main agent continues using its pool. If this profile runs out or becomes unavailable, subagents fall back to other available Claude Code pool accounts. Only one profile can hold this, and you can turn it off any time.</div>
       </div>
       <div class="field-row" id="pd_leave_fable_row">
         <div class="field-text">

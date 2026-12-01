@@ -1832,10 +1832,6 @@ function renderProfileCard(p) {
         ${p.in_use_now ? `<span class="used-now-pill"><span class="used-now-dot"></span>${esc(t('profiles.used_now_tag'))}</span>` : ''}
         ${creditsPill(p)}
         ${kindLabel ? `<span class="p-kind">${kindLabel}</span>` : ''}
-        <span class="p-priority" title="${esc(t('profiles.priority_tooltip'))}">
-          <svg class="p-priority-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 20V14M12 20V8M18 20V4"/></svg>
-          <span class="mono-num">${p.priority}</span>
-        </span>
         ${p.enabled
           ? `<span class="p-status-word" style="color:${statusColors.color};background:${statusColors.bg}">${esc(usageOverride ? usageOverride.text : statusLabel(p.status_word))}</span>`
           : `<span class="p-disabled-badge">${esc(t('profile.disabled'))}</span>`}
@@ -1844,7 +1840,7 @@ function renderProfileCard(p) {
       ${cardReauthAction}
       <div class="p-foot">
         <div class="p-foot-spacer"></div>
-        <span>${p.automatic ? esc(t('profile.auto_rotation_on')) : esc(t('profile.manual_only'))}</span>
+        ${poolChips(p.id)}${_takeOver.claude===p.id?`<span class="filter-chip on">${esc(t('profiles.current_for').replace('{tool}',t('settings.launchers.claude')))}</span>`:''}${_takeOver.codex===p.id?`<span class="filter-chip on">${esc(t('profiles.current_for').replace('{tool}',t('settings.launchers.codex')))}</span>`:''}
         <div class="toggle ${p.enabled ? '' : 'off'} toggle-enabled"><div class="toggle-knob"></div></div>
         <div class="kebab-btn" data-action="kebab">
           <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
@@ -1941,6 +1937,7 @@ async function loadProfiles() {
   try {
     const { profiles } = await api('/api/profiles');
     _lastProfiles = profiles;
+    renderRotationPools();
     const liveReauthIds = new Set(profiles.filter(profileNeedsReauth).map((p) => p.id));
     for (const id of _reauthUi.keys()) {
       if (!liveReauthIds.has(id)) _reauthUi.delete(id);
@@ -1951,11 +1948,7 @@ async function loadProfiles() {
       setLiveHtml(el, `<div class="empty">${esc(t('empty.no_profiles_hint'))}</div>`);
       return;
     }
-    // Ordered by priority, which is the order rotation actually tries them
-    // in. Rendering the API's own order left the cards sitting where they
-    // were before a reorder, showing a sequence the router does not use.
-    const ordered = profiles.slice().sort((a, b) => a.priority - b.priority);
-    setLiveHtml(el, ordered.map((p) => renderProfileCard(p)).join(''));
+    setLiveHtml(el, profiles.slice().sort((a, b) => a.name.localeCompare(b.name)).map((p) => renderProfileCard(p)).join(''));
   } catch (e) {
     setLiveHtml(el, `<div class="empty">${esc(t('empty.profiles_load_error_prefix'))} ${esc(e.message)}</div>`);
   }
@@ -1965,7 +1958,7 @@ async function loadProfiles() {
 
 let _profileSearch = '';
 let _profileStatusFilter = 'all';
-let _profileSort = 'priority';
+let _profileSort = 'name';
 
 function oauthKindLabel(p) {
   if (p.kind === 'codex') {
@@ -2027,10 +2020,7 @@ function renderProfileTableRow(p) {
   const tagClass = p.tag_color ? ' has-tag' : '';
 
   return `
-    <div class="row ${p.enabled ? '' : 'dim'}${tagClass}" data-id="${esc(p.id)}" draggable="true"${tagStyle}>
-      <div class="drag-handle" title="${esc(t('profiles.drag_hint'))}">
-        <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg>
-      </div>
+    <div class="row ${p.enabled ? '' : 'dim'}${tagClass}" data-id="${esc(p.id)}"${tagStyle}>
       <div class="row-name-cell">
         <div class="p-icon${tagClass}${p.kind === 'codex' ? ' kind-codex' : ''}${p.kind === 'oauth' ? ' kind-claude' : ''}">${kindIcon(p)}</div>
         <div class="row-name-text">
@@ -2043,7 +2033,6 @@ function renderProfileTableRow(p) {
         ${p.kind === 'api' ? (p.token_threshold ? esc(formatTokenCount(p.token_threshold)) : esc(t('modal.detail.token_threshold_placeholder'))) : `${p.switch_threshold}%`}
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4.2-.7L19 8.5a2 2 0 0 0 0-2.8l-.7-.7a2 2 0 0 0-2.8 0L4.7 15.8 4 20Z"/></svg>
       </div>
-      <div class="priority-cell"><div class="priority-num">${p.priority}</div></div>
       <div class="row-actions">
         <div class="toggle ${p.enabled ? '' : 'off'} toggle-enabled"><div class="toggle-knob"></div></div>
         <div class="kebab-btn" data-action="kebab">
@@ -2062,23 +2051,20 @@ function filteredSortedProfiles(profiles) {
     return true;
   });
   const sorters = {
-    priority: (a, b) => a.priority - b.priority,
     name: (a, b) => a.name.localeCompare(b.name),
     usage: (a, b) => (b.usage_5h_percent ?? (b.no_5h_window === true ? b.usage_7d_percent : null) ?? -1)
       - (a.usage_5h_percent ?? (a.no_5h_window === true ? a.usage_7d_percent : null) ?? -1),
   };
-  return list.slice().sort(sorters[_profileSort] || sorters.priority);
+  return list.slice().sort(sorters[_profileSort] || sorters.name);
 }
 
-let _profileDragActive = false;
-
 async function loadProfilesTable() {
-  if (_profileDragActive) return; // never yank the table out from under an in-progress reorder
   const el = document.getElementById('profilesTableBody');
   const sub = document.getElementById('profilesSub');
   try {
     const { profiles } = await api('/api/profiles');
     _lastProfiles = profiles;
+    renderRotationPools();
     if (sub) {
       const enabledCount = profiles.filter((p) => p.enabled).length;
       const activeName = (_lastStatus && _lastStatus.current_profile_name) || null;
@@ -2153,60 +2139,6 @@ async function loadProfilesTable() {
     }
   });
 
-  profilesTableBody.addEventListener('dragstart', (e) => {
-    const row = e.target.closest('.row');
-    if (!row) return;
-    _dragRowId = row.dataset.id;
-    row.classList.add('dragging');
-    e.dataTransfer.effectAllowed = 'move';
-    _profileDragActive = true; // live-poll must not re-render the table out from under an in-progress drag
-  });
-  profilesTableBody.addEventListener('dragend', (e) => {
-    const row = e.target.closest('.row');
-    if (row) row.classList.remove('dragging');
-    _profileDragActive = false;
-  });
-  profilesTableBody.addEventListener('dragover', (e) => {
-    const row = e.target.closest('.row');
-    if (!row) return;
-    e.preventDefault();
-    if (row.dataset.id !== _dragRowId) row.classList.add('drag-over');
-  });
-  profilesTableBody.addEventListener('dragleave', (e) => {
-    const row = e.target.closest('.row');
-    if (row) row.classList.remove('drag-over');
-  });
-  profilesTableBody.addEventListener('drop', async (e) => {
-    const row = e.target.closest('.row');
-    if (!row) return;
-    e.preventDefault();
-    row.classList.remove('drag-over');
-    const targetId = row.dataset.id;
-    if (!_dragRowId || _dragRowId === targetId) return;
-
-    // Reordering renumbers the whole list sequentially (1, 2, 3, ...) from
-    // the drop position rather than copying one Profile's priority onto
-    // another, which is a no-op whenever the two already match. Computed
-    // against ALL Profiles, not just the ones the current search/status
-    // filter shows: priority is a global rotation order, so a hidden Profile
-    // still needs a defined position in it.
-    const ordered = _lastProfiles.slice().sort((a, b) => a.priority - b.priority).map((p) => p.id);
-    const fromIdx = ordered.indexOf(_dragRowId);
-    const toIdx = ordered.indexOf(targetId);
-    if (fromIdx === -1 || toIdx === -1) return;
-    ordered.splice(toIdx, 0, ordered.splice(fromIdx, 1)[0]);
-
-    const byId = new Map(_lastProfiles.map((p) => [p.id, p]));
-    const updates = ordered
-      .map((id, i) => ({ id, priority: i + 1 }))
-      .filter(({ id, priority }) => byId.get(id)?.priority !== priority);
-    await Promise.all(updates.map(({ id, priority }) =>
-      api(`/api/profiles/${id}`, { method: 'PATCH', body: JSON.stringify({ priority }) })));
-    // Both views show priority, so both are stale after a reorder — refreshing
-    // only the table left the Overview showing the previous order until
-    // something else happened to reload it.
-    await Promise.all([loadProfilesTable(), loadProfiles()]);
-  });
 }
 
 // ---- kebab context menu ----
@@ -2233,7 +2165,7 @@ function openProfileKebabMenu(anchorBtn, profileId) {
     { icon: '<path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/>', label: t('profiles.menu_fetch_info'), action: 'fetch_info' },
     ...(profileCanReauth(profile) ? [{ icon: '<path d="M20 11a8 8 0 1 0 2 5.3"/><path d="M20 4v7h-7"/>', label: t('profiles.menu_reauth'), action: 'reauth' }] : []),
     { divider: true },
-    { icon: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/>', label: t('profiles.menu_take_over'), action: 'take_over', title: t('profiles.take_over_tooltip') },
+    ..._lastLauncherKinds.filter(k => (_poolAllowedKinds[k.kind]||[]).includes(profile.kind)).map(k => ({ icon: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/>', label: t('profiles.take_over_for').replace('{tool}',t(k.label_key)), action: `take_over:${k.kind}` })),
     { icon: '<circle cx="12" cy="5" r="2"/><path d="M12 7v3M6 21v-3a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v3"/><circle cx="6" cy="21" r="1"/><circle cx="18" cy="21" r="1"/>',
       label: profile.forced_for_subagents ? t('profiles.menu_unforce_subagents') : t('profiles.menu_force_subagents'),
       action: 'forced_subagents',
@@ -2272,9 +2204,11 @@ function openProfileKebabMenu(anchorBtn, profileId) {
         await loadProfilesTable();
         await loadProfiles();
       }
-      if (action === 'take_over') {
+      if (action.startsWith('take_over:')) {
+        const tool = action.split(':')[1];
         try {
-          await api(`/api/profiles/${profileId}/take-over`, { method: 'POST' });
+          await api(`/api/profiles/${profileId}/take-over`, { method: 'POST', body: JSON.stringify({tool}) });
+          _takeOver[tool] = profileId;
           showToast('success', t('toast.take_over_ok'), profile.name);
           await loadProfilesTable();
           await loadProfiles();
@@ -2431,7 +2365,8 @@ function openProfileDetailModal(profileId) {
   } else {
     statusTag.style.display = 'none';
   }
-  document.getElementById('pd_sub').textContent = `${oauthKindLabel(p)} · ${t('profile.priority')} ${p.priority}`;
+  document.getElementById('pd_sub').textContent = oauthKindLabel(p);
+  document.getElementById('pdPoolChips').innerHTML = poolChips(p.id);
 
   // API keys have no session-based rate-limit window and no percentage
   // switch threshold, so they get editable base_url/credential fields, a
@@ -2513,14 +2448,11 @@ function openProfileDetailModal(profileId) {
     document.getElementById('pd_threshold_val').textContent = String(p.switch_threshold);
   }
 
-  document.getElementById('pd_priority_val').textContent = String(p.priority);
-  document.getElementById('pd_automatic_toggle').classList.toggle('off', !p.automatic);
   setForcedSubagentsToggle('pd', !!p.forced_for_subagents);
   // An API key never reports a Fable limit, so the switch is meaningless
   // there and hidden; the value still round-trips untouched.
   document.getElementById('pd_leave_fable_row').style.display = isApi ? 'none' : '';
   document.getElementById('pd_leave_fable_toggle').classList.toggle('off', !p.leave_on_fable_limit);
-  document.getElementById('pd_automatic_sub').textContent = p.automatic ? t('profiles.automatic_on_sub') : t('profiles.automatic_off_sub');
   _pdSelectedTagColor = p.tag_color || null;
   renderDetailTagRow();
 
@@ -2546,8 +2478,6 @@ async function saveProfileDetail() {
   const codexIsApiKey = isCodex && p.auth_mode === 'api_key';
   const payload = {
     name,
-    priority: Number(document.getElementById('pd_priority_val').textContent),
-    automatic: !document.getElementById('pd_automatic_toggle').classList.contains('off'),
     forced_for_subagents: !document.getElementById('pd_forced_subagents_toggle').classList.contains('off'),
     leave_on_fable_limit: !document.getElementById('pd_leave_fable_toggle').classList.contains('off'),
     tag_color: _pdSelectedTagColor,
@@ -3601,6 +3531,11 @@ async function loadSettings() {
   try {
     const payload = await api('/api/settings');
     const { settings, launcher_kinds, running_port } = payload;
+    _poolAllowedKinds = payload.rotation_pool_allowed_kinds || {};
+    _takeOver = payload.take_over || {};
+    _lastPoolSettings = settings.rotation_pools || {};
+    _lastLauncherKinds = launcher_kinds || [];
+    renderRotationPools();
     document.getElementById('updateModeSelect').dataset.value = settings.update_mode;
     document.getElementById('updateModeSelect')._cuOptions = UPDATE_MODE_OPTIONS();
     document.getElementById('updateModeSelect')._cuRenderValue();
@@ -3708,6 +3643,46 @@ function renderNotifList(settings) {
       toggle.classList.toggle('off', !next);
     });
   });
+}
+
+let _poolAllowedKinds = {};
+let _lastPoolSettings = {};
+let _takeOver = {};
+function profilePools(id) { return _lastLauncherKinds.filter(k => (_lastPoolSettings[k.kind]?.order || []).includes(id)); }
+function poolChips(id) {
+  const pools = profilePools(id);
+  return pools.length ? `<span class="filter-chips">${pools.map(k => `<span class="filter-chip on">${esc(t(k.label_key))}</span>`).join('')}</span>` : `<span class="field-sub">${esc(t('settings.pools.none'))}</span>`;
+}
+function poolStatus(p) {
+  if (!p.enabled) return t('settings.pools.disabled');
+  if (profileNeedsReauth(p)) return t('settings.pools.reauth');
+  if (p.status_word === 'exhausted' || p.status_word === 'almost exhausted' || p.status_word === 'used_up') return `${t('settings.pools.used_up')} ${p.usage_5h_resets_at ? new Date(p.usage_5h_resets_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : ''}`.trim();
+  if (p.status_word === 'cooldown') return t('settings.pools.cooling');
+  return t('settings.pools.available');
+}
+function renderRotationPools() {
+  const el = document.getElementById('rotationPoolCards'); if (!el || !_lastLauncherKinds.length) return;
+  const profiles = _lastProfiles || [];
+  el.innerHTML = _lastLauncherKinds.map(kind => {
+    const pool = _lastPoolSettings[kind.kind] || {order:[],strategy:'fill_first'};
+    const allowed = _poolAllowedKinds[kind.kind] || [];
+    const members = pool.order.map(id => profiles.find(p => p.id === id)).filter(Boolean);
+    const candidates = profiles.filter(p => allowed.includes(p.kind) && !pool.order.includes(p.id));
+    return `<div class="field-row"><div class="field-text"><div class="field-title">${esc(t(kind.label_key))}</div><div class="field-sub">${esc(t('settings.pools.strategy_help'))}</div></div><select class="text-input pool-strategy" data-tool="${esc(kind.kind)}"><option value="fill_first" ${pool.strategy === 'fill_first'?'selected':''}>${esc(t('settings.pools.fill_first'))}</option><option value="rotate" ${pool.strategy === 'rotate'?'selected':''}>${esc(t('settings.pools.rotate'))}</option></select></div>
+      <div class="pool-members" data-tool="${esc(kind.kind)}">${members.map((p,i)=>`<div class="field-row pool-member" draggable="true" data-id="${esc(p.id)}"><span class="drag-handle" aria-hidden="true">⠿</span><span class="p-icon ${p.kind==='codex'?'kind-codex':''}">${kindIcon(p)}</span><span class="field-text"><span class="field-title">${esc(p.name)}</span> <span class="filter-chip">${esc(poolStatus(p))}</span></span><button class="secondary-btn pool-up" data-i="${i}" aria-label="${esc(t('settings.pools.up'))}">↑</button><button class="secondary-btn pool-down" data-i="${i}" aria-label="${esc(t('settings.pools.down'))}">↓</button><button class="secondary-btn pool-remove">${esc(t('settings.pools.remove'))}</button></div>`).join('') || `<div class="field-sub pool-empty">${esc(t('settings.pools.empty').replace('{tool}',t(kind.label_key)))}</div>`}</div>
+      <div class="field-row"><select class="text-input pool-add" data-tool="${esc(kind.kind)}"><option value="">${esc(t('settings.pools.add'))}</option>${candidates.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}${p.enabled?'':` · ${esc(t('settings.pools.disabled'))}`}</option>`).join('')}</select></div><div class="divider"></div>`;
+  }).join('');
+  el.querySelectorAll('.pool-strategy').forEach(x=>x.onchange=()=>updatePool(x.dataset.tool,p=>p.strategy=x.value));
+  el.querySelectorAll('.pool-add').forEach(x=>x.onchange=()=>{if(x.value) updatePool(x.dataset.tool,p=>p.order.push(x.value));});
+  el.querySelectorAll('.pool-remove').forEach(x=>x.onclick=()=>{const row=x.closest('.pool-member');updatePool(row.closest('.pool-members').dataset.tool,p=>p.order=p.order.filter(id=>id!==row.dataset.id));});
+  el.querySelectorAll('.pool-up,.pool-down').forEach(x=>x.onclick=()=>{const box=x.closest('.pool-members'), rows=[...box.querySelectorAll('.pool-member')], i=rows.indexOf(x.closest('.pool-member')), j=i+(x.classList.contains('pool-up')?-1:1);if(j<0||j>=rows.length)return;const ids=rows.map(r=>r.dataset.id);[ids[i],ids[j]]=[ids[j],ids[i]];updatePool(box.dataset.tool,p=>p.order=ids);});
+  el.querySelectorAll('.pool-member').forEach(row=>{row.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',row.dataset.id);});row.addEventListener('dragover',e=>e.preventDefault());row.addEventListener('drop',e=>{e.preventDefault();const from=e.dataTransfer.getData('text/plain'),tool=row.closest('.pool-members').dataset.tool;updatePool(tool,p=>{const a=p.order.indexOf(from),b=p.order.indexOf(row.dataset.id);if(a>=0&&b>=0)p.order.splice(b,0,p.order.splice(a,1)[0]);});});});
+}
+async function updatePool(tool, mutate) {
+  const next=JSON.parse(JSON.stringify(_lastPoolSettings)); const pool=next[tool]||{order:[],strategy:'fill_first'}; mutate(pool); next[tool]=pool;
+  const payload=Object.fromEntries(_lastLauncherKinds.map(k=>[k.kind,next[k.kind]||{order:[],strategy:'fill_first'}]));
+  try { await api('/api/settings',{method:'PATCH',body:JSON.stringify({rotation_pools:payload})});_lastPoolSettings=payload;renderRotationPools();await loadProfilesTable();await loadProfiles();showToast('success',t('toast.settings_saved'),''); }
+  catch(e){showToast('error',t('toast.settings_save_failed'),e.message);}
 }
 
 // ---- Launch commands (Settings) ----
@@ -4369,16 +4344,10 @@ function openModal() {
   document.getElementById('f_codex_reasoning')._cuRenderValue();
   _selectedCodexAuthMode = 'chatgpt_subscription';
   document.querySelectorAll('.seg-btn[data-codex-auth-mode]').forEach((b) => b.classList.toggle('on', b.dataset.codexAuthMode === 'chatgpt_subscription'));
-  // Next free slot in the rotation order, not a hardcoded '1': a new Profile
-  // should slot in after the existing ones rather than tie with whichever
-  // one already holds top priority.
-  const nextPriority = _lastProfiles.length ? Math.max(...(_lastProfiles.map((p) => p.priority))) + 1 : 1;
-  document.getElementById('f_priority_val').textContent = String(nextPriority);
   _selectedAuthMode = 'api_key';
   document.querySelectorAll('.seg-btn[data-auth-mode]').forEach((b) => b.classList.toggle('on', b.dataset.authMode === 'api_key'));
   _selectedTagColor = null;
   renderAddProfileTagRow();
-  document.getElementById('f_automatic_toggle').classList.remove('off');
   setForcedSubagentsToggle('f', false);
   document.getElementById('f_leave_fable_toggle').classList.add('off');
   document.getElementById('advancedBody').classList.add('open');
@@ -4404,8 +4373,6 @@ async function submitProfile() {
     kind,
     credential: kind === 'codex' ? document.getElementById('f_codex_credential').value : document.getElementById('f_credential').value,
     switch_threshold: Number(document.getElementById('f_threshold_val').textContent),
-    priority: Number(document.getElementById('f_priority_val').textContent),
-    automatic: !document.getElementById('f_automatic_toggle').classList.contains('off'),
     forced_for_subagents: !document.getElementById('f_forced_subagents_toggle').classList.contains('off'),
     leave_on_fable_limit: !document.getElementById('f_leave_fable_toggle').classList.contains('off'),
   };
@@ -5003,7 +4970,6 @@ document.querySelectorAll('#profileStatusFilters .filter-chip').forEach((chip) =
   });
 });
 setupSelectInput(document.getElementById('profileSortSelect'), [
-  { value: 'priority', label: t('profiles.sort_priority') },
   { value: 'name', label: t('profiles.sort_name') },
   { value: 'usage', label: t('profiles.sort_usage') },
 ], (value) => { _profileSort = value; loadProfilesTable(); });
@@ -5015,11 +4981,12 @@ document.getElementById('activityUntil').addEventListener('change', loadActivity
 document.getElementById('activityDateClearBtn').addEventListener('click', clearActivityDateRange);
 
 // Profile Detail modal
+document.getElementById('fPoolsLink').addEventListener('click', () => { closeModal(); setSettingsGroup('routing'); switchView('settings'); setTimeout(() => document.getElementById('rotationPoolsSection')?.scrollIntoView({behavior:'smooth'}), 0); });
+document.getElementById('pdPoolsLink').addEventListener('click', () => { closeProfileDetailModal(); setSettingsGroup('routing'); switchView('settings'); setTimeout(() => document.getElementById('rotationPoolsSection')?.scrollIntoView({behavior:'smooth'}), 0); });
 document.getElementById('profileDetailCloseBtn').addEventListener('click', closeProfileDetailModal);
 document.getElementById('profileDetailCancelBtn').addEventListener('click', closeProfileDetailModal);
 document.getElementById('pd_save_btn').addEventListener('click', saveProfileDetail);
 document.getElementById('pd_remove_btn').addEventListener('click', removeProfileFromDetail);
-document.getElementById('pd_automatic_toggle').addEventListener('click', (e) => e.currentTarget.classList.toggle('off'));
 
 // "Always use this profile for subagents" — the warning is only shown while
 // the toggle is ON, so activating it always states plainly what it does.
@@ -5497,15 +5464,11 @@ document.querySelectorAll('.stepper-btn').forEach((btn) => {
     const targetId = btn.dataset.step;
     const valEl = document.getElementById(`${targetId}_val`);
     const delta = Number(btn.dataset.delta);
-    // min is 1 for every stepper this handler covers (priority, threshold).
     const min = 1;
-    const max = targetId === 'f_priority' ? 99 : 100;
+    const max = 100;
     const next = Math.max(min, Math.min(max, Number(valEl.textContent) + delta));
     valEl.textContent = String(next);
   });
-});
-document.getElementById('f_automatic_toggle').addEventListener('click', (e) => {
-  e.currentTarget.classList.toggle('off');
 });
 document.getElementById('advancedToggle').addEventListener('click', () => {
   document.getElementById('advancedToggle').classList.toggle('open');
@@ -5611,6 +5574,7 @@ initSettingsNav();
 initWidgetButton();
 loadLocales().then(() => {
   loadStatus().then(() => loadProfiles());
+  loadSettings();
   loadProjectUsage();
   loadUsageSummary();
   // Restore whatever the URL asks for instead of always opening Overview.

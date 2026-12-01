@@ -104,7 +104,7 @@ Anthropic API keys, your own gateway — and treats them as one continuous suppl
 |  | |
 |---|---|
 | 🔄 | **Seamless rotation** — the handover happens between requests. Your session never breaks, never prompts, never restarts. |
-| <img src="docs/logos/claude.png" height="14" alt=""><img src="docs/logos/openai.png" height="14" alt=""> | **Mixed pools** — Claude subscriptions, ChatGPT/Codex, and API keys side by side, each with its own priority and threshold. |
+| <img src="docs/logos/claude.png" height="14" alt=""><img src="docs/logos/openai.png" height="14" alt=""> | **Mixed pools** — Claude subscriptions, ChatGPT/Codex, and API keys side by side, each with its own rotation pool and threshold. |
 | <img src="docs/logos/openai.png" height="14" alt=""> | **Claude Code, powered by GPT** — a Codex account is translated to and from the Anthropic API shape, with real token-level streaming. Claude Code can't tell. |
 | 🎚️ | **[Models parity](#which-gpt-model-runs-your-claude-model)** — you decide which GPT model and reasoning effort each Claude model maps to, and what it costs your Codex quota. |
 | 🧠 | **[The 1M context window, through the pool](#the-1m-context-window)** — Claude Code normally drops to 200K behind a proxy; `cu code` gets the million back, and a ChatGPT account in the pool is guarded turn by turn instead of costing you the window. |
@@ -517,8 +517,8 @@ API keys are added **in the dashboard**, not the CLI — open
 
 That's deliberate. Anything with a form (base URL, auth mode, default model, force model,
 budget cap, token threshold) belongs somewhere you can see and edit it, not behind flags you
-have to remember. The same goes for everything else about an account: priority, thresholds,
-enabling, disabling, and removal are all dashboard-managed.
+have to remember. The same goes for everything else about an account: rotation-pool membership and order,
+thresholds, enabling, disabling, and removal are managed in the dashboard.
 
 Works with Anthropic API keys and any Anthropic-compatible gateway — including a **local
 model server** that speaks the Anthropic Messages API (an MLX server, LM Studio, and others):
@@ -565,15 +565,17 @@ The dashboard URL stays in Claude Code's status line while you work.
 
 ### What rotation actually does
 
-1. Requests go to the enabled account with the **lowest priority number**.
-2. It stays on that account — *sticky* — until it crosses its **switch threshold**
-   (default 98%) or hits a real quota limit.
-3. The next account takes over **on the next request**. Your session continues
-   uninterrupted; nothing is lost and nothing is restarted.
-4. When a quota window resets, that account rejoins the rotation automatically.
+In **Settings → Rotation pools**, choose accounts separately for each tool and drag them into
+priority order. **Fill first** uses the first available account until it is used up, then moves
+to the next. **Rotate** spreads new sessions across the ordered pool. Each account stays in
+use until its switch threshold or quota requires a move. A brief rate-limit blip never causes
+a switch. `tokenwell code --accounts <names-or-ids>` and `tokenwell codex --accounts
+<names-or-ids>` select an explicit ordered set for one launch. Take over is also per tool.
 
-A brief rate-limit blip never causes a switch — only a real threshold crossing or genuine
-exhaustion does.
+When every account in a pool is used up, the request is refused with that status until an
+account becomes available; an empty pool refuses requests for that tool. Disabling or re-enabling an account does not change its pool
+membership. Upgrading backs up the existing configuration as
+`config.json.bak-pre-rotation-pools-*` and migrates eligible accounts into the pools.
 
 **Coming back.** Once it has switched, the pool stays on the new account for as long as that
 account works — even after your first-choice one refills. That is on purpose: moving back
@@ -732,7 +734,7 @@ separately.
 **`code --distribute`** balances the session across your pool. Each new agent — the main
 agent when the session starts, and each subagent when it's spawned — goes to the account
 with the **fewest agents active in the last 5 minutes**, counted across all your sessions
-(ties go to your priority order, then to the least-used account). It keeps that account while
+(ties follow the selected pool order, then go to the least-used account). It keeps that account while
 it can serve, preserving its own prompt cache instead of paying a cache miss on every rotation.
 
 > **Balancing happens when an agent starts.** A branch keeps its account while it can serve. It
@@ -949,8 +951,8 @@ it deliberately stays true for 15 minutes after the last request so the dashboar
 **http://127.0.0.1:4317/** — everything is managed here.
 
 <div align="center">
-<img src="docs/screenshots/profiles.png" alt="Profiles — search, filter, drag to reorder priority, edit thresholds inline">
-<br><em>Profiles — drag to reorder priority, edit thresholds inline, enable or disable in one click</em>
+<img src="docs/screenshots/profiles.png" alt="Profiles — search, filter, edit thresholds inline">
+<br><em>Profiles — edit thresholds inline, enable or disable in one click</em>
 </div>
 
 <br>
@@ -959,7 +961,7 @@ it deliberately stays true for 15 minutes after the last request so the dashboar
   breakdown, per-project attribution, and recent activity. The cards widen to fill the
   window, a fixed right-hand column keeps usage, model split, busiest hours and the activity
   log together, and on a narrow window everything stacks into one column.
-- **Profiles** — the full table: search, filter, sort, drag to reorder priority, and a
+- **Profiles** — the full table: search, filter, sort, and a
   menu to edit, test, disable, or remove.
 - **Stats** — cost and tokens over time, by model, project and account, over ranges
   from today to all time. Also shows which model each request asked for against the one
@@ -1234,7 +1236,7 @@ push access, is honest. That's a deliberate, documented limit.
 ## Command reference
 
 Every command is daemon lifecycle or account authentication. **Everything else — accounts,
-thresholds, priority, budget caps, export/import, launch commands, the listen port — lives
+thresholds, rotation pools, budget caps, export/import, launch commands, the listen port — lives
 in the dashboard.** The same list
 is in the dashboard under **Help**.
 
@@ -1391,8 +1393,8 @@ Credential-store checks have three outcomes: available, locked, or unreachable. 
 <summary><b>Rotation isn't happening</b></summary>
 <br>
 
-Check the next account is **enabled**, not already exhausted, and has a higher priority
-number than the current one. The activity log records every rotation and every reason one
+Check Settings → Rotation pools: the next account must be in the relevant tool pool, enabled,
+and available. The list order determines which account is tried next. The activity log records every rotation and every reason one
 was skipped.
 </details>
 
