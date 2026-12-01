@@ -108,9 +108,11 @@ def test_api_key_profiles_get_the_public_api_window():
     assert info.budget == 922_000 * 95 // 100 - 32_000
 
 
-def test_api_key_profiles_get_gpt_6_2_astra_public_api_window():
+def test_api_key_profiles_keep_gpt_6_2_astra_at_assumed_floor():
     info = gw.window_for("gpt-6.2-astra", auth_mode="api_key")
-    assert (info.backend, info.window, info.assumed) == (gw.BACKEND_OPENAI_API, 922_000, False)
+    assert (info.backend, info.window, info.budget, info.assumed) == \
+        (gw.BACKEND_OPENAI_API, 272_000, 226_400, True)
+    assert info.assumption_reason == "no_published_api_window"
 
 
 @pytest.mark.parametrize("auth_mode,base_url", [

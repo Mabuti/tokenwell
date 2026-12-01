@@ -69,7 +69,8 @@ The refreshed Codex CLI visibility list adds `gpt-6.2-sol` at 500K (872K
 maximum) and `gpt-6.2-astra` at 272K (872K maximum). The selectable
 `gpt-6.2-sol-272k` alias applies an explicit 272K cap on every profile kind.
 As with `gpt-6.1-sol`, API-key profiles use the assumed 272K floor for
-`gpt-6.2-sol`; `gpt-6.2-astra` uses the published 922K API max-input window.
+`gpt-6.2-sol`; `gpt-6.2-astra` uses the assumed 272K floor until OpenAI
+publishes an API window for it.
 
 ## Decision
 

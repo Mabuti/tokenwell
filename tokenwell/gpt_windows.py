@@ -80,7 +80,6 @@ UNKNOWN_WINDOW = 272_000
 # Max input tokens per the public model pages (developers.openai.com,
 # 2026-09): the 1,050,000 context window minus the 128,000 max output.
 OPENAI_API_MAX_INPUT: dict[str, int] = {
-    "gpt-6.2-astra": 922_000,
     "gpt-6-astra": 922_000,
     "gpt-5.6": 922_000,
     "gpt-5.6-sol": 922_000,
@@ -88,6 +87,7 @@ OPENAI_API_MAX_INPUT: dict[str, int] = {
     "gpt-5.6-luna": 922_000,
     "gpt-5.2": 272_000,
 }
+# gpt-6.2-astra has no published API window yet; it uses the assumed 272K floor.
 
 # openai_translate sends no max_output_tokens, so the reply plus reasoning is
 # bounded only by the model, and reasoning at high/xhigh routinely runs tens
