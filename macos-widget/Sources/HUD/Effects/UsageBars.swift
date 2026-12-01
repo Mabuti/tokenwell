@@ -1,15 +1,12 @@
 import SwiftUI
 
-/// Compact session status block used behind the session information.
-
-/// The session block background.
+/// Session status block background used by the dock card.
 struct SessionFillBar: View {
     let percent: Double?
     /// Every recently used account's block is filled; several can be true during
     /// the 15-minute grace window, while the others show the track.
     let serving: Bool
-    /// The card's resolved colours, for the track and for whether the liquid
-    /// fill can run at all — see the note above about `.screen`.
+    /// The card's resolved colours, including the panel background.
     let palette: DockPalette
     var cornerRadius: CGFloat = 4
 

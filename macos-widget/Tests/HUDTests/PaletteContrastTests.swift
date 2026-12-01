@@ -38,7 +38,14 @@ final class PaletteContrastTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(ratio(p.panelBorder, p.base), 1.3)
             XCTAssertGreaterThanOrEqual(ratio(p.panelBorder, panel), 1.3)
             XCTAssertGreaterThanOrEqual(ratio(p.text, p.panel2), 4.5,
-                                         "\(theme.label) meter text on panel2")
+                                         "\(theme.label) panel2 label and credits banner text")
+            if theme == .light {
+                XCTAssertLessThan(ratio(p.accent, p.panel2), 4.5,
+                                  "light accent on panel2 needs the readable text treatment")
+            } else {
+                XCTAssertGreaterThanOrEqual(ratio(p.accent, p.panel2), 4.5,
+                                            "dark accent on panel2")
+            }
         }
     }
 }

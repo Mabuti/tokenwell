@@ -491,8 +491,8 @@ struct DetailCard: View {
                 .font(HUDTypography.font(size: 10.5, weight: .bold))
                 .padding(.horizontal, 7).padding(.vertical, 2)
                 .background(palette.panel2, in: RoundedRectangle(cornerRadius: 4))
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(palette.controlBorder, lineWidth: 1))
-                .foregroundStyle(tagColor)
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(palette.accent, lineWidth: 1))
+                .foregroundStyle(palette.text)
         }
     }
 
@@ -510,10 +510,10 @@ struct DetailCard: View {
                 }
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(palette.warn)
+            .foregroundStyle(palette.text)
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(palette.panel2, in: RoundedRectangle(cornerRadius: 4))
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(palette.controlBorder, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(palette.warn, lineWidth: 1))
             .padding(.top, 10)
         }
     }
