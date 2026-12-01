@@ -1688,7 +1688,7 @@ def test_latch_real_read_recovers_when_probe_stays_unreachable(pool_env, monkeyp
 
     gw = Gateway()
     gw._store_outage_reason = "bus down"
-    gw._store_latch_event = StopAfterRecovery()
+    gw._store_latch_stop = StopAfterRecovery()
     gw._store_latch_last_read_at = clock[0]
     monkeypatch.setattr(gateway_module.time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(gw, "credential_store_status",
@@ -1697,7 +1697,7 @@ def test_latch_real_read_recovers_when_probe_stays_unreachable(pool_env, monkeyp
     monkeypatch.setattr(gateway_module.secret_store, "get_token",
                         lambda profile_id: reads.append(profile_id) or "secret-value")
 
-    gw._store_latch_reprobe_loop(gw._store_latch_event)
+    gw._store_latch_reprobe_loop(gw._store_latch_stop)
 
     assert reads == ["a"]
     assert gw._store_outage_reason is None
