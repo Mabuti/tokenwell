@@ -124,57 +124,25 @@ struct ProfileTile: View {
     }
     private var innerPercent: Double { profile.usage7dPercent ?? 0 }
     private func tint(_ c: Color) -> Color { profile.enabled ? c : palette.textFaint }
-    /// The colour of the window the label shows — the serving orbs use it too.
-    private var ringColor: Color { tint(palette.ring(profile, window: window ?? profile.headlineWindow)) }
-    private var ringWidth: CGFloat { max(diameter * 0.055, 3.5) }
-    private var innerWidth: CGFloat { max(ringWidth * 0.6, 2.2) }
-    /// Inner ring's inset from the tile edge: clear of the outer ring by a
-    /// hairline gap.
-    private var innerInset: CGFloat { ringWidth + 1.5 + innerWidth / 2 }
-
     var body: some View {
         ZStack {
             TileDisc(diameter: diameter,
                      fill: selected || profile.isServing ? palette.tileFillActive : palette.tileFill)
-
-            // A refused sign-in has no usage to draw; the track itself goes
-            // red so the tile reads as broken, not as empty.
-            Circle().stroke(profile.needsReauth ? palette.bad.opacity(0.55) : palette.ringTrack,
-                            lineWidth: ringWidth)
-                .padding(ringWidth / 2)
-            Circle().trim(from: 0, to: min(outerPercent / 100, 1))
-                .stroke(tint(profile.isAPIKey ? palette.apiRing(profile) : palette.ring(profile, window: outerWindow)),
-                        style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
-                .padding(ringWidth / 2)
-                .rotationEffect(.degrees(-90))
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: outerPercent)
-
-            if dual {
-                Circle().stroke(palette.ringTrack.opacity(0.7), lineWidth: innerWidth)
-                    .padding(innerInset)
-                Circle().trim(from: 0, to: min(innerPercent / 100, 1))
-                    .stroke(tint(palette.weeklyRing(profile)),
-                            style: StrokeStyle(lineWidth: innerWidth, lineCap: .round))
-                    .padding(innerInset)
-                    .rotationEffect(.degrees(-90))
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: innerPercent)
-            }
-
-            // Recently used accounts alternate their logo with the orbs. Accounts
-            // outside the recent-use grace keep a static logo.
-            if profile.isServing {
-                ServingOrbs(diameter: diameter, accent: ringColor,
-                            isDark: palette.isDark, visible: dockVisible,
-                            fallbackKind: profile.kind,
-                            dot: palette.orbDot, mark: palette.mark(profile))
-            } else {
-                ProviderMark(kind: profile.kind, size: diameter * 0.42,
-                             color: palette.mark(profile))
-                    .opacity(profile.enabled ? 1 : 0.4)
-                    .saturation(profile.enabled ? 1 : 0)
-            }
+            SquareTickOrb(outerShare: outerPercent / 100,
+                          innerShare: innerPercent / 100,
+                          showsInner: dual,
+                          outerColor: tint(profile.needsReauth ? palette.bad :
+                            (profile.isAPIKey ? palette.apiRing(profile) : palette.ring(profile, window: outerWindow))),
+                          innerColor: tint(palette.weeklyRing(profile)),
+                          trackColor: profile.needsReauth ? palette.bad.opacity(0.55) : palette.ringTrack,
+                          orbitColor: palette.accent, serving: profile.isServing,
+                          diameter: diameter, dockVisible: dockVisible,
+                          reduceMotion: reduceMotion)
+            ProviderMark(kind: profile.kind, size: diameter * 0.42,
+                         color: palette.mark(profile))
+                .opacity(profile.enabled ? 1 : 0.4)
+                .saturation(profile.enabled ? 1 : 0)
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: profile.isServing)
         .frame(width: diameter, height: diameter)
         .scaleEffect(selected && !reduceMotion ? 1.04 : 1)
         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: selected)

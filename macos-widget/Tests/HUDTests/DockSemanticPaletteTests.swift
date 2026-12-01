@@ -147,7 +147,6 @@ final class DockSemanticPaletteTests: XCTestCase {
         XCTAssertNotEqual(lit.good, drk.good)
         XCTAssertNotEqual(lit.warn, drk.warn)
         XCTAssertNotEqual(lit.bad, drk.bad)
-        XCTAssertNotEqual(lit.orbDot, drk.orbDot)
         XCTAssertNotEqual(lit.sessionFill, drk.sessionFill)
         XCTAssertNotEqual(lit.sessionEdge, drk.sessionEdge)
         XCTAssertNotEqual(lit.provider("oauth"), drk.provider("oauth"))

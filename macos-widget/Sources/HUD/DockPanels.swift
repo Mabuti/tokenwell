@@ -350,9 +350,6 @@ extension DockPalette {
         }
     }
 
-    /// The serving animation's orbiting dots.
-    var orbDot: Color { isDark ? Color.white.opacity(0.82) : Color.black.opacity(0.70) }
-
     /// The session block's progress fill and its leading edge. Light mode never
     /// takes the shader branch (`.screen` over white does nothing), so the
     /// plain fill is all there is and has to carry the weight on its own.
