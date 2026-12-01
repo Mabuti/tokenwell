@@ -250,14 +250,15 @@ def test_request_is_relayed_verbatim_both_ways(pool_env, monkeypatch):
         assert dropped not in client, dropped
 
 
-def test_session_accounts_restrict_codex_ingress_and_keep_list_order(pool_env, monkeypatch):
+def test_accounts_grant_keeps_unlisted_runtime_state_and_list_order(pool_env, monkeypatch):
     save_pool(Pool(profiles=[_codex("c1"), _codex("c2", priority=2)]))
     up = Upstream(monkeypatch, {"tok-c2": [_ok()]})
     gw = Gateway(transport=_no_transport)
     result = gw.handle("POST", "/v1/responses", dict(CODEX_HEADERS), BODY,
-                       allowed_profile_ids=("c2", "c1"))
+                       allowed_profile_ids=("c2",))
     assert result.status == 200
     assert result.profile_id == "c2"
+    assert set(gw._runtime) == {"c1", "c2"}
     assert len(up.requests) == 1
 
 

@@ -112,6 +112,7 @@ class SessionGrant:
     forced_profile_id: Optional[str] = None
     distribute: bool = False
     allowed_profile_ids: Optional[tuple[str, ...]] = None
+    allowed_tool: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -138,10 +139,11 @@ def get_or_create_distribute() -> str:
                                 lambda e: e.get("mode") == "distribute" and not e.get("profile_id"))
 
 
-def get_or_create_accounts(profile_ids) -> str:
+def get_or_create_accounts(profile_ids, tool: str = "claude") -> str:
     ids = tuple(dict.fromkeys(profile_ids))
-    return _get_or_create_entry({"allowed_profile_ids": list(ids)},
+    return _get_or_create_entry({"allowed_profile_ids": list(ids), "allowed_tool": tool},
                                 lambda e: tuple(e.get("allowed_profile_ids") or ()) == ids
+                                and e.get("allowed_tool", "claude") == tool
                                 and not e.get("profile_id") and e.get("mode") != "distribute")
 
 
@@ -189,7 +191,7 @@ def resolve_grant(token: str) -> SessionGrant:
             return SessionGrant(forced_profile_id=profile_id)  # a pin always wins
         allowed = entry.get("allowed_profile_ids")
         if isinstance(allowed, list) and all(isinstance(item, str) for item in allowed):
-            return SessionGrant(allowed_profile_ids=tuple(allowed))
+            return SessionGrant(allowed_profile_ids=tuple(allowed), allowed_tool=entry.get("allowed_tool", "claude"))
         return SessionGrant(distribute=entry.get("mode") == "distribute")
 
 

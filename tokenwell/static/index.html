@@ -930,6 +930,24 @@
                      border: var(--border-width) solid var(--border); cursor: pointer; }
   .threshold-chip svg { width: 10px; height: 10px; color: var(--text-faint); }
   .row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .pool-heading { align-items: center; gap: 12px; }
+  .pool-heading .select-input, .pool-add-wrap .select-input { width: auto; min-width: 120px; max-width: 220px; }
+  .pool-add-wrap { display: flex; justify-content: flex-end; margin: 8px 0; }
+  .pool-members { min-width: 0; }
+  .pool-member { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 0; border-bottom: var(--border-width) solid var(--border); }
+  .pool-member-name { min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-body); font-weight: 600; }
+  .pool-status { flex: 0 0 auto; font-size: var(--fs-micro); }
+  .pool-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  .pool-icon-btn { padding: 3px 7px; min-width: 26px; min-height: 26px; justify-content: center; }
+  .pool-empty { padding: 8px 0; }
+  @media (max-width: 460px) {
+    .pool-member { flex-wrap: wrap; column-gap: 7px; row-gap: 4px; }
+    .pool-member-name { flex: 1 1 calc(100% - 48px); }
+    .pool-member .pool-status { margin-left: 30px; }
+    .pool-actions { margin-left: auto; }
+    .pool-heading .field-text { min-width: 130px; }
+    .pool-heading .select-input, .pool-add-wrap .select-input { min-width: 105px; max-width: 145px; }
+  }
 
   /* ---- file dropzone ---- */
   .dropzone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
@@ -1792,14 +1810,6 @@
       <div class="section-body">
         <div class="field-row">
           <div class="field-text">
-            <div class="field-title" data-i18n="settings.routing.distribute_label">Balance sessions and subagents across accounts</div>
-            <div class="field-sub" data-i18n="settings.routing.distribute_sub">Each new agent starts on the account with fewest agents active in the last 5 minutes (an open response or recent activity). Same as launching every session with --distribute. Off by default.</div>
-          </div>
-          <div class="toggle off" id="distributeDefaultToggle" data-field="distribute_sessions_default"><div class="toggle-knob"></div></div>
-        </div>
-        <div class="divider"></div>
-        <div class="field-row">
-          <div class="field-text">
             <div class="field-title" data-i18n="settings.routing.return_label">Go back to your first-choice account when it's free</div>
             <div class="field-sub" data-i18n="settings.routing.return_sub">After a switch, return to the first available account in this tool’s pool — but only once nothing has been sent for ten minutes, so no session is moved mid-task. Off by default.</div>
           </div>
@@ -1814,17 +1824,17 @@
           <div class="toggle off" id="fableLimitAllToggle" data-field="fable_limit_all_profiles"><div class="toggle-knob"></div></div>
         </div>
         <div class="routing-explainer">
-          <div data-i18n="settings.routing.explainer">A Claude Code session is not one caller: the main agent and every subagent send their own requests. With balancing on, each new agent goes to the account with the fewest agents active in the last 5 minutes; ties follow the Claude Code pool order, then the least-used account. This spreads usage instead of draining one account first.</div>
-          <div class="routing-when" data-i18n="settings.routing.when">Balancing happens when an agent starts — a new session, or a new subagent. Each branch stays on its account until that account reaches its switch threshold or a usage limit, becomes unavailable, the branch has had no new request for an hour, or a request gets a transient 429 and another account can take the branch. An open response does not reset the hour, so the next request can move the branch while the old response is still open. It spreads by how many agents have been active on each account in the last 5 minutes (an open response or recent activity), not by usage percentage, so usage evens out roughly rather than exactly.</div>
+          <div data-i18n="settings.routing.explainer">Fill first uses the first available account in the tool pool, then the next when it is used up. Rotate assigns each new session or branch to the next available account in pool order.</div>
+          <div class="routing-when" data-i18n="settings.routing.when">Existing sessions and branches keep their account while it can serve. A branch moves when its account is used up or unavailable. Rotate wraps through the ordered pool and skips accounts that cannot serve.</div>
           <div class="routing-example">
-            <div class="routing-example-title" data-i18n="settings.routing.example_off_title">Setting OFF (default) — one account at a time</div>
-            <div class="routing-example-body" data-i18n="settings.routing.example_off">Example: you ask Claude Code to audit three services, and it spawns two subagents to read them in parallel. All three — the agent you type at, and both subagents — send their requests to Personal Max. When Personal Max reaches its switch threshold, all three move together to Work Max. This is how Tokenwell has always worked.</div>
+            <div class="routing-example-title" data-i18n="settings.routing.example_off_title">Fill first — stay on first available account</div>
+            <div class="routing-example-body" data-i18n="settings.routing.example_off">With Personal Max first and Work Max second, the main agent and its subagents start on Personal Max. When it is used up, new work moves to Work Max; existing branches stay where they are while their account can serve.</div>
           </div>
           <div class="routing-example">
-            <div class="routing-example-title" data-i18n="settings.routing.example_on_title">Setting ON — agents spread across accounts</div>
-            <div class="routing-example-body" data-i18n="settings.routing.example_on">Example: the same audit, with the setting on. The agent you type at starts on Personal Max, the first subagent on Work Max, the second on Codex — all three at the same time, each on the account with fewest agents active in the last 5 minutes when it started. Each keeps its account while it can serve. A branch moves when its account reaches its switch threshold or a usage limit, becomes unavailable, has had no new request for an hour, or returns a transient 429 and another account can take it. If Work Max reaches its threshold mid-task, only the subagent on Work Max moves; the other two remain unless one of those events affects them.</div>
+            <div class="routing-example-title" data-i18n="settings.routing.example_on_title">Rotate — assign new work in pool order</div>
+            <div class="routing-example-body" data-i18n="settings.routing.example_on">With Personal Max, Work Max, and Codex in that order, four new sessions start on Personal Max, Work Max, Codex, then Personal Max again. Each existing branch keeps its account while it can serve.</div>
           </div>
-          <div class="routing-note" data-i18n="settings.routing.note">Still available per session either way: cu code --distribute turns balancing on for one session while this is off. cu code --profile &lt;name&gt; always wins over both and pins the main agent to one account; its subagents go to a profile marked "Forced in subagents" if there is one, held just as strictly — never rerouted (if that profile is disabled, they follow the pin).</div>
+          <div class="routing-note" data-i18n="settings.routing.note">`tokenwell code --distribute` enables Rotate for one session. `tokenwell code --profile <name>` pins that session to one account.</div>
         </div>
       </div>
     </div>
@@ -2345,7 +2355,7 @@
               <span data-i18n="settings.network.copy">Copy</span>
             </div>
           </div>
-          <div class="field-sub" data-i18n="help.cmd.code">Starts the daemon if it isn't already running, then launches claude routed through your pool. With more than one enabled Profile, prompts you to pick one for this session (or Rotated accounts for the default automatic behavior) — pass --profile &lt;name&gt; to skip the prompt, or run non-interactively for the same default. --distribute instead balances the session across accounts: the main agent and each subagent start on the account with fewest agents active in the last 5 minutes (an open response or recent activity), each branch keeps that account while it can serve, and moves when the account reaches its switch threshold or a usage limit, becomes unavailable, has no new request for an hour, or returns a transient 429 another account can take. Each keeps its own prompt cache warm. Any other extra arguments pass straight through to claude. It also repairs the cu shortcut if an update left it missing. The executable it launches is whatever Settings → Launch commands has for Claude Code. Use --no-launcher-args for scripted, locked-down callers: it launches only that configured executable and drops its configured extra launcher arguments.</div>
+          <div class="field-sub" data-i18n="help.cmd.code">Starts the daemon if needed, then launches claude through your pool. With multiple enabled accounts, an interactive launch offers a picker; otherwise it follows the Claude Code pool. `--profile` pins one account, `--accounts` restricts this session to a chosen list, and `--distribute` rotates new branches through the pool for this session while each branch keeps its account while it can serve. Other arguments pass through to claude.</div>
         </div>
         <div class="divider"></div>
         <div class="cmd-row">
@@ -2401,15 +2411,15 @@
           </tr>
           <tr>
             <td data-i18n="help.routing.r_forced_how">Profile menu → "Force in subagents"</td>
-            <td data-i18n="help.routing.r_forced">Every subagent, in every session, goes to that profile; the main agent keeps rotating normally. One profile at a time. If it runs out, subagents spread across the rest — except in a cu code --profile session, where they are held to it and never rerouted.</td>
+            <td data-i18n="help.routing.r_forced">Every subagent uses this profile when it is a member of the Claude Code pool. The main agent follows normal routing. If this account is unavailable, subagents use other available pool members. In a `tokenwell code --profile` session, they stay pinned to the selected account.</td>
           </tr>
           <tr>
             <td class="mono">cu code --distribute</td>
-            <td data-i18n="help.routing.r_distribute">The main agent and each subagent start on the account with fewest agents active in the last 5 minutes (an open response or recent activity), each branch keeps that account while it can serve, and moves when the account reaches its switch threshold or a usage limit, becomes unavailable, has no new request for an hour, or returns a transient 429 another account can take. Each keeps its own prompt cache warm.</td>
+            <td data-i18n="help.routing.r_distribute">`tokenwell code --distribute` rotates new sessions and branches through the Claude Code pool in saved order. Existing branches keep their account while it can serve.</td>
           </tr>
           <tr>
             <td data-i18n="help.routing.r_setting_how">Settings → Session routing</td>
-            <td data-i18n="help.routing.r_setting">"Balance sessions and subagents across accounts" makes the line above the default for every session, with no flag. Off by default.</td>
+            <td data-i18n="help.routing.r_setting">Rotation pools set Fill first or Rotate for each tool. `--distribute` enables Rotate for one Claude Code session.</td>
           </tr>
           <tr>
             <td data-i18n="help.routing.r_default_how">Nothing set (default)</td>
@@ -2599,7 +2609,7 @@
         <div class="section-sub" data-i18n="help.exhausted.sub">What your client is told, and what gets logged</div>
       </div>
       <div class="section-body">
-        <div class="field-sub" data-i18n="help.exhausted.body">When every enabled account has used up its window, requests are answered with 503 and the message "Tokenwell — all profiles are out of capacity", along with the time the first window reopens and a Retry-After header for clients that honour one. It is said once per outage — a single Activity line and a single notification, however many requests are rejected meanwhile — and Activity records "Capacity is back" when an account can serve again.</div>
+        <div class="field-sub" data-i18n="help.exhausted.body">When every account in the selected tool's rotation pool is used up, requests are refused with a message naming the pool and the earliest return time. Accounts outside that pool are not used automatically.</div>
         <div class="field-sub" data-i18n="help.exhausted.difference">A pool whose accounts are all disabled or need re-authentication reports "No eligible Profile is available" instead: that is a configuration problem, not a quota one, and the two are never reported as the same thing.</div>
       </div>
     </div>
@@ -2861,7 +2871,7 @@
                 <input class="text-input mono" id="f_budget" placeholder="$50.00">
               </div>
             </div>
-            <div class="field-sub" data-i18n="settings.pools.add_after">Not in any rotation pool. Add it after creation in Settings → Rotation pools.</div><button class="btn" id="fPoolsLink" data-i18n="settings.pools.manage">Manage pools</button>
+            <div class="field-sub" data-i18n="settings.pools.add_after">Will be added to the end of its tool's rotation pool.</div><button class="btn" id="fPoolsLink" data-i18n="settings.pools.manage">Manage pools</button>
             <div class="toggle-row">
               <div class="toggle-row-text">
                 <div class="toggle-row-title" data-i18n="modal.add_profile.forced_subagents_label">Always use this profile for subagents</div>

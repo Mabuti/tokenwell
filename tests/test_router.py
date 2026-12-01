@@ -111,12 +111,12 @@ def test_no_eligible_profile_returns_none_not_a_crash():
     assert decision.reason == "no_eligible_profile"
 
 
-def test_non_automatic_profile_only_chosen_if_already_current():
+def test_nonmember_profile_never_chosen_just_because_it_is_current():
     pool = PoolSnapshot(profiles=[rt("a", automatic=False)], current_profile_id=None)
     assert choose(pool, NOW).profile_id is None
 
     pool2 = PoolSnapshot(profiles=[rt("a", automatic=False)], current_profile_id="a")
-    assert choose(pool2, NOW).profile_id == "a"
+    assert choose(pool2, NOW).profile_id is None
 
 
 def test_usage_snapshot_below_threshold_stays_eligible():

@@ -1210,7 +1210,9 @@ def test_forced_for_subagents_falls_through_when_the_subagent_outgrows_codex(poo
     """The flag documents "falls back when unavailable"; a backend that
     cannot hold the conversation is exactly that."""
     save_pool(Pool(profiles=[_oauth(priority=1),
-                             _codex_profile(priority=9, automatic=False, forced_for_subagents=True)]))
+                             _codex_profile(priority=9, automatic=False, forced_for_subagents=True)],
+                   settings=Settings(rotation_pools={"claude": {"order": ["c", "a"], "strategy": "fill_first"},
+                                                   "codex": {"order": ["c"], "strategy": "fill_first"}})))
     served = _codex_recorder(monkeypatch)
     gw = Gateway(transport=_anthropic_ok)
     sub = {"x-claude-code-session-id": "s1", "x-claude-code-agent-id": "ag1"}
@@ -1439,7 +1441,9 @@ def test_fable_spent_uses_request_effort(pool_env, monkeypatch, spent_model, eff
         ] + rows
     save_pool(Pool(profiles=[_codex_profile(leave_on_fable_limit=True),
                             Profile(id="a", name="A", kind="oauth", priority=2, automatic=True)],
-                   settings=Settings(model_parity=rows)))
+                   settings=Settings(model_parity=rows,
+                                     rotation_pools={"claude": {"order": ["c", "a"], "strategy": "fill_first"},
+                                                     "codex": {"order": ["c"], "strategy": "fill_first"}})))
     monkeypatch.setattr(gateway_module.openai_bridge, "run", lambda *a, **kw:
         OpenAIBridgeResult(status=200, headers={}, body_chunks=iter([])))
     gw = Gateway(transport=lambda req: UpstreamResponse(

@@ -2200,10 +2200,8 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
         pool = load_pool()
         enabled_profiles = pool.enabled_profiles()
         all_enabled_profiles = enabled_profiles
-        # Settings → "Balance sessions and subagents across accounts" makes --distribute the default.
-        # The daemon enforces this on its own (gateway._branch_decision reads
-        # the same setting), but the CLI has to know too: otherwise the picker
-        # below would pin the session and quietly override it.
+        # The migrated Claude pool strategy is also what determines whether
+        # plain launches use ordered rotation or fill-first selection.
         claude_order = pool.settings.rotation_pools["claude"]["order"]
         by_id = {p.id: p for p in enabled_profiles}
         pool_profiles = [by_id[pid] for pid in claude_order if pid in by_id]
@@ -2239,8 +2237,19 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
     elif pool is None or (refusal := _pool_launch_refusal(
             pool, "claude", "Claude Code", port,
             live_profiles := _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0))):
-        print(refusal if pool is not None else "No account in the Claude Code rotation pool can serve\nAdd accounts in Settings → Rotation pools.", file=sys.stderr)
-        return 1
+        refusal = refusal if pool is not None else "No account in the Claude Code rotation pool can serve\nAdd accounts in Settings → Rotation pools."
+        if sys.stdin.isatty() and pool is not None and picker_profiles:
+            print(refusal, file=sys.stderr)
+            try:
+                forced_profile = _prompt_profile_choice(picker_profiles, live_profiles)
+            except (KeyboardInterrupt, EOFError):
+                print("\nCancelled.", file=sys.stderr)
+                return 1
+            if forced_profile is None:
+                return 1
+        else:
+            print(refusal, file=sys.stderr)
+            return 1
     elif selected_accounts is not None or distribute:
         # --distribute already answered "which account?" — with "all of them,
         # one per branch". Prompting would pin the session and silently undo
@@ -2287,8 +2296,8 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
         print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port}, pinned to {forced_profile.name} "
               f"— launching claude…\n")
     elif distribute:
-        print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port}, balancing across accounts "
-              f"(each new agent starts on the account with fewest agents active in the last 5 minutes) — launching claude…\n")
+        print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port}, rotating new branches in pool order "
+              f"for this session — launching claude…\n")
     else:
         print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port} — launching claude…\n")
     # execvp replaces this process image outright: it never returns and
@@ -2671,8 +2680,8 @@ def _pool_launch_refusal(pool, tool: str, label: str, port: int,
     live = (_fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
             if live_profiles is _LIVE_PROFILES_UNSET else live_profiles)
     states = {entry.get("id"): entry for entry in (live or []) if isinstance(entry, dict)}
-    available = any(states.get(p.id, {}).get("state", "eligible") not in
-                    ("auth_invalid", "disabled", "exhausted", "cooldown") for p in members)
+    available = any(states.get(p.id, {}).get("state", "eligible") in ("eligible", "draining")
+                    for p in members)
     if available:
         return None
     lines = [f"No account in the {label} rotation pool can serve"]
@@ -2683,14 +2692,24 @@ def _pool_launch_refusal(pool, tool: str, label: str, port: int,
         elif state == "auth_invalid":
             reason = "needs re-authentication"
         elif state in ("cooldown", "exhausted", "draining"):
-            raw = states.get(profile.id, {}).get("usage_5h_resets_at")
+            live_entry = states.get(profile.id, {})
+            weekly = (state in ("exhausted", "draining") and
+                      (live_entry.get("usage_7d_percent") or 0) >= 100)
+            raw = live_entry.get("usage_7d_resets_at") if weekly else live_entry.get("usage_5h_resets_at")
             try:
                 until = datetime.fromisoformat(raw.replace("Z", "+00:00")).astimezone().strftime("%H:%M")
             except (AttributeError, ValueError):
                 until = ""
-            reason = f"cooling down until {until}" if until else "cooling down"
+            reason = ((f"used up until {until}" if state in ("exhausted", "draining") else f"cooling down until {until}")
+                      if until else ("used up" if state in ("exhausted", "draining") else "cooling down"))
+        elif state == "disabled":
+            reason = "disabled"
+        elif state is None:
+            reason = "not available (unknown)"
+        elif state == "eligible":
+            reason = "available"
         else:
-            reason = "needs re-authentication"
+            reason = f"not available ({state})"
         lines.append(f"{profile.name} — {reason}")
     lines.append("Add accounts in Settings → Rotation pools.")
     return "\n".join(lines)
@@ -3093,12 +3112,7 @@ def main(argv=None) -> int:
     code_pin.add_argument("--profile", metavar="NAME_OR_ID", default=None,
                            help="pin this session to one Profile by name or id, skipping the interactive picker")
     code_pin.add_argument("--distribute", action="store_true",
-                           help="balance this session across accounts: the main agent and each subagent start "
-                                "on the Profile with fewest agents active in the last 5 minutes (an open response "
-                                "or recent activity), keep that Profile while it can serve, and move when it "
-                                "reaches its switch threshold or a usage limit, becomes unavailable, has no new "
-                                "request for an hour, or returns a transient 429 another account can take; each "
-                                "keeps its own prompt cache warm")
+                           help="rotate through the Claude Code pool for this session; each branch keeps its account while it can serve")
     code_pin.add_argument("--accounts", metavar="NAMES_OR_IDS",
                           help="override the rotation pool for this session with an ordered comma-separated account list")
     code_p.add_argument("--no-launcher-args", action="store_true",

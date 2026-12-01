@@ -31,7 +31,7 @@ def pool(*profiles):
 
 
 def test_picks_the_least_utilized_account():
-    # The whole point: don't pile onto the one that's already half spent.
+    # This low-level balancing selector remains available outside pool rotate.
     decision = choose_for_new_branch(pool(p("a", usage=80.0), p("b", usage=10.0), p("c", usage=45.0)), NOW)
     assert decision.profile_id == "b"
     assert decision.reason == "branch_assigned"

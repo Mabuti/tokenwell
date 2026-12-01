@@ -49,7 +49,10 @@ def test_accounts_grant_round_trip_and_reuse_preserving_order():
     first = session_tokens.get_or_create_accounts(["b", "a", "b"])
     second = session_tokens.get_or_create_accounts(["b", "a"])
     assert first == second
-    assert session_tokens.resolve_grant(first) == session_tokens.SessionGrant(allowed_profile_ids=("b", "a"))
+    assert session_tokens.resolve_grant(first) == session_tokens.SessionGrant(allowed_profile_ids=("b", "a"), allowed_tool="claude")
+    codex = session_tokens.get_or_create_accounts(["b", "a"], "codex")
+    assert codex != first
+    assert session_tokens.resolve_grant(codex) == session_tokens.SessionGrant(allowed_profile_ids=("b", "a"), allowed_tool="codex")
 
 
 def test_old_session_entries_load_without_accounts_grant():

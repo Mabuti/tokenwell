@@ -153,6 +153,32 @@ def test_apply_import_adds_new_profile(env):
     pool = load_pool()
     assert len(pool.profiles) == 1
     assert env.get_token(pool.profiles[0].id) == "imported-tok-long"
+    assert pool.settings.rotation_pools["claude"]["order"] == [pool.profiles[0].id]
+
+
+def test_settings_only_import_preserves_existing_rotation_members(env):
+    profile = profile_repo.create_profile(name="Member", kind="oauth", credential="member-token-long", account_uuid="member-uuid")
+    before = load_pool().settings.rotation_pools["claude"]["order"]
+    parsed = ei.ParsedBundle(profiles=[], settings={"rotation_pools": {
+        "claude": {"order": [], "strategy": "rotate"},
+        "codex": {"order": [], "strategy": "fill_first"}}}, activity=None)
+    ei.apply_import(parsed, import_profiles=False, import_settings=True)
+    after = load_pool().settings.rotation_pools["claude"]["order"]
+    assert before == [profile.id]
+    assert after == [profile.id]
+
+
+def test_invalid_rotation_pool_is_rejected_before_credentials_are_written(env):
+    parsed = ei.ParsedBundle(profiles=[{
+        "id": "bundle-id", "name": "Imported", "kind": "oauth", "credential": "never-write-this",
+        "account_uuid": "new-uuid", "automatic": True,
+    }], settings={"rotation_pools": {
+        "claude": {"order": ["not-in-bundle"], "strategy": "fill_first"},
+        "codex": {"order": [], "strategy": "fill_first"}}}, activity=None)
+    with pytest.raises(ValueError):
+        ei.apply_import(parsed, import_profiles=True, import_settings=True)
+    assert load_pool().profiles == []
+    assert env.tokens == {}
 
 
 def test_apply_import_keep_existing_skips_conflicting_profile(env):

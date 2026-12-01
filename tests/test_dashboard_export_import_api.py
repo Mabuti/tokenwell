@@ -123,7 +123,7 @@ def test_full_export_import_roundtrip_via_api(running_server):
                                {"bundle": json.dumps(bundle), "passphrase": "correct horse battery staple",
                                 "import_profiles": True, "import_settings": True},
                                headers)
-    assert status == 200
+    assert status == 200, result
     assert result["result"]["profiles_added"] == 1
 
     status, profiles = _request(f"{base}/api/profiles")

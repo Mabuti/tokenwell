@@ -1170,7 +1170,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                     if profile is None or not profile.enabled or profile.kind not in kinds:
                         self._send_json(400, {"error": "invalid_account", "message": f"Account {pid!r} is missing, disabled, or cannot serve this tool."})
                         return
-                self._send_json(200, {"token": session_tokens.get_or_create_accounts(ids)})
+                self._send_json(200, {"token": session_tokens.get_or_create_accounts(ids, tool)})
                 return
             if not profile_id:
                 self._send_json(400, {"error": "bad_request",
@@ -2137,7 +2137,8 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             return _gateway.handle(method, path, inbound_headers, body,
                                    forced_profile_id=grant.forced_profile_id,
                                    distribute=grant.distribute,
-                                   allowed_profile_ids=grant.allowed_profile_ids)
+                                   allowed_profile_ids=grant.allowed_profile_ids,
+                                   allowed_tool=grant.allowed_tool)
 
         if not openai and _wants_event_stream(method, path, body):
             self._serve_with_keepalive(serve)

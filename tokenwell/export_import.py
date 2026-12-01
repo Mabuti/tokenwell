@@ -65,10 +65,8 @@ class ExportedProfile:
     kind: str
     base_url: Optional[str]
     auth_mode: str
-    priority: int
     switch_threshold: float
     enabled: bool
-    automatic: bool
     default_model: Optional[str]
     force_model: Optional[str]
     monthly_budget_cap: Optional[float]
@@ -131,8 +129,8 @@ def build_export_bundle(
                 raise ExportImportError(f"Could not read credential for {p.name!r} from Keychain: {exc}") from exc
             exported_item = asdict(ExportedProfile(
                 name=p.name, kind=p.kind, base_url=p.base_url, auth_mode=p.auth_mode,
-                priority=p.priority, switch_threshold=p.switch_threshold, enabled=p.enabled,
-                automatic=p.automatic, default_model=p.default_model, force_model=p.force_model,
+                switch_threshold=p.switch_threshold, enabled=p.enabled,
+                default_model=p.default_model, force_model=p.force_model,
                 monthly_budget_cap=p.monthly_budget_cap,
                 token_threshold=p.token_threshold,
                 tag_color=p.tag_color, account_uuid=p.account_uuid, credential=cred,
@@ -279,6 +277,24 @@ def apply_import(
         incoming = {k: v for k, v in parsed.settings.items()
                     if k in Settings.__dataclass_fields__ and k not in _MACHINE_LOCAL_SETTINGS}
         imported_rotation_pools = incoming.pop("rotation_pools", None)
+        if imported_rotation_pools is not None:
+            from .config import LAUNCHER_KINDS, ROTATION_STRATEGIES, ROTATION_POOL_ALLOWED_KINDS
+            if not isinstance(imported_rotation_pools, dict) or set(imported_rotation_pools) - {k.kind for k in LAUNCHER_KINDS}:
+                raise ValueError("rotation_pools must contain known tools")
+            bundle_profiles = {p.get("id"): p for p in parsed.profiles if isinstance(p, dict)}
+            local_profiles = {p.id: p for p in load_pool().profiles}
+            for tool, item in imported_rotation_pools.items():
+                if (not isinstance(item, dict) or set(item) != {"order", "strategy"}
+                        or item.get("strategy") not in ROTATION_STRATEGIES
+                        or not isinstance(item.get("order"), list)
+                        or any(not isinstance(pid, str) for pid in item["order"])
+                        or len(item["order"]) != len(set(item["order"]))):
+                    raise ValueError(f"invalid rotation_pools[{tool!r}]")
+                for pid in item["order"]:
+                    profile = bundle_profiles.get(pid)
+                    kind = profile.get("kind") if profile is not None else getattr(local_profiles.get(pid), "kind", None)
+                    if kind not in ROTATION_POOL_ALLOWED_KINDS[tool]:
+                        raise ValueError(f"rotation_pools[{tool!r}] references invalid profile {pid!r}")
         # Omission preserves an existing table. Explicit empty/null parity,
         # or omission on a fresh install, retains legacy concrete efforts.
         if (("model_parity" not in incoming and not config_existed)
@@ -387,6 +403,8 @@ def apply_import(
                 # same short-circuit the oauth branch below takes when
                 # `existing` alone was enough to answer this.
                 result["profiles_skipped"] += 1
+                if existing is not None and source_id:
+                    imported_id_map[source_id] = existing.id
                 continue
 
             if existing is None and codex_blocked:
@@ -499,6 +517,14 @@ def apply_import(
             with CONFIG_LOCK:
                 pool = load_import_pool()
                 pool.profiles.append(new_profile)
+                valid = {p.id: p for p in pool.profiles}
+                from .config import ROTATION_POOL_ALLOWED_KINDS
+                for tool, item in (pool.settings.rotation_pools or {}).items():
+                    item["order"] = [pid for pid in item.get("order", [])
+                                     if pid in valid and valid[pid].kind in ROTATION_POOL_ALLOWED_KINDS[tool]]
+                if imported_rotation_pools is None and item.get("automatic", True):
+                    target = "codex" if new_profile.kind == "codex" else "claude"
+                    pool.settings.rotation_pools[target]["order"].append(new_profile.id)
                 # A bundle can bring a forced-subagent Profile into a pool
                 # that already has one; the holder already routing (earlier
                 # in the list) keeps it, rather than save_pool() rejecting
@@ -523,9 +549,13 @@ def apply_import(
             if imported_rotation_pools is not None:
                 remapped = {}
                 for tool, item in imported_rotation_pools.items():
-                    remapped[tool] = {"strategy": item.get("strategy", "fill_first"),
-                                      "order": [imported_id_map[pid] for pid in item.get("order", [])
-                                                if pid in imported_id_map]}
+                    local_ids = {p.id for p in pool.profiles}
+                    imported_order = [imported_id_map.get(pid, pid) for pid in item["order"]
+                                      if pid in imported_id_map or pid in local_ids]
+                    mentioned = set(imported_order)
+                    old_order = (pool.settings.rotation_pools or {}).get(tool, {}).get("order", [])
+                    remapped[tool] = {"strategy": item["strategy"],
+                                      "order": imported_order + [pid for pid in old_order if pid not in mentioned]}
                 from .config import _validated_rotation_pools
                 pool.settings = replace(pool.settings, rotation_pools=
                                         _validated_rotation_pools(remapped, pool.profiles))

@@ -235,7 +235,7 @@ def test_distribute_says_so_in_the_launch_banner(monkeypatch, code_env, capsys):
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False)
 
     assert cli.code(4317, [], distribute=True) == 0
-    assert "balancing across accounts" in capsys.readouterr().out
+    assert "rotating new branches in pool order" in capsys.readouterr().out
 
 
 def test_the_global_setting_makes_plain_code_distribute(monkeypatch, code_env):

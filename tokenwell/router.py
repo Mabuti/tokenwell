@@ -258,14 +258,14 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
     exclude = exclude or set()
     current = _find(pool, pool.current_profile_id)
     if (current is not None and current.state == ProfileState.ELIGIBLE
-            and current.profile_id not in exclude
+            and current.pool_position < 1_000_000 and current.profile_id not in exclude
             and not must_leave(current, now) and fits(current, fit)):
         return RoutingDecision(profile_id=current.profile_id, reason="sticky")
 
     eligible = [
         p
         for p in pool.profiles
-        if p.state == ProfileState.ELIGIBLE and (p.pool_position < 1_000_000 or p.profile_id == pool.current_profile_id)
+        if p.state == ProfileState.ELIGIBLE and p.pool_position < 1_000_000
         and p.profile_id not in exclude
     ]
     # Over capacity is treated like not-ELIGIBLE, NOT like must_leave: a
@@ -295,7 +295,7 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
     # the provider's own error, which is the truth; refusing locally invents
     # one. The reason is distinct so the Dashboard can say which happened.
     if (current is not None and current.state == ProfileState.ELIGIBLE
-            and current.profile_id not in exclude and fits(current, fit)):
+            and current.pool_position < 1_000_000 and current.profile_id not in exclude and fits(current, fit)):
         return RoutingDecision(profile_id=current.profile_id, reason="fable_limit_no_alternative")
     if candidates:
         candidates.sort(key=lambda p: (p.pool_position, _reset_sort_key(p)))
@@ -321,7 +321,7 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
     draining_candidates = [
         p
         for p in pool.profiles
-        if p.state == ProfileState.DRAINING and (p.pool_position < 1_000_000 or p.profile_id == pool.current_profile_id)
+        if p.state == ProfileState.DRAINING and p.pool_position < 1_000_000
         and p.profile_id not in exclude and fits(p, fit)
         and not _weekly_limit_blocks_drained_fallback(p, now)
     ]
@@ -396,7 +396,7 @@ def choose_for_new_branch(pool: PoolSnapshot, now: datetime,
         p.pool_position,
         routing_percent(p) if routing_percent(p) is not None else 0.0,
         _reset_sort_key(p),
-        p.profile_id,  # final tie-break so equal candidates order deterministically
+        p.profile_id,
     ))
     return RoutingDecision(profile_id=candidates[0].profile_id, reason="branch_assigned")
 

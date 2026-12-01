@@ -152,11 +152,9 @@ def _reachable_by_rotation(profile, pool_order=None) -> bool:
     window is already fixed by then. The line drawn here is "the pool will not
     do it on its own", which is the difference between a surprise and a
     choice."""
-    if getattr(profile, "forced_for_subagents", False):
-        return True
     if pool_order is not None:
         return profile.id in pool_order
-    return bool(getattr(profile, "pool_position", None) is not None and profile.pool_position < 1_000_000)
+    return False
 
 
 def _is_anthropic_base_url(base_url: Optional[str]) -> bool:

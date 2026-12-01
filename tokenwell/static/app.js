@@ -3540,7 +3540,6 @@ async function loadSettings() {
     document.getElementById('updateModeSelect')._cuOptions = UPDATE_MODE_OPTIONS();
     document.getElementById('updateModeSelect')._cuRenderValue();
     setToggleState(document.getElementById('notifMasterToggle'), settings.notifications_enabled);
-    setToggleState(document.getElementById('distributeDefaultToggle'), settings.distribute_sessions_default);
     setToggleState(document.getElementById('usageFreshToggle'), settings.keep_usage_fresh);
     setToggleState(document.getElementById('codexSpendCreditsToggle'), settings.codex_spend_credits);
     setToggleState(document.getElementById('returnPreferredToggle'), settings.return_to_preferred);
@@ -3649,6 +3648,11 @@ let _poolAllowedKinds = {};
 let _lastPoolSettings = {};
 let _takeOver = {};
 function profilePools(id) { return _lastLauncherKinds.filter(k => (_lastPoolSettings[k.kind]?.order || []).includes(id)); }
+function candidatesForPool(tool, profiles) {
+  const allowed = _poolAllowedKinds[tool] || [];
+  const order = _lastPoolSettings[tool]?.order || [];
+  return profiles.filter(p => allowed.includes(p.kind) && !order.includes(p.id));
+}
 function poolChips(id) {
   const pools = profilePools(id);
   return pools.length ? `<span class="filter-chips">${pools.map(k => `<span class="filter-chip on">${esc(t(k.label_key))}</span>`).join('')}</span>` : `<span class="field-sub">${esc(t('settings.pools.none'))}</span>`;
@@ -3668,12 +3672,12 @@ function renderRotationPools() {
     const allowed = _poolAllowedKinds[kind.kind] || [];
     const members = pool.order.map(id => profiles.find(p => p.id === id)).filter(Boolean);
     const candidates = profiles.filter(p => allowed.includes(p.kind) && !pool.order.includes(p.id));
-    return `<div class="field-row"><div class="field-text"><div class="field-title">${esc(t(kind.label_key))}</div><div class="field-sub">${esc(t('settings.pools.strategy_help'))}</div></div><select class="text-input pool-strategy" data-tool="${esc(kind.kind)}"><option value="fill_first" ${pool.strategy === 'fill_first'?'selected':''}>${esc(t('settings.pools.fill_first'))}</option><option value="rotate" ${pool.strategy === 'rotate'?'selected':''}>${esc(t('settings.pools.rotate'))}</option></select></div>
-      <div class="pool-members" data-tool="${esc(kind.kind)}">${members.map((p,i)=>`<div class="field-row pool-member" draggable="true" data-id="${esc(p.id)}"><span class="drag-handle" aria-hidden="true">⠿</span><span class="p-icon ${p.kind==='codex'?'kind-codex':''}">${kindIcon(p)}</span><span class="field-text"><span class="field-title">${esc(p.name)}</span> <span class="filter-chip">${esc(poolStatus(p))}</span></span><button class="secondary-btn pool-up" data-i="${i}" aria-label="${esc(t('settings.pools.up'))}">↑</button><button class="secondary-btn pool-down" data-i="${i}" aria-label="${esc(t('settings.pools.down'))}">↓</button><button class="secondary-btn pool-remove">${esc(t('settings.pools.remove'))}</button></div>`).join('') || `<div class="field-sub pool-empty">${esc(t('settings.pools.empty').replace('{tool}',t(kind.label_key)))}</div>`}</div>
-      <div class="field-row"><select class="text-input pool-add" data-tool="${esc(kind.kind)}"><option value="">${esc(t('settings.pools.add'))}</option>${candidates.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}${p.enabled?'':` · ${esc(t('settings.pools.disabled'))}`}</option>`).join('')}</select></div><div class="divider"></div>`;
+    return `<div class="field-row pool-heading"><div class="field-text"><div class="field-title">${esc(t(kind.label_key))}</div><div class="field-sub">${esc(t('settings.pools.strategy_help'))}</div></div><div class="select-input select-input-compact pool-strategy" data-tool="${esc(kind.kind)}" data-value="${esc(pool.strategy)}"><span class="select-value"></span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4" fill="none" stroke="currentColor"/></svg></div></div>
+      <div class="pool-members" data-tool="${esc(kind.kind)}">${members.map((p,i)=>`<div class="pool-member" draggable="true" data-id="${esc(p.id)}"><span class="drag-handle" aria-hidden="true">⠿</span><span class="p-icon ${p.kind==='codex'?'kind-codex':''}">${kindIcon(p)}</span><span class="pool-member-name">${esc(p.name)}</span><span class="filter-chip pool-status">${esc(poolStatus(p))}</span><div class="pool-actions"><button class="btn pool-icon-btn pool-up" data-i="${i}" aria-label="${esc(t('settings.pools.up'))}">↑</button><button class="btn pool-icon-btn pool-down" data-i="${i}" aria-label="${esc(t('settings.pools.down'))}">↓</button><button class="btn danger pool-icon-btn pool-remove" aria-label="${esc(t('settings.pools.remove'))}">×</button></div></div>`).join('') || `<div class="field-sub pool-empty">${esc(t('settings.pools.empty').replace('{tool}',t(kind.label_key)))}</div>`}</div>
+      <div class="pool-add-wrap"><div class="select-input select-input-compact pool-add" data-tool="${esc(kind.kind)}" data-value=""><span class="select-value"></span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4" fill="none" stroke="currentColor"/></svg></div></div><div class="divider"></div>`;
   }).join('');
-  el.querySelectorAll('.pool-strategy').forEach(x=>x.onchange=()=>updatePool(x.dataset.tool,p=>p.strategy=x.value));
-  el.querySelectorAll('.pool-add').forEach(x=>x.onchange=()=>{if(x.value) updatePool(x.dataset.tool,p=>p.order.push(x.value));});
+  el.querySelectorAll('.pool-strategy').forEach(x=>setupSelectInput(x,[{value:'fill_first',label:t('settings.pools.fill_first')},{value:'rotate',label:t('settings.pools.rotate')}],v=>updatePool(x.dataset.tool,p=>p.strategy=v)));
+  el.querySelectorAll('.pool-add').forEach(x=>setupSelectInput(x,[{value:'',label:t('settings.pools.add')},...candidatesForPool(x.dataset.tool,profiles).map(p=>({value:p.id,label:`${p.name}${p.enabled?'':` · ${t('settings.pools.disabled')}`}`}))],v=>{if(v)updatePool(x.dataset.tool,p=>p.order.push(v));}));
   el.querySelectorAll('.pool-remove').forEach(x=>x.onclick=()=>{const row=x.closest('.pool-member');updatePool(row.closest('.pool-members').dataset.tool,p=>p.order=p.order.filter(id=>id!==row.dataset.id));});
   el.querySelectorAll('.pool-up,.pool-down').forEach(x=>x.onclick=()=>{const box=x.closest('.pool-members'), rows=[...box.querySelectorAll('.pool-member')], i=rows.indexOf(x.closest('.pool-member')), j=i+(x.classList.contains('pool-up')?-1:1);if(j<0||j>=rows.length)return;const ids=rows.map(r=>r.dataset.id);[ids[i],ids[j]]=[ids[j],ids[i]];updatePool(box.dataset.tool,p=>p.order=ids);});
   el.querySelectorAll('.pool-member').forEach(row=>{row.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',row.dataset.id);});row.addEventListener('dragover',e=>e.preventDefault());row.addEventListener('drop',e=>{e.preventDefault();const from=e.dataTransfer.getData('text/plain'),tool=row.closest('.pool-members').dataset.tool;updatePool(tool,p=>{const a=p.order.indexOf(from),b=p.order.indexOf(row.dataset.id);if(a>=0&&b>=0)p.order.splice(b,0,p.order.splice(a,1)[0]);});});});
@@ -4018,21 +4022,6 @@ async function toggleUsageFresh() {
   await patchSettingToggle(el, 'keep_usage_fresh', el.classList.contains('off'));
 }
 
-async function toggleDistributeDefault() {
-  const el = document.getElementById('distributeDefaultToggle');
-  const next = el.classList.contains('off');
-  try {
-    await api('/api/settings', { method: 'PATCH', body: JSON.stringify({ distribute_sessions_default: next }) });
-    setToggleState(el, next);
-    // It changes how every session consumes accounts, so say what happened
-    // rather than letting a silent knob-slide be the only feedback.
-    showToast('success',
-      next ? t('toast.distribute_default_on') : t('toast.distribute_default_off'),
-      t('toast.distribute_default_detail'), { duration: 6000 });
-  } catch (err) {
-    showToast('error', t('toast.settings_save_failed'), err.message);
-  }
-}
 
 async function loadDaemonServiceStatus() {
   const toggle = document.getElementById('autostartToggle');
@@ -4235,6 +4224,12 @@ function renderDetailTagRow() {
 
 function selectType(type) {
   _selectedType = type;
+  const targetTool = type === 'codex' ? 'codex' : 'claude';
+  const placement = document.querySelector('[data-i18n="settings.pools.add_after"]');
+  if (placement) {
+    placement.dataset.i18n = `settings.pools.add_after_${targetTool}`;
+    placement.textContent = t(placement.dataset.i18n);
+  }
   document.querySelectorAll('.type-card').forEach((card) => card.classList.toggle('sel', card.dataset.typeCard === type));
   document.getElementById('importPane').style.display = type === 'import' ? '' : 'none';
   document.getElementById('oauthAddAccountPane').style.display = type === 'oauth' ? '' : 'none';
@@ -4899,7 +4894,6 @@ document.addEventListener('click', async (e) => {
   }
 });
 document.getElementById('notifMasterToggle').addEventListener('click', toggleNotificationsMaster);
-document.getElementById('distributeDefaultToggle').addEventListener('click', toggleDistributeDefault);
 document.getElementById('usageFreshToggle').addEventListener('click', toggleUsageFresh);
 document.getElementById('settingsRetryBtn').addEventListener('click', () => loadSettings());
 document.getElementById('returnPreferredToggle').addEventListener('click', toggleReturnPreferred);

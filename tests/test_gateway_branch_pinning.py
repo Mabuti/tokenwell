@@ -111,7 +111,9 @@ def test_subagents_go_to_the_forced_profile_and_the_main_agent_does_not(pool_env
 def test_the_forced_profile_is_used_even_though_rotation_would_never_pick_it(pool_env):
     # priority 9 and not even `automatic`: forcing must override both.
     save_pool(Pool(profiles=[prof("main_acct", priority=1),
-                             prof("subs", priority=9, automatic=False, forced_for_subagents=True)]))
+                             prof("subs", priority=9, automatic=False, forced_for_subagents=True)],
+                   settings=Settings(rotation_pools={"claude": {"order": ["main_acct", "subs"], "strategy": "fill_first"},
+                                                   "codex": {"order": [], "strategy": "fill_first"}})))
     gw = healthy_gateway()
     assert serve(gw, hdrs(agent="ag1")).profile_id == "subs"
 
@@ -575,13 +577,17 @@ def test_transient_429_branch_retry_honors_forced_subagent_profile(pool_env, mon
 
 def test_transient_429_branch_retry_allows_manual_only_forced_subagent(pool_env, monkeypatch):
     save_pool(Pool(profiles=[prof("a", priority=1),
-                             prof("f", priority=9, automatic=False)]))
+                             prof("f", priority=9, automatic=False)],
+                   settings=Settings(rotation_pools={"claude": {"order": ["a", "f"], "strategy": "fill_first"},
+                                                   "codex": {"order": [], "strategy": "fill_first"}})))
     gw = healthy_gateway()
     assert serve(gw, hdrs(agent="ag1"), distribute=True).profile_id == "a"
 
     save_pool(Pool(profiles=[prof("a", priority=1),
                              prof("f", priority=9, automatic=False,
-                                  forced_for_subagents=True)]))
+                                  forced_for_subagents=True)],
+                   settings=Settings(rotation_pools={"claude": {"order": ["a", "f"], "strategy": "fill_first"},
+                                                   "codex": {"order": [], "strategy": "fill_first"}})))
     served = []
 
     def transport(req):
@@ -775,10 +781,9 @@ def test_new_branch_balancer_ignores_stale_retained_pins(pool_env, monkeypatch):
     assert serve(gw, hdrs(agent="old"), distribute=True).profile_id == "a"
     clock[0] += gateway_module.ACTIVE_AGENT_WINDOW_SECONDS + 60
 
-    # With the old one-hour count this would choose B; with the shared
-    # five-minute count A and B tie, so priority chooses A.
+    # New branch selection follows ordered rotation after the previous branch.
     assert gw.live_agent_counts() == {}
-    assert serve(gw, hdrs(agent="new"), distribute=True).profile_id == "a"
+    assert serve(gw, hdrs(agent="new"), distribute=True).profile_id == "b"
 
 
 def test_streaming_branch_response_refreshes_pin_activity(pool_env, monkeypatch):

@@ -14,6 +14,11 @@ def test_choose_uses_pool_position_not_profile_priority():
     assert result.profile_id == "first"
 
 
+def test_sticky_pointer_cannot_route_to_removed_pool_member():
+    result = choose(PoolSnapshot([runtime("outside", 1_000_000), runtime("member", 0)], "outside"), NOW)
+    assert result.profile_id == "member"
+
+
 def test_choose_for_new_branch_uses_pool_position_for_ties():
     result = choose_for_new_branch(
         PoolSnapshot([runtime("second", 1), runtime("first", 0)]), NOW)
@@ -29,9 +34,16 @@ def test_nonmember_codex_profile_is_not_a_claude_candidate():
 def test_codex_rotate_spreads_new_sessions_and_fill_first_keeps_pool_order():
     from tokenwell.gateway import _openai_rotate_target
 
-    snapshot = PoolSnapshot([runtime("a", 0), runtime("b", 1)])
+    snapshot = PoolSnapshot([runtime("a", 0), runtime("b", 1), runtime("c", 2)])
     assert _openai_rotate_target(snapshot, {}, set()) == "a"
-    assert _openai_rotate_target(snapshot, {"a": 1}, set()) == "b"
+    cursor = "a"
+    picks = []
+    for _ in range(4):
+        cursor = _openai_rotate_target(snapshot, {}, set(), cursor)
+        picks.append(cursor)
+    assert picks == ["b", "c", "a", "b"]
+    unavailable = PoolSnapshot([runtime("a", 0), runtime("b", 1, ProfileState.EXHAUSTED), runtime("c", 2)])
+    assert _openai_rotate_target(unavailable, {}, set(), "a") == "c"
     # fill_first continues to use the first member regardless of session counts.
     assert choose(snapshot, NOW).profile_id == "a"
 
