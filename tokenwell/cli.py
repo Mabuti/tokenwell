@@ -1363,7 +1363,8 @@ def _apply_one_million_context(pool, enabled_profiles, forced_profile) -> None:
     mode = getattr(getattr(pool, "settings", None), "context_1m", "force_1m")
     version = _installed_client_version() if mode == "auto" else None
     should_set, reason = _one_million_decision(
-        mode, enabled_profiles, forced_profile, os.environ, version)
+        mode, enabled_profiles, forced_profile, os.environ, version,
+        (pool.settings.rotation_pools or {}).get("claude", {}).get("order", []))
     if should_set:
         os.environ[ASSUME_FIRST_PARTY_ENV] = "1"
         # Deliberately "on models that support it": the variable lifts the
@@ -2057,8 +2058,8 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
                 if codex_profiles:
                     print("Available: " + ", ".join(p.name for p in codex_profiles), file=sys.stderr)
             return 1
-    elif not codex_profiles:
-        print("No account in the Codex CLI rotation pool can serve. Add accounts in Settings -> Rotation pools.", file=sys.stderr)
+    elif pool is None or (refusal := _pool_launch_refusal(pool, "codex", "Codex CLI", port)):
+        print(refusal if pool is not None else "No account in the Codex CLI rotation pool can serve\nAdd accounts in Settings → Rotation pools.", file=sys.stderr)
         return 1
     elif len(codex_profiles) > 1 and sys.stdin.isatty():
         # Short timeout deliberately, same reasoning as code(): the picker
@@ -2174,8 +2175,8 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
             if all_enabled_profiles:
                 print("Available: " + ", ".join(p.name for p in all_enabled_profiles), file=sys.stderr)
             return 1
-    elif not pool_profiles:
-        print("No account in the Claude Code rotation pool can serve. Add accounts in Settings -> Rotation pools.", file=sys.stderr)
+    elif pool is None or (refusal := _pool_launch_refusal(pool, "claude", "Claude Code", port)):
+        print(refusal if pool is not None else "No account in the Claude Code rotation pool can serve\nAdd accounts in Settings → Rotation pools.", file=sys.stderr)
         return 1
     elif distribute:
         # --distribute already answered "which account?" — with "all of them,
@@ -2590,6 +2591,40 @@ def _fetch_live_profiles(host: str, port: int, timeout: float = 2.0) -> Optional
             return json.loads(resp.read())["profiles"]
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, KeyError):
         return None
+
+
+def _pool_launch_refusal(pool, tool: str, label: str, port: int) -> Optional[str]:
+    """Build the stable launcher refusal from config and best-effort live state."""
+    from .config import ROTATION_POOL_ALLOWED_KINDS
+    order = (pool.settings.rotation_pools or {}).get(tool, {}).get("order", [])
+    enabled = [p for p in pool.profiles if p.enabled and p.kind in ROTATION_POOL_ALLOWED_KINDS[tool]]
+    by_id = {p.id: p for p in enabled}
+    members = [by_id[pid] for pid in order if pid in by_id]
+    live = _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
+    states = {entry.get("id"): entry for entry in (live or []) if isinstance(entry, dict)}
+    available = any(states.get(p.id, {}).get("state", "eligible") not in
+                    ("auth_invalid", "disabled", "exhausted", "cooldown") for p in members)
+    if available:
+        return None
+    lines = [f"No account in the {label} rotation pool can serve"]
+    for profile in enabled:
+        state = states.get(profile.id, {}).get("state")
+        if profile.id not in order:
+            reason = "not in the pool"
+        elif state == "auth_invalid":
+            reason = "needs re-authentication"
+        elif state in ("cooldown", "exhausted", "draining"):
+            raw = states.get(profile.id, {}).get("usage_5h_resets_at")
+            try:
+                until = datetime.fromisoformat(raw.replace("Z", "+00:00")).astimezone().strftime("%H:%M")
+            except (AttributeError, ValueError):
+                until = ""
+            reason = f"cooling down until {until}" if until else "cooling down"
+        else:
+            reason = "needs re-authentication"
+        lines.append(f"{profile.name} — {reason}")
+    lines.append("Add accounts in Settings → Rotation pools.")
+    return "\n".join(lines)
 
 
 def reauth(port: int, profile_id: Optional[str] = None) -> int:

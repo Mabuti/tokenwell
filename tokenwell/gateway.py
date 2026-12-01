@@ -85,6 +85,14 @@ def _profile_return_time(runtime: ProfileRuntime) -> Optional[datetime]:
     return None
 
 
+def _pool_position(pool: Pool, tool: str, profile_id: str) -> int:
+    order = (pool.settings.rotation_pools or {}).get(tool, {}).get("order", [])
+    try:
+        return order.index(profile_id)
+    except ValueError:
+        return 1_000_000
+
+
 def _pool_retry_after_seconds(pool: PoolSnapshot, now: datetime) -> Optional[int]:
     """Best-effort Retry-After for a no_eligible_profile response: the
     soonest return deadline already sitting on the snapshot, accounting
@@ -116,6 +124,58 @@ def _pool_retry_after_seconds(pool: PoolSnapshot, now: datetime) -> Optional[int
     if seconds > _MAX_TRUTHFUL_RETRY_AFTER_SECONDS:
         return None
     return max(1, seconds)
+
+
+def _pool_refusal_detail(label: str, pool: Pool, runtimes: list, tool: str) -> str:
+    from .config import ROTATION_POOL_ALLOWED_KINDS
+    allowed = ROTATION_POOL_ALLOWED_KINDS[tool]
+    order = (pool.settings.rotation_pools or {}).get(tool, {}).get("order", [])
+    by_id = {rt.profile_id: rt for rt in runtimes}
+    lines = [f"No account in the {label} rotation pool can serve right now:"]
+    for profile in pool.profiles:
+        if not profile.enabled or profile.kind not in allowed:
+            continue
+        rt = by_id.get(profile.id)
+        if profile.id not in order:
+            reason = "not in the pool"
+        elif rt is None or rt.state == ProfileState.AUTH_INVALID:
+            reason = "needs re-authentication"
+        elif rt.state == ProfileState.COOLDOWN:
+            until = rt.cooldown_until
+            reason = f"cooling down until {until.astimezone():%H:%M}" if until else "cooling down"
+        elif rt.state in (ProfileState.EXHAUSTED, ProfileState.DRAINING):
+            until = _profile_return_time(rt)
+            reason = f"cooling down until {until.astimezone():%H:%M}" if until else "cooling down"
+        else:
+            reason = "needs re-authentication"
+        lines.append(f"{profile.name} — {reason}")
+    lines.append("Add accounts in Settings → Rotation pools.")
+    return "\n".join(lines)
+
+
+def _openai_rotate_target(snapshot: PoolSnapshot, counts: dict, excluded: set) -> Optional[str]:
+    candidates = [rt for rt in snapshot.profiles
+                  if rt.profile_id not in excluded and rt.pool_position < 1_000_000
+                  and rt.state == ProfileState.ELIGIBLE]
+    if not candidates:
+        return None
+    candidates.sort(key=lambda rt: (counts.get(rt.profile_id, 0), rt.pool_position))
+    return candidates[0].profile_id
+
+
+def _pool_runtime_snapshot(pool: Pool, snapshot: PoolSnapshot, tool: str) -> PoolSnapshot:
+    order = set((pool.settings.rotation_pools or {}).get(tool, {}).get("order", []))
+    enabled = {p.id for p in pool.profiles if p.enabled and p.id in order}
+    return PoolSnapshot(profiles=[rt for rt in snapshot.profiles if rt.profile_id in enabled])
+
+
+def _pool_used_up_detail(label: str, runtimes: list) -> str:
+    deadlines = [deadline for rt in runtimes
+                 if (deadline := _profile_return_time(rt)) is not None]
+    message = f"Every account in the {label} rotation pool is used up."
+    if deadlines:
+        message += f" The first one is available again at {min(deadlines).astimezone():%H:%M}."
+    return message
 
 
 def _approaching_threshold_message(profile: Profile, runtime: ProfileRuntime, percent: float) -> str:
@@ -1528,6 +1588,7 @@ class Gateway:
         # account that issued it, so a session stays put -- see
         # _openai_session_target.
         self._openai_sessions: dict[str, str] = {}
+        self._openai_session_touches: dict[str, datetime] = {}
         # x-codex-turn-state value -> the Profile whose response issued it,
         # oldest first, capped at _TURN_STATE_MEMORY. A turn-state is only
         # meaningful to the account that issued it.
@@ -1711,8 +1772,8 @@ class Gateway:
 
     def _sync_snapshot(self, pool: Pool, requested_effort: Optional[str] = None,
                        requested_model: Optional[str] = None) -> PoolSnapshot:
-        """Folds the persisted Pool (source of truth for config: priority,
-        threshold, enabled, automatic) into the live runtime state (source of
+        """Folds the persisted Pool (source of truth for configuration and
+        per-tool pool order) into the live runtime state (source of
         truth for observed state: ELIGIBLE/DRAINING/etc), adding new Profiles
         and dropping deleted ones, never losing observed state for a Profile
         that still exists just because its config changed."""
@@ -1773,8 +1834,7 @@ class Gateway:
                     restored.pop("cooldown_until", None)
                 restored_state = restored.pop("state", state)
                 restored_runtime = ProfileRuntime(
-                    profile_id=p.id, priority=p.priority, switch_threshold=p.switch_threshold,
-                    automatic=p.id in (pool.settings.rotation_pools or {}).get("claude", {}).get("order", []), kind=p.kind,
+                    profile_id=p.id, pool_position=_pool_position(pool, "claude", p.id), switch_threshold=p.switch_threshold, kind=p.kind,
                     state=restored_state,
                     credential_seen=p.credential_updated_at,
                     may_spend_credits=_may_spend_credits(p, pool.settings),
@@ -1874,8 +1934,8 @@ class Gateway:
                         self._notify_token_budget_exhausted(p, tokens_by_profile, pool)
                     new_state = ProfileState.EXHAUSTED
                 self._runtime[p.id] = ProfileRuntime(
-                    profile_id=p.id, priority=p.priority, switch_threshold=p.switch_threshold,
-                    automatic=p.id in (pool.settings.rotation_pools or {}).get("claude", {}).get("order", []), state=new_state, kind=p.kind,
+                    profile_id=p.id, pool_position=_pool_position(pool, "claude", p.id), switch_threshold=p.switch_threshold,
+                    state=new_state, kind=p.kind,
                     last_usage_percent=rt.last_usage_percent, cooldown_until=rt.cooldown_until,
                     resets_at=rt.resets_at,
                     no_5h_window=rt.no_5h_window,
@@ -2151,13 +2211,18 @@ class Gateway:
                     # untouched -- deliberately NOT "improved" here, because that
                     # path was never measured and guessing at it is how this
                     # branch got its first bug.
-                    quota_blocked = any(
-                        rt.state in (ProfileState.EXHAUSTED, ProfileState.DRAINING, ProfileState.COOLDOWN)
-                        for rt in snapshot.profiles
-                    )
+                    claude_order = (pool.settings.rotation_pools or {}).get("claude", {}).get("order", [])
+                    enabled_ids = {p.id for p in pool.profiles if p.enabled and p.id in claude_order}
+                    pool_runtimes = [rt for rt in snapshot.profiles if rt.profile_id in enabled_ids]
+                    quota_blocked = any(rt.state in (ProfileState.EXHAUSTED, ProfileState.DRAINING, ProfileState.COOLDOWN)
+                                        for rt in pool_runtimes)
+                    pool_empty = not pool_runtimes or all(rt.state in (ProfileState.AUTH_INVALID, ProfileState.DISABLED)
+                                                          for rt in pool_runtimes)
+                    refusal_detail = _pool_refusal_detail("Claude Code", pool, snapshot.profiles, "claude")
                     if not quota_blocked:
                         return GatewayResult(status=503, headers={}, body_chunks=None, profile_id=None,
-                                              error="no_usable_profile")
+                                              error="no_usable_profile",
+                                              error_detail=refusal_detail if pool_empty else None)
                     # Retry-After always comes from the already-truthful,
                     # already-capped helper (_MAX_TRUTHFUL_RETRY_AFTER_SECONDS).
                     # A separate uncapped "wait = resets_at - now" computation
@@ -2168,12 +2233,14 @@ class Gateway:
                     # requires. One source of truth for both the exhausted and
                     # the merely-quota_blocked cases.
                     error_headers = {}
-                    retry_after_seconds = _pool_retry_after_seconds(snapshot, now)
+                    retry_after_seconds = _pool_retry_after_seconds(
+                        _pool_runtime_snapshot(pool, snapshot, "claude"), now)
                     if retry_after_seconds is not None:
                         error_headers["retry-after"] = str(retry_after_seconds)
                     return GatewayResult(status=429, headers=error_headers, body_chunks=None, profile_id=None,
                                           error=("all_profiles_exhausted" if exhausted else "no_eligible_profile"),
-                                          error_detail=_exhaustion_message(resets_at, now) if exhausted else None)
+                                          error_detail=(_pool_used_up_detail("Claude Code", pool_runtimes)
+                                                        if quota_blocked else refusal_detail))
 
                 profile = pool.get(decision.profile_id)
                 attempted.add(profile.id)
@@ -3057,11 +3124,22 @@ class Gateway:
                             codex_order = (pool.settings.rotation_pools or {}).get("codex", {}).get("order", [])
                             codex_rank = {pid: i for i, pid in enumerate(codex_order)}
                             view = replace(snapshot, current_profile_id=self._openai_ingress_profile_id,
-                                           profiles=[replace(rt, automatic=rt.profile_id in codex_rank,
-                                                             priority=codex_rank.get(rt.profile_id, rt.priority))
+                                           profiles=[replace(rt, pool_position=codex_rank.get(rt.profile_id, 1_000_000))
                                                      for rt in snapshot.profiles])
                             decision = choose(view, now, exclude=not_codex | attempted)
                             chosen_id, reason = decision.profile_id, decision.reason
+                            pools = pool.settings.rotation_pools or {}
+                            if (session_key is not None and session_home is None
+                                    and pools.get("codex", {}).get("strategy") == "rotate"):
+                                cutoff = now - timedelta(minutes=5)
+                                counts: dict[str, int] = {}
+                                for key, pid in self._openai_sessions.items():
+                                    touched = self._openai_session_touches.get(key)
+                                    if touched is not None and touched >= cutoff:
+                                        counts[pid] = counts.get(pid, 0) + 1
+                                rotated = _openai_rotate_target(view, counts, not_codex | attempted)
+                                if rotated is not None:
+                                    chosen_id, reason = rotated, "rotated"
                     if chosen_id is None and not last_resort_used:
                         # Nothing can serve it normally, but an account that is
                         # only cooling down may well answer by now: one try,
@@ -3456,6 +3534,7 @@ class Gateway:
         # Touch: most recently used goes last, so eviction takes the oldest.
         del self._openai_sessions[session_key]
         self._openai_sessions[session_key] = profile_id
+        self._openai_session_touches[session_key] = datetime.now(timezone.utc)
         return profile_id
 
     def _openai_manual_target(self, pool: Pool, attempted: set) -> Optional[str]:
@@ -3542,8 +3621,11 @@ class Gateway:
         with self._lock:
             self._openai_sessions.pop(session_key, None)
             self._openai_sessions[session_key] = profile_id
+            self._openai_session_touches[session_key] = datetime.now(timezone.utc)
             while len(self._openai_sessions) > _OPENAI_SESSION_MEMORY:
-                del self._openai_sessions[next(iter(self._openai_sessions))]
+                oldest = next(iter(self._openai_sessions))
+                del self._openai_sessions[oldest]
+                self._openai_session_touches.pop(oldest, None)
 
     def _openai_ingress_refusal(self, pool: Pool, snapshot: PoolSnapshot, now: datetime,
                                 forced_profile_id: Optional[str], reason: str,
@@ -3613,6 +3695,11 @@ class Gateway:
             spent = [rt for rt in candidates if rt.state in (ProfileState.EXHAUSTED, ProfileState.DRAINING)]
             if not enabled:
                 pass  # the 400 above: nothing here can ever serve it
+            elif candidates and len(spent) + len(cooling) == len(candidates):
+                status, code = 429, OPENAI_ERROR_CODEX_EXHAUSTED
+                codex_pool_runtimes = _pool_runtime_snapshot(pool, snapshot, "codex").profiles
+                self._set_retry_after(error_headers, codex_pool_runtimes, now)
+                message = _pool_used_up_detail("Codex CLI", codex_pool_runtimes)
             elif last_failure == "credential" or cooling:
                 # Transient: a cooldown ends by itself, and the Codex CLI
                 # retries a 503. A 429 would stop the turn over seconds.
@@ -3622,16 +3709,8 @@ class Gateway:
                     message = "Tokenwell could not read a stored Codex/ChatGPT credential just now."
                 else:
                     message = "Every Codex/ChatGPT account in Tokenwell that can serve is briefly cooling down."
-            elif candidates and len(spent) == len(candidates):
-                status, code = 429, OPENAI_ERROR_CODEX_EXHAUSTED
-                self._set_retry_after(error_headers, spent, now)
-                message = "Every Codex/ChatGPT account in Tokenwell is out of capacity."
-                deadlines = [rt.resets_at for rt in spent if rt.resets_at is not None]
-                if deadlines:
-                    message += f" The first one is available again at {min(deadlines).astimezone():%H:%M}."
             elif not candidates:
-                message = ("No Codex/ChatGPT account in Tokenwell can serve right now: every enabled one "
-                           "needs re-authentication or is set to manual. Fix it in the dashboard.")
+                message = _pool_refusal_detail("Codex CLI", pool, snapshot.profiles, "codex")
             else:
                 status, code = 503, OPENAI_ERROR_CODEX_UNAVAILABLE
                 message = "No Codex/ChatGPT account in Tokenwell could serve this request right now."
@@ -4365,7 +4444,7 @@ class Gateway:
             # cost it its warm cache and change nothing.
             others = [rt for rt in (snapshot.profiles if snapshot is not None else ())
                       if rt.profile_id != pin.profile_id and rt.state == ProfileState.ELIGIBLE
-                      and rt.automatic and not must_leave(rt, now)]
+                      and rt.pool_position < 1_000_000 and not must_leave(rt, now)]
             if others:
                 return None
         now = _pin_clock()
@@ -4578,7 +4657,7 @@ class Gateway:
         return project_attribution.app_session_id(headers) is not None
 
     # How long the whole pool must have been idle before the rotation pointer
-    # is allowed to move back to a higher-priority account (issue #4). Long
+    # is allowed to move back to an earlier pool member (issue #4). Long
     # enough that no session is plausibly mid-task: moving back throws away a
     # warm prompt cache, which is the reason choose() is sticky in the first
     # place, so the return must cost a session nothing.
@@ -4594,7 +4673,7 @@ class Gateway:
 
         Caller holds self._lock. Returns the snapshot to route on; the only
         thing it ever changes is the rotation POINTER, which choose() then
-        re-sorts by priority. It moves no branch pin: a pinned branch keeps
+        re-sorts by pool position. It moves no branch pin: a pinned branch keeps
         its own account until that account stops serving it, unchanged.
         """
         if not pool.settings.return_to_preferred:
@@ -4608,18 +4687,18 @@ class Gateway:
             return snapshot
         current = next((rt for rt in snapshot.profiles if rt.profile_id == current_id), None)
         candidates = [rt for rt in snapshot.profiles
-                      if rt.state == ProfileState.ELIGIBLE and rt.automatic]
+                      if rt.state == ProfileState.ELIGIBLE and rt.pool_position < 1_000_000]
         if not candidates:
             return snapshot
-        preferred = min(candidates, key=lambda rt: rt.priority)
+        preferred = min(candidates, key=lambda rt: rt.pool_position)
         if preferred.profile_id == current_id:
             return snapshot
-        # Only ever move UP the priority order. If the pool is on the fallback
+        # Only ever move UP the pool order. If the pool is on the fallback
         # because the preferred account is spent, the preferred one is not a
         # candidate at all and this does nothing; if the current account is
-        # simply the higher-priority one already, there is nothing to return
+        # simply the earlier member already, there is nothing to return
         # to.
-        if current is not None and preferred.priority >= current.priority:
+        if current is not None and preferred.pool_position >= current.pool_position:
             return snapshot
         idle_for = self._seconds_since_last_activity_locked()
         if idle_for is not None and idle_for < self._RETURN_TO_PREFERRED_IDLE_SECONDS:
@@ -4627,7 +4706,7 @@ class Gateway:
         self._current_profile_id = None
         name = self._profile_name(pool, preferred.profile_id)
         activity.record("rotation", f"returning to {name}",
-                         meta="higher-priority account is available again and the pool is idle")
+                         meta="an earlier pool member is available again and the pool is idle")
         return PoolSnapshot(profiles=snapshot.profiles, current_profile_id=None)
 
     def _manual_choice(self, pool: Pool, snapshot: PoolSnapshot, now: datetime,
@@ -5159,8 +5238,8 @@ class Gateway:
                 # expiry), exactly as it did when this lived in _sync_snapshot.
                 # ELIGIBLE here only enables the preventive path, never the
                 # unconditional recovery one.
-                rt = ProfileRuntime(profile_id=p.id, priority=p.priority,
-                                    switch_threshold=p.switch_threshold, automatic=p.automatic,
+                rt = ProfileRuntime(profile_id=p.id, pool_position=_pool_position(pool, "claude", p.id),
+                                    switch_threshold=p.switch_threshold,
                                     state=ProfileState.ELIGIBLE, kind=p.kind)
             if rt.state == ProfileState.DISABLED or not p.enabled:
                 continue

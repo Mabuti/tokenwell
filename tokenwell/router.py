@@ -16,8 +16,8 @@ Rotation rules:
   - A bare short rate-limit sets a cooldown; cooldown recovery keeps a usage
     hold only for OAuth accounts that have a 5-hour window. Kinds outside that
     gate recover as ELIGIBLE without reading usage.
-  - Tie-break among equally-eligible Profiles: lowest priority number wins;
-    among equal priority, whichever has the freshest (or no) usage snapshot.
+  - Tie-break among equally-eligible Profiles: earliest position in the
+    selected tool's pool wins; reset time breaks ties within a position.
 """
 
 from __future__ import annotations
@@ -62,9 +62,8 @@ class ProfileRuntime:
     the configured, persisted tokenwell.config.Profile."""
 
     profile_id: str
-    priority: int
     switch_threshold: float
-    automatic: bool
+    pool_position: int = 1_000_000
     state: ProfileState = ProfileState.ELIGIBLE
     last_usage_percent: Optional[float] = None
     # True only when the provider reported a 7d figure without a 5h figure.
@@ -253,8 +252,8 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
     must not be handed again. It exists so the Gateway can ask for "the
     next one after these" without reimplementing the ordering rules --
     which it previously did, and which drifted from this function the
-    moment stickiness was involved (a sticky current Profile at priority
-    10 vs an untried one at priority 1: the copy returned the wrong one).
+    moment stickiness was involved (a sticky current Profile vs an untried
+    member: the copy returned the wrong one).
     One ordering, one place."""
     exclude = exclude or set()
     current = _find(pool, pool.current_profile_id)
@@ -266,7 +265,7 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
     eligible = [
         p
         for p in pool.profiles
-        if p.state == ProfileState.ELIGIBLE and (p.automatic or p.profile_id == pool.current_profile_id)
+        if p.state == ProfileState.ELIGIBLE and (p.pool_position < 1_000_000 or p.profile_id == pool.current_profile_id)
         and p.profile_id not in exclude
     ]
     # Over capacity is treated like not-ELIGIBLE, NOT like must_leave: a
@@ -281,7 +280,7 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
         return RoutingDecision(profile_id=None, reason="no_profile_fits_request")
     staying = [p for p in candidates if not must_leave(p, now)]
     if staying:
-        staying.sort(key=lambda p: (p.priority, _reset_sort_key(p)))
+        staying.sort(key=lambda p: (p.pool_position, _reset_sort_key(p)))
         # Naming the reason matters: "rotated" reads as "the account ran out", and
         # this account has not — its Fable week has and it asked to leave, or the
         # conversation outgrew its backend's window.
@@ -299,7 +298,7 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
             and current.profile_id not in exclude and fits(current, fit)):
         return RoutingDecision(profile_id=current.profile_id, reason="fable_limit_no_alternative")
     if candidates:
-        candidates.sort(key=lambda p: (p.priority, _reset_sort_key(p)))
+        candidates.sort(key=lambda p: (p.pool_position, _reset_sort_key(p)))
         return RoutingDecision(profile_id=candidates[0].profile_id, reason="fable_limit_no_alternative")
 
     # No ELIGIBLE candidate anywhere in the pool. DRAINING means "past its
@@ -310,7 +309,7 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
     # no_eligible_profile, even though the DRAINING Profile itself may
     # still have real headroom: switch_threshold is deliberately
     # conservative (e.g. 80%) precisely so there is slack left over for
-    # exactly this situation. Same automatic/current/exclude/fit filters as
+    # exactly this situation. Same membership/current/exclude/fit filters as
     # the ELIGIBLE branch above -- only the source state differs -- and a
     # distinct reason so callers/tests can tell "we had something better"
     # (rotated) apart from "we had nothing better" (drained_fallback).
@@ -322,12 +321,12 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
     draining_candidates = [
         p
         for p in pool.profiles
-        if p.state == ProfileState.DRAINING and (p.automatic or p.profile_id == pool.current_profile_id)
+        if p.state == ProfileState.DRAINING and (p.pool_position < 1_000_000 or p.profile_id == pool.current_profile_id)
         and p.profile_id not in exclude and fits(p, fit)
         and not _weekly_limit_blocks_drained_fallback(p, now)
     ]
     if draining_candidates:
-        draining_candidates.sort(key=lambda p: (p.priority, _reset_sort_key(p)))
+        draining_candidates.sort(key=lambda p: (p.pool_position, _reset_sort_key(p)))
         return RoutingDecision(profile_id=draining_candidates[0].profile_id, reason="drained_fallback")
 
     return RoutingDecision(profile_id=None, reason="no_eligible_profile")
@@ -352,9 +351,8 @@ def choose_for_new_branch(pool: PoolSnapshot, now: datetime,
          its own account" would quietly become "all of them share one".
          Count-first makes the assignment round-robin while accounts differ in
          five-minute activity; when all tie at 0 (e.g. after a quiet spell),
-         it falls through to priority.
-      2. priority band — decides the order WITHIN a round, so the user's
-         preference still says who is used first, second, third.
+         it falls through to pool position.
+      2. pool position — decides the order WITHIN a round.
       3. least-utilized first, using routing_percent() for the profile's
          window policy — accounts are limited by usage windows, not request
          count. A profile with no observation yet sorts as 0.0, so a fresh
@@ -368,8 +366,8 @@ def choose_for_new_branch(pool: PoolSnapshot, now: datetime,
     than read here: this module stays pure — no I/O, no clock, no mutable
     cross-request state — so it remains deterministically testable.
 
-    Candidates must be ELIGIBLE and `automatic`: a manual-only Profile is
-    never auto-assigned to a branch (that's what `automatic` means), which is
+    Candidates must be ELIGIBLE pool members: an account outside this tool's
+    pool is never auto-assigned to a branch, which is
     a deliberate difference from choose()'s current-pointer exception.
     `exclude` carries the ids already tried and failed for this request, so
     failover picks a genuinely different account. `fit` (see RequestFit)
@@ -379,7 +377,7 @@ def choose_for_new_branch(pool: PoolSnapshot, now: datetime,
     eligible = [
         p
         for p in pool.profiles
-        if p.state == ProfileState.ELIGIBLE and p.automatic and p.profile_id not in exclude
+        if p.state == ProfileState.ELIGIBLE and p.pool_position < 1_000_000 and p.profile_id not in exclude
     ]
     if not eligible:
         return RoutingDecision(profile_id=None, reason="no_eligible_profile")
@@ -395,7 +393,7 @@ def choose_for_new_branch(pool: PoolSnapshot, now: datetime,
         candidates = staying
     candidates.sort(key=lambda p: (
         counts.get(p.profile_id, 0),
-        p.priority,
+        p.pool_position,
         routing_percent(p) if routing_percent(p) is not None else 0.0,
         _reset_sort_key(p),
         p.profile_id,  # final tie-break so equal candidates order deterministically
@@ -623,7 +621,7 @@ def release_time(p: ProfileRuntime) -> Optional[datetime]:
 def _reset_sort_key(p: ProfileRuntime) -> tuple:
     # Profiles with a known, sooner reset are preferred (spend the one that's
     # about to refill anyway); profiles with no reset info sort last within
-    # their priority band, not first.
+    # their pool order, not first.
     reset = release_time(p)
     return (0, reset) if reset is not None else (1, None)
 

@@ -514,9 +514,10 @@ def _context_1m_preview(pool) -> dict:
     mode = getattr(pool.settings, "context_1m", "force_1m")
     version = _cached_client_version() if mode == "auto" else None
     profiles = pool.enabled_profiles()
-    enabled, reason = context_window._one_million_decision(mode, profiles, None, {}, version)
+    order = (pool.settings.rotation_pools or {}).get("claude", {}).get("order", [])
+    enabled, reason = context_window._one_million_decision(mode, profiles, None, {}, version, order)
     preview = {"enabled": enabled, "reason": reason}
-    codex = context_window.codex_profiles_in_route(profiles, None)
+    codex = context_window.codex_profiles_in_route(profiles, None, order)
     if codex:
         entries = []
         for p in codex:
@@ -2287,7 +2288,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 # usage starts mattering, and a Profile that has never served a
                 # request has none recorded. Only on the transition, so
                 # re-saving an already-automatic Profile costs nothing.
-                if _should_prime_after_update(before, p):
+                if _should_prime_after_update(before, p, load_pool()):
                     _prime_profile_async(p.id)
             except profile_repo.ValidationError as exc:
                 self._send_json(400, {"error": "validation", "message": str(exc)})
@@ -2450,13 +2451,15 @@ def _resolved_credential(profile):
         return None
 
 
-def _is_rotation_candidate(profile) -> bool:
-    """Whether the router could pick this Profile: both switches must be on."""
-    return bool(profile is not None and getattr(profile, "enabled", False)
-                and getattr(profile, "automatic", False))
+def _is_rotation_candidate(profile, pool=None) -> bool:
+    """Whether an enabled profile belongs to any tool rotation pool."""
+    if profile is None or not getattr(profile, "enabled", False) or pool is None:
+        return False
+    pools = pool.settings.rotation_pools or {}
+    return any(profile.id in value.get("order", []) for value in pools.values())
 
 
-def _should_prime_after_update(before, after) -> bool:
+def _should_prime_after_update(before, after, pool=None) -> bool:
     """Whether a Profile edit is one that should refresh its usage.
 
     The transition INTO being a rotation candidate — which needs `enabled` and
@@ -2467,7 +2470,7 @@ def _should_prime_after_update(before, after) -> bool:
     blank until the account happened to serve a request.
 
     Re-saving a Profile that was already a candidate must not spend a request."""
-    return _is_rotation_candidate(after) and not _is_rotation_candidate(before)
+    return _is_rotation_candidate(after, pool) and not _is_rotation_candidate(before, pool)
 
 
 def _record_ping(profile, result: dict, model_windows=None) -> None:

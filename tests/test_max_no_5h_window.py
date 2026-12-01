@@ -38,9 +38,8 @@ def _function_body(source, marker):
 def _profile(profile_id, *, threshold=95.0, priority=1, **usage):
     return ProfileRuntime(
         profile_id=profile_id,
-        priority=priority,
+        pool_position=priority - 1,
         switch_threshold=threshold,
-        automatic=True,
         **usage,
     )
 

@@ -19,9 +19,9 @@ from tokenwell.router import (
 NOW = datetime(2026, 9, 12, 12, 0, tzinfo=timezone.utc)
 
 
-def p(pid, *, priority=1, usage=None, state=ProfileState.ELIGIBLE, automatic=True, resets_at=None):
+def p(pid, *, priority=0, usage=None, state=ProfileState.ELIGIBLE, automatic=True, resets_at=None):
     return ProfileRuntime(
-        profile_id=pid, priority=priority, switch_threshold=98.0, automatic=automatic,
+        profile_id=pid, pool_position=priority if automatic else 1_000_000, switch_threshold=98.0,
         state=state, last_usage_percent=usage, resets_at=resets_at,
     )
 

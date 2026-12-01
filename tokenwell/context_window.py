@@ -65,7 +65,7 @@ def _parse_client_version(raw: Optional[str]) -> Optional[tuple]:
 
 
 def _one_million_decision(mode: str, profiles, forced_profile, env,
-                          client_version: Optional[tuple]) -> tuple:
+                          client_version: Optional[tuple], pool_order=None) -> tuple:
     """(should_set_the_variable, reason) for this launch.
 
     Pure: no I/O, no environment mutation — `env` is passed in so the whole
@@ -112,7 +112,7 @@ def _one_million_decision(mode: str, profiles, forced_profile, env,
     if forced_profile is not None:
         route = [forced_profile]
     else:
-        route = [p for p in profiles if _reachable_by_rotation(p)]
+        route = [p for p in profiles if _reachable_by_rotation(p, pool_order)]
     if not route:
         return False, "no_profiles"
     codex_in_route = False
@@ -129,22 +129,21 @@ def _one_million_decision(mode: str, profiles, forced_profile, env,
     return True, "enabled_1m_guarded" if codex_in_route else "enabled_1m_verified"
 
 
-def codex_profiles_in_route(profiles, forced_profile) -> list:
+def codex_profiles_in_route(profiles, forced_profile, pool_order=None) -> list:
     """The codex Profiles the capacity guard would be sizing for a session
     launched over this route — the ones the preview and the launch note name
     with their windows. Same route rule as _one_million_decision()."""
-    route = [forced_profile] if forced_profile is not None else [p for p in profiles if _reachable_by_rotation(p)]
+    route = [forced_profile] if forced_profile is not None else [p for p in profiles if _reachable_by_rotation(p, pool_order)]
     return [p for p in route if getattr(p, "kind", None) == "codex"]
 
 
-def _reachable_by_rotation(profile) -> bool:
+def _reachable_by_rotation(profile, pool_order=None) -> bool:
     """Whether routing can land on this Profile without the user naming it.
 
-    `automatic` is the rotation flag: router.choose() and
-    choose_for_new_branch() both filter candidates on it, so an enabled
-    Profile without it is a manual-only account. `forced_for_subagents` is the
+    Pool membership is the rotation rule: router.choose() and
+    choose_for_new_branch() both filter candidates on it. `forced_for_subagents` is the
     exception that matters — gateway._branch_decision honours that Profile for
-    every subagent whatever `automatic` says.
+    every subagent regardless of pool membership.
 
     This is what lets a pool holding a manual-only Codex account still get 1M:
     nothing will rotate a session onto it. It is deliberately NOT a claim that
@@ -155,7 +154,9 @@ def _reachable_by_rotation(profile) -> bool:
     choice."""
     if getattr(profile, "forced_for_subagents", False):
         return True
-    return bool(getattr(profile, "automatic", False))
+    if pool_order is not None:
+        return profile.id in pool_order
+    return bool(getattr(profile, "pool_position", None) is not None and profile.pool_position < 1_000_000)
 
 
 def _is_anthropic_base_url(base_url: Optional[str]) -> bool:

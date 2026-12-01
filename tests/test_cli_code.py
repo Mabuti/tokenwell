@@ -472,3 +472,40 @@ def test_1m_tiers_are_labelled_1m_context_and_haiku_is_not(monkeypatch):
         Profile(id="c", name="Codex", kind="codex", priority=1, automatic=True, enabled=True),
         [], host="127.0.0.1", port=4317, token="tok")
     _assert_prefixes(no_prefix_tiers={"FABLE", "HAIKU"})
+
+
+def test_code_empty_rotation_pool_refuses_with_stable_first_line(code_launch_env, capsys, monkeypatch):
+    save_pool(Pool(profiles=[Profile(id="a", name="Alice", kind="oauth", enabled=True)],
+                   settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
+                                                     "codex": {"order": [], "strategy": "fill_first"}})))
+    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **kw: None)
+    assert cli.code(4317, [], profile_arg=None) == 1
+    assert capsys.readouterr().err.splitlines()[0] == "No account in the Claude Code rotation pool can serve"
+    assert not code_launch_env
+
+
+def test_code_rotation_pool_refusal_is_skipped_when_pinned(code_launch_env, capsys):
+    save_pool(Pool(profiles=[Profile(id="a", name="Alice", kind="oauth", enabled=True)],
+                   settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
+                                                     "codex": {"order": [], "strategy": "fill_first"}})))
+    assert cli.code(4317, [], profile_arg="Alice") == 0
+    assert "No account in" not in capsys.readouterr().err
+
+
+def test_codex_empty_rotation_pool_refuses_with_stable_first_line(code_launch_env, capsys, monkeypatch):
+    save_pool(Pool(profiles=[Profile(id="c", name="ChatGPT", kind="codex", enabled=True)],
+                   settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
+                                                     "codex": {"order": [], "strategy": "fill_first"}})))
+    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **kw: None)
+    assert cli.codex(4317, [], profile_arg=None) == 1
+    assert capsys.readouterr().err.splitlines()[0] == "No account in the Codex CLI rotation pool can serve"
+    assert not code_launch_env
+
+
+def test_codex_rotation_pool_refusal_is_skipped_when_pinned(code_launch_env, capsys, monkeypatch):
+    monkeypatch.setattr(cli.os, "execvpe", lambda file, argv, env: code_launch_env.append((file, argv)))
+    save_pool(Pool(profiles=[Profile(id="c", name="ChatGPT", kind="codex", enabled=True)],
+                   settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
+                                                     "codex": {"order": [], "strategy": "fill_first"}})))
+    assert cli.codex(4317, [], profile_arg="ChatGPT") == 0
+    assert "No account in" not in capsys.readouterr().err
