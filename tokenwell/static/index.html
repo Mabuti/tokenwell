@@ -18,6 +18,7 @@
     --radius:4px; --border-width:1px; --rule-width:2px; --border:#3B484E; --border-control:#6E7C82; --border-soft:#3B484E; --line:#2C3A40;
     --text:#EEF3F4; --text-dim:#A3B2B7; --text-faint:#A3B2B7; --tag-ink-dark:#0A0D12; --tag-ink-light:#FFFFFF;
     --accent:#FFB020; --accent-ink:#0A0D12; --second:#3FB6C0; --ink:#0A0D12;
+    --brand-coin:#F2A93B; --brand-coin-ring:#B86E0C;
     --good:#35D07F; --bad:#FF5C5C; --warn:var(--accent);
     --accent-soft:color-mix(in srgb,var(--accent) 14%,transparent); --accent-border:color-mix(in srgb,var(--accent) 40%,var(--line));
     --warn-soft:color-mix(in srgb,var(--warn) 14%,transparent); --warn-border:color-mix(in srgb,var(--warn) 32%,var(--line));
@@ -32,6 +33,7 @@
     --radius:4px; --border-width:1px; --rule-width:2px; --border:#D0DBDD; --border-control:#849196; --border-soft:#D0DBDD; --line:#D3DEE0;
     --text:#1B2328; --text-dim:#52646A; --text-faint:#52646A; --tag-ink-dark:#0A0D12; --tag-ink-light:#FFFFFF;
     --accent:#A76000; --accent-ink:#FFFFFF; --second:#0E7C86; --ink:#FFFFFF;
+    --brand-coin:#F2A93B; --brand-coin-ring:#B86E0C;
     --good:#1C823E; --bad:#D42B2B; --warn:var(--accent);
     --accent-soft:color-mix(in srgb,var(--accent) 12%,transparent); --accent-border:color-mix(in srgb,var(--accent) 35%,var(--line));
     --warn-soft:color-mix(in srgb,var(--warn) 12%,transparent); --warn-border:color-mix(in srgb,var(--warn) 30%,var(--line));
@@ -94,7 +96,15 @@
   .rail-nav { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
   .rail-item { box-sizing: border-box; width: 56px; padding: 4px 6px; border-radius: var(--radius); display: flex; flex-direction: column;
                align-items: center; gap: 4px; color: var(--text-faint); cursor: pointer; }
-  .rail-item svg { width: 18px; height: 18px; }
+  .rail-icon .s  { fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+  .rail-icon .t  { fill:none; stroke:var(--second); stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+  .rail-icon .a  { fill:var(--brand-coin); stroke:none; }
+  .rail-icon .ar { fill:none; stroke:var(--brand-coin-ring); stroke-width:1.3; }
+  .rail-icon .f  { fill:currentColor; stroke:none; }
+  .rail-item[aria-current="page"] .rail-icon .t,
+  .rail-item[aria-current="page"] .rail-icon .ar { stroke:currentColor; }
+  .rail-item[aria-current="page"] .rail-icon .a { fill:currentColor; }
+  .rail-item .rail-icon { width: 20px; height: 20px; }
   .rail-item-label { font-size: 9px; font-weight: 600; }
   .rail-item.active { background: var(--accent-soft); color: var(--accent); }
   .rail-spacer { flex: 1; }
@@ -1340,27 +1350,27 @@
   </div>
   <div class="rail-nav">
     <div class="rail-item active" aria-current="page" data-view="overview" data-i18n-title="nav.overview" title="Overview">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.2"/><rect x="13" y="4" width="7" height="7" rx="1.2"/><rect x="4" y="13" width="7" height="7" rx="1.2"/><rect x="13" y="13" width="7" height="7" rx="1.2"/></svg>
+      <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><rect class="s" x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect class="s" x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect class="s" x="3.5" y="13.5" width="7" height="7" rx="1.5"/><circle class="a" cx="17" cy="17" r="3.6"/><circle class="ar" cx="17" cy="17" r="1.98"/></svg>
       <span class="rail-item-label" data-i18n="nav.overview">Overview</span>
     </div>
     <div class="rail-item" data-view="profiles" data-i18n-title="nav.profiles" title="Profiles">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3.5 20c0-3.3 2.5-5.5 5.5-5.5s5.5 2.2 5.5 5.5"/><circle cx="17" cy="8" r="2.4"/><path d="M15.2 14.8c2.5.3 4.3 2.3 4.3 5.2"/></svg>
+      <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="s" d="M5 9.5v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-4"/><path class="s" d="M5 13.5v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-4"/><ellipse class="a" cx="12" cy="7.5" rx="7" ry="2.6"/><ellipse class="ar" cx="12" cy="7.5" rx="3.6" ry="1.2"/></svg>
       <span class="rail-item-label" data-i18n="nav.profiles">Profiles</span>
     </div>
     <div class="rail-item" data-view="stats" data-i18n-title="nav.stats" title="Stats">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><rect class="s" x="3.5" y="16.5" width="5" height="3" rx="1.5"/><rect class="s" x="9.5" y="16.5" width="5" height="3" rx="1.5"/><rect class="s" x="9.5" y="12.5" width="5" height="3" rx="1.5"/><rect class="s" x="15.5" y="16.5" width="5" height="3" rx="1.5"/><rect class="s" x="15.5" y="12.5" width="5" height="3" rx="1.5"/><rect class="a" x="15.5" y="8.5" width="5" height="3" rx="1.5"/></svg>
       <span class="rail-item-label" data-i18n="nav.stats">Stats</span>
     </div>
     <div class="rail-item" data-view="activity" data-i18n-title="nav.activity" title="Activity">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-7L13 19l2-7h6"/></svg>
+      <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="t" d="M3 8.5h5M4 12.5h5.5M3 16.5h5"/><circle class="a" cx="15.5" cy="12.5" r="5"/><circle class="ar" cx="15.5" cy="12.5" r="2.75"/></svg>
       <span class="rail-item-label" data-i18n="nav.activity">Activity</span>
     </div>
     <div class="rail-item" data-view="settings" data-i18n-title="nav.settings" title="Settings">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.5-2.4.7a7.6 7.6 0 0 0-2.6-1.5L14 2h-4l-.4 2.7a7.6 7.6 0 0 0-2.6 1.5l-2.4-.7-2 3.5 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.5 2.4-.7a7.6 7.6 0 0 0 2.6 1.5L10 22h4l.4-2.7a7.6 7.6 0 0 0 2.6-1.5l2.4.7 2-3.5-2-1.5Z"/></svg>
+      <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><path class="s" d="M12 3.2v2.6M12 18.2v2.6M3.2 12h2.6M18.2 12h2.6M5.8 5.8l1.8 1.8M16.4 16.4l1.8 1.8M5.8 18.2l1.8-1.8M16.4 7.6l1.8-1.8"/><circle class="s" cx="12" cy="12" r="5.4"/><circle class="a" cx="12" cy="12" r="2.6"/><circle class="ar" cx="12" cy="12" r="1.43"/></svg>
       <span class="rail-item-label" data-i18n="nav.settings">Settings</span>
     </div>
     <div class="rail-item" data-view="help" data-i18n-title="nav.help" title="Help">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 4.9.8c0 1.7-2.4 2-2.4 3.5"/><path d="M12 17.2h.01"/></svg>
+      <svg class="rail-icon" viewBox="0 0 24 24" aria-hidden="true"><circle class="s" cx="12" cy="12" r="8.5"/><circle class="t" cx="12" cy="12" r="6.2" stroke-dasharray="1.6 2.2"/><path class="s" d="M10 10a2.1 2.1 0 1 1 3 1.9c-.7.4-1 .9-1 1.6"/><circle class="f" cx="12" cy="16.2" r=".95"/></svg>
       <span class="rail-item-label" data-i18n="nav.help">Help</span>
     </div>
   </div>

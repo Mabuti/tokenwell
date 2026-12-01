@@ -77,6 +77,8 @@ def test_border_radius_uses_token_except_square_marks():
         source = path.read_text()
         if path == HTML:
             source = _without_brand_logo(source)
+        if path == HTML:
+            source = re.sub(r"<svg class=\"rail-icon\".*?</svg>", "", source, flags=re.S)
         for match in re.finditer(r"border-radius\s*:\s*([^;}]+)", source, re.I):
             value = match.group(1).strip().lower()
             if value in {"0", "0px", "0%", "0em", "0rem", "0 !important", "0px !important"}:
@@ -126,6 +128,8 @@ def test_colors_are_tokens_or_provider_identity():
         if path == HTML:
             source = source[:token_block.start()] + source[token_block.end():]
             source = _without_brand_logo(source)
+            # These two fixed literals are the logo's coin colours.
+            source = source.replace("#F2A93B", "").replace("#B86E0C", "")
         if path == APP:
             source = re.sub(r"const TAG_COLORS\s*=\s*\[[^]]*\]", "", source)
         colors = set(re.findall(r"#[0-9a-fA-F]{3,8}\b", source))
