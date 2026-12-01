@@ -1,5 +1,6 @@
 """Static guardrails for the Rune Terminal dashboard theme."""
 import math
+import json
 import re
 from pathlib import Path
 
@@ -170,6 +171,24 @@ def test_dashboard_component_source_markers_present():
     assert "'.'.repeat" in app  # ASCII empty segment is present in the meter renderer.
     assert "rt-switch-control" in app and "empty[data-i18n=\"empty.loading\"]::after" in html
     assert ".stats-r .top b::after" in html and ".modal-scrim.open:has(~ .modal-scrim.open)" in html
+
+
+def test_rail_and_button_padding_and_navigation_state():
+    html = HTML.read_text()
+    rail = re.search(r"\.rail-item\s*\{([^}]*)\}", html)
+    base_button = re.search(r"\.btn,\s*button\s*\{([^}]*)\}", html)
+    assert rail and re.search(r"padding\s*:\s*4px\s+6px", rail.group(1))
+    assert "box-sizing: border-box" in rail.group(1) and "width: 56px" in rail.group(1)
+    assert base_button and re.search(r"padding\s*:\s*4px\s+6px", base_button.group(1))
+    assert 'class="rail-item active" aria-current="page"' in html
+    assert ".rail-item.active::before" not in html
+    assert ".set-nav-item.active::before" in html
+    app = APP.read_text()
+    assert "el.setAttribute('aria-current', 'page')" in app
+    assert "el.removeAttribute('aria-current')" in app
+    english = json.loads((ROOT / "tokenwell/locales/en.json").read_text())
+    assert english["nav.stats"] == "Stats"
+    assert english["help.stats.title"] == "Stats"
 
 
 def test_series_token_definitions_are_unique_and_overflow_patterns_exist():

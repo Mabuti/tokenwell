@@ -4740,7 +4740,12 @@ function switchView(view, { history = 'push' } = {}) {
   closeKebabMenu();
   closeAllSelectPops();
   _currentView = view;
-  document.querySelectorAll('.rail-item').forEach((el) => el.classList.toggle('active', el.dataset.view === view));
+  document.querySelectorAll('.rail-item').forEach((el) => {
+    const active = el.dataset.view === view;
+    el.classList.toggle('active', active);
+    if (active) el.setAttribute('aria-current', 'page');
+    else el.removeAttribute('aria-current');
+  });
   document.querySelectorAll('[data-view-panel]').forEach((el) => {
     el.style.display = el.dataset.viewPanel === view ? '' : 'none';
   });

@@ -92,7 +92,7 @@
   .rail-mark { width: 40px; height: 40px; border-radius: var(--radius); display:flex;align-items:center;justify-content:center; }
   .rail-mark svg { display: block; width: 40px; height: 40px; overflow: visible; }
   .rail-nav { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
-  .rail-item { width: 56px; padding: 6px 0 5px; border-radius: var(--radius); display: flex; flex-direction: column;
+  .rail-item { box-sizing: border-box; width: 56px; padding: 4px 6px; border-radius: var(--radius); display: flex; flex-direction: column;
                align-items: center; gap: 4px; color: var(--text-faint); cursor: pointer; }
   .rail-item svg { width: 18px; height: 18px; }
   .rail-item-label { font-size: 9px; font-weight: 600; }
@@ -168,6 +168,7 @@
   .page-title { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
   .page-sub { font-size: var(--fs-body); color: var(--text-faint); margin-top: 2px; }
 
+  .btn, button { padding: 4px 6px; }
   .btn { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-body); font-weight: 600;
          padding: 8px 14px; border-radius: var(--radius); border: var(--border-width) solid var(--border); background: var(--bg-panel);
          color: var(--text); cursor: pointer; }
@@ -711,7 +712,7 @@
   .input-row .field-group { flex: 1; min-width: 140px; }
 
   .seg-row { display: flex; background: var(--bg-field); border: var(--border-width) solid var(--border); border-radius: var(--radius); padding: 3px; gap: 2px; }
-  .seg-btn { flex: 1; text-align: center; font-size: var(--fs-body); font-weight: 600; padding: 7px 0; border-radius: var(--radius); color: var(--text-dim); cursor: pointer; }
+  .seg-btn { flex: 1; text-align: center; font-size: var(--fs-body); font-weight: 600; padding: 7px 6px; border-radius: var(--radius); color: var(--text-dim); cursor: pointer; }
   .seg-btn.on { background: var(--accent); color: var(--accent-ink); }
 
   .credential-input { position: relative; display: flex; align-items: center; }
@@ -912,7 +913,7 @@
      clicks stay unchanged. */
   :focus-visible { outline: 2px solid var(--accent, var(--second)); outline-offset: 2px; border-radius: var(--radius); }
   .rail-item:focus-visible, .toggle:focus-visible { outline-offset: 3px; }
-  .toast-close { margin-left: 6px; align-self: flex-start; background: none; border: 0; padding: 4px;
+  .toast-close { margin-left: 6px; align-self: flex-start; background: none; border: 0; padding: 4px 6px;
                   border-radius: var(--radius); color: var(--text-faint); cursor: pointer; display: flex;
                   min-width: 24px; min-height: 24px; align-items: center; justify-content: center; }
   .toast-close svg { width: 13px; height: 13px; }
@@ -976,7 +977,7 @@
   .chart-total { font-size: var(--fs-stat); font-weight: 700; text-align: right; }
   .chart-total .mono-num { color: var(--accent); }
   .mini-metric-toggle { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--bg-field); border: var(--border-width) solid var(--border); flex-shrink: 0; }
-  .mini-metric-opt { min-width: 20px; height: 20px; padding: 0 5px; display: flex; align-items: center; justify-content: center;
+  .mini-metric-opt { min-width: 20px; height: 20px; padding: 4px 6px; display: flex; align-items: center; justify-content: center;
                       border-radius: var(--radius); color: var(--text-faint); cursor: pointer; font-size: 10px; font-weight: 700;
                       font-family: var(--font); transition: background 120ms ease, color 120ms ease; }
   .mini-metric-opt.on { background: var(--accent-soft); color: var(--accent); }
@@ -1103,7 +1104,7 @@
   .field-label { display: inline-block; background: var(--bg); padding: 0 5px; text-transform: uppercase; }
   .page-title::before { content: "## "; color: var(--text-dim); }
   .page-title::after { content: ""; display: inline-block; width: 28px; margin-left: 10px; vertical-align: middle; border-bottom: var(--rule-width) solid var(--text); }
-  .rail-item.active::before, [aria-current="page"]::before { content: "> "; color: var(--accent); }
+  .set-nav-item.active::before { content: "> "; color: var(--accent); }
   .panel-title, .chart-title, .section-title { color: var(--text); }
   .empty, .stats-empty, .dropzone { border: var(--border-width) dashed var(--text-dim); background: transparent; }
   .bar-track, .model-bar-track { height: auto; min-height: 18px; border: var(--border-width) solid var(--line); background: var(--bg-panel2, var(--bg-panel-alt)); }
@@ -1132,9 +1133,9 @@
   .set-nav-item, .seg-btn:not(.on), .seg2-item:not(.on), .mini-chart-opt:not(.on), .mini-metric-opt:not(.on) { color: var(--second); }
   .btn:disabled, button:disabled, [aria-disabled="true"], input:disabled, select:disabled, textarea:disabled,
   .toggle[aria-disabled="true"] { border: var(--border-width) dashed var(--text-dim) !important; color: var(--text-dim) !important; text-decoration: line-through; cursor: not-allowed; }
-  .rail-item, .set-nav-item { position: relative; }
-  .rail-item::before, .set-nav-item::before { content: "  "; white-space: pre; color: var(--text-dim); }
-  .rail-item.active::before, .set-nav-item.active::before, [aria-current="page"]::before { content: "> "; color: var(--accent); }
+  .set-nav-item { position: relative; }
+  .set-nav-item::before { content: "  "; white-space: pre; color: var(--text-dim); }
+  .set-nav-item.active::before { content: "> "; color: var(--accent); }
   .panel, .p-card, .side-card, .chart-card, .cost-card, .stat-chip, .section, .activity-row,
   .table, .dropdown, .context-menu, .select-pop { border: var(--border-width) solid var(--border); }
   .panel-title, .chart-title, .section-title { display: flex; align-items: center; gap: 8px; color: var(--text); width: fit-content; padding: 0 6px; background: var(--bg-panel); position: relative; z-index: 1; }
@@ -1160,7 +1161,7 @@
   .empty, .stats-empty { border: var(--border-width) dashed var(--text-dim); text-align: center; text-transform: none; }
   .empty::first-line, .stats-empty::first-line { text-transform: uppercase; }
   .loading::after, [data-loading="true"]::after, .empty[data-i18n="empty.loading"]::after { content: " █"; color: currentColor; animation: rune-blink 1s steps(1) infinite; }
-  .toggle { display: inline-flex; align-items: center; border: 0; color: var(--good); padding: 3px 0; }
+  .toggle { display: inline-flex; align-items: center; border: 0; color: var(--good); padding: 4px 6px; }
   .toggle::before { content: "[ ]"; }
   .toggle:not(.off)::before { content: "[x]"; color: var(--good); }
   .toggle-knob { display: none; }
@@ -1205,7 +1206,7 @@
     transition: transform 120ms ease, border-color 120ms ease, background-color 120ms ease;
   }
   .btn.danger:not(:disabled):not(.disabled):not(.rt-disabled):not([aria-disabled="true"]) { border-color: var(--bad); }
-  .toggle { min-width: 3ch; padding: 3px 5px; background: transparent; }
+  .toggle { min-width: 3ch; padding: 4px 6px; background: transparent; }
   .select-input { border-color: var(--border-control); }
   .select-pop, .modal, .toast, .js-tooltip, .stats-tip, .activity-time-tip { border: var(--border-width) solid var(--border); }
   .toast--good { border-color: var(--good); }
@@ -1338,7 +1339,7 @@
     <!-- BRAND LOGO EXEMPT END -->
   </div>
   <div class="rail-nav">
-    <div class="rail-item active" data-view="overview" data-i18n-title="nav.overview" title="Overview">
+    <div class="rail-item active" aria-current="page" data-view="overview" data-i18n-title="nav.overview" title="Overview">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.2"/><rect x="13" y="4" width="7" height="7" rx="1.2"/><rect x="4" y="13" width="7" height="7" rx="1.2"/><rect x="13" y="13" width="7" height="7" rx="1.2"/></svg>
       <span class="rail-item-label" data-i18n="nav.overview">Overview</span>
     </div>
@@ -1346,9 +1347,9 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3.5 20c0-3.3 2.5-5.5 5.5-5.5s5.5 2.2 5.5 5.5"/><circle cx="17" cy="8" r="2.4"/><path d="M15.2 14.8c2.5.3 4.3 2.3 4.3 5.2"/></svg>
       <span class="rail-item-label" data-i18n="nav.profiles">Profiles</span>
     </div>
-    <div class="rail-item" data-view="stats" data-i18n-title="nav.stats" title="Statistics">
+    <div class="rail-item" data-view="stats" data-i18n-title="nav.stats" title="Stats">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
-      <span class="rail-item-label" data-i18n="nav.stats">Statistics</span>
+      <span class="rail-item-label" data-i18n="nav.stats">Stats</span>
     </div>
     <div class="rail-item" data-view="activity" data-i18n-title="nav.activity" title="Activity">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-7L13 19l2-7h6"/></svg>
@@ -1598,7 +1599,7 @@
   <div class="view" data-view-panel="stats" style="display:none">
     <div class="topbar">
       <div>
-        <div class="page-title" data-i18n="nav.stats">Statistics</div>
+        <div class="page-title" data-i18n="nav.stats">Stats</div>
         <div class="page-sub" data-i18n="stats.subtitle">Cost, tokens and requests across every account</div>
       </div>
       <div class="topbar-actions">
@@ -2575,7 +2576,7 @@
 
     <div class="section">
       <div class="section-head">
-        <div class="section-title" data-i18n="help.stats.title">Statistics</div>
+        <div class="section-title" data-i18n="help.stats.title">Stats</div>
         <div class="section-sub" data-i18n="help.stats.sub">What your accounts actually cost, measured from real requests</div>
       </div>
       <div class="section-body">
