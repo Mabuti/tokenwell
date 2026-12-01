@@ -51,14 +51,37 @@ def test_required_theme_contrast():
             assert _contrast(theme["--second"], theme[surface]) >= 3, ("--second", surface, theme)
 
 
-def test_no_nonzero_border_radius():
+def test_border_contrast():
+    dark, light, _ = _tokens()
+    for name, theme in (("dark", dark), ("light", light)):
+        for surface in ("--bg", "--bg-panel"):
+            assert _contrast(theme["--border-control"], theme[surface]) >= 3, (name, "--border-control", surface, theme)
+        assert _contrast(theme["--border"], theme["--bg-panel"]) >= 1.3, (name, "--border", "--bg-panel", theme)
+
+
+def test_border_radius_uses_token_except_square_marks():
     for path in (HTML, APP, CHARTS):
         source = path.read_text()
         if path == HTML:
             source = _without_brand_logo(source)
         for match in re.finditer(r"border-radius\s*:\s*([^;}]+)", source, re.I):
-            value = match.group(1).strip()
-            assert value in {"0", "0px", "0%", "0em", "0rem", "0 !important", "0px !important"}, (path, value)
+            value = match.group(1).strip().lower()
+            if value in {"0", "0px", "0%", "0em", "0rem", "0 !important", "0px !important"}:
+                rule_start = source.rfind("{", 0, match.start())
+                selector_start = source.rfind("}", 0, rule_start) + 1
+                selector = source[selector_start:rule_start].lower()
+                assert any(mark in selector for mark in ("dot", "swatch", "heat-cal", "heat-scale", "u-marker", "u-cursor-pt")), (path, selector, value)
+            else:
+                assert value in {"var(--radius)", "var(--radius) !important"}, (path, value)
+
+
+def test_borders_do_not_use_text_colour():
+    for path in (HTML, APP, CHARTS):
+        source = path.read_text()
+        if path == HTML:
+            source = _without_brand_logo(source)
+            source = re.sub(r"\.page-title(?:::after)?\s*\{[^}]*\}", "", source)
+        assert not re.search(r"\bborder(?:-(?:top|right|bottom|left|color))?\s*:[^;}]*var\(--text\s*\)", source, re.I), path
 
 
 def test_colors_are_tokens_or_provider_identity():
