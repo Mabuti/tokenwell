@@ -1586,10 +1586,6 @@ Adding a language is one file: copy `tokenwell/locales/en.json` and translate it
 
 ## Roadmap
 
-- **Rotation pools** — an ordered pool of accounts per tool (Claude Code, Codex CLI), arranged by
-  drag and drop in Settings, with a per-pool strategy: use the first available account until it is
-  used up, or spread work across the pool in order. A launch can also be limited to chosen accounts.
-  In progress.
 - **Release notes after every update** — on the first launch after an update, a short notice lists
   the models added and retired for each service, and every setting on that machine that was moved to
   a new model because its old model is no longer available (where it was set, old model, new model).
