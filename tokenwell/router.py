@@ -64,7 +64,7 @@ class ProfileRuntime:
 
     profile_id: str
     switch_threshold: float
-    pool_position: int = NOT_IN_TOOL_POOL
+    pool_positions: dict[str, int] = field(default_factory=dict)
     state: ProfileState = ProfileState.ELIGIBLE
     last_usage_percent: Optional[float] = None
     # True only when the provider reported a 7d figure without a 5h figure.
@@ -119,6 +119,10 @@ class ProfileRuntime:
     # passes Profile.kind so the gated behavior cannot silently turn off for
     # constructed runtimes.
     kind: str = ""
+
+    def position(self, tool: str) -> int:
+        """Rank in the explicitly named tool pool; absent membership sorts last."""
+        return self.pool_positions.get(tool, NOT_IN_TOOL_POOL)
 
 
 @dataclass
@@ -248,7 +252,7 @@ def _weekly_limit_blocks_drained_fallback(p: ProfileRuntime, now: datetime) -> b
 
 
 def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
-           exclude: Optional[set] = None) -> RoutingDecision:
+           exclude: Optional[set] = None, tool: str = "claude") -> RoutingDecision:
     """exclude: Profiles this caller has already tried for THIS request and
     must not be handed again. It exists so the Gateway can ask for "the
     next one after these" without reimplementing the ordering rules --
@@ -259,14 +263,14 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
     exclude = exclude or set()
     current = _find(pool, pool.current_profile_id)
     if (current is not None and current.state == ProfileState.ELIGIBLE
-            and current.pool_position < NOT_IN_TOOL_POOL and current.profile_id not in exclude
+            and current.position(tool) < NOT_IN_TOOL_POOL and current.profile_id not in exclude
             and not must_leave(current, now) and fits(current, fit)):
         return RoutingDecision(profile_id=current.profile_id, reason="sticky")
 
     eligible = [
         p
         for p in pool.profiles
-        if p.state == ProfileState.ELIGIBLE and p.pool_position < NOT_IN_TOOL_POOL
+        if p.state == ProfileState.ELIGIBLE and p.position(tool) < NOT_IN_TOOL_POOL
         and p.profile_id not in exclude
     ]
     # Over capacity is treated like not-ELIGIBLE, NOT like must_leave: a
@@ -281,7 +285,7 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
         return RoutingDecision(profile_id=None, reason="no_profile_fits_request")
     staying = [p for p in candidates if not must_leave(p, now)]
     if staying:
-        staying.sort(key=lambda p: (p.pool_position, _reset_sort_key(p)))
+        staying.sort(key=lambda p: (p.position(tool), _reset_sort_key(p)))
         # Naming the reason matters: "rotated" reads as "the account ran out", and
         # this account has not — its Fable week has and it asked to leave, or the
         # conversation outgrew its backend's window.
@@ -296,10 +300,10 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
     # the provider's own error, which is the truth; refusing locally invents
     # one. The reason is distinct so the Dashboard can say which happened.
     if (current is not None and current.state == ProfileState.ELIGIBLE
-            and current.pool_position < NOT_IN_TOOL_POOL and current.profile_id not in exclude and fits(current, fit)):
+            and current.position(tool) < NOT_IN_TOOL_POOL and current.profile_id not in exclude and fits(current, fit)):
         return RoutingDecision(profile_id=current.profile_id, reason="fable_limit_no_alternative")
     if candidates:
-        candidates.sort(key=lambda p: (p.pool_position, _reset_sort_key(p)))
+        candidates.sort(key=lambda p: (p.position(tool), _reset_sort_key(p)))
         return RoutingDecision(profile_id=candidates[0].profile_id, reason="fable_limit_no_alternative")
 
     # No ELIGIBLE candidate anywhere in the pool. DRAINING means "past its
@@ -322,12 +326,12 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
     draining_candidates = [
         p
         for p in pool.profiles
-        if p.state == ProfileState.DRAINING and p.pool_position < NOT_IN_TOOL_POOL
+        if p.state == ProfileState.DRAINING and p.position(tool) < NOT_IN_TOOL_POOL
         and p.profile_id not in exclude and fits(p, fit)
         and not _weekly_limit_blocks_drained_fallback(p, now)
     ]
     if draining_candidates:
-        draining_candidates.sort(key=lambda p: (p.pool_position, _reset_sort_key(p)))
+        draining_candidates.sort(key=lambda p: (p.position(tool), _reset_sort_key(p)))
         return RoutingDecision(profile_id=draining_candidates[0].profile_id, reason="drained_fallback")
 
     return RoutingDecision(profile_id=None, reason="no_eligible_profile")
@@ -336,7 +340,7 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
 def choose_for_new_branch(pool: PoolSnapshot, now: datetime,
                           branch_counts: Optional[dict] = None,
                           exclude: frozenset = frozenset(),
-                          fit: Optional[RequestFit] = None) -> RoutingDecision:
+                          fit: Optional[RequestFit] = None, tool: str = "claude") -> RoutingDecision:
     """Pick the first available account in pool order for a NEW conversation
     branch (a session's main agent or one of its subagents). Unlike choose(),
     this is deliberately NOT sticky: an unavailable branch pin can move to
@@ -356,7 +360,7 @@ def choose_for_new_branch(pool: PoolSnapshot, now: datetime,
     eligible = [
         p
         for p in pool.profiles
-        if p.state == ProfileState.ELIGIBLE and p.pool_position < NOT_IN_TOOL_POOL and p.profile_id not in exclude
+        if p.state == ProfileState.ELIGIBLE and p.position(tool) < NOT_IN_TOOL_POOL and p.profile_id not in exclude
     ]
     if not eligible:
         return RoutingDecision(profile_id=None, reason="no_eligible_profile")
@@ -371,7 +375,7 @@ def choose_for_new_branch(pool: PoolSnapshot, now: datetime,
     if staying:
         candidates = staying
     candidates.sort(key=lambda p: (
-        p.pool_position,
+        p.position(tool),
         p.profile_id,
     ))
     return RoutingDecision(profile_id=candidates[0].profile_id, reason="branch_assigned")

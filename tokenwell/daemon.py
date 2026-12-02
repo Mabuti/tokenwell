@@ -1167,7 +1167,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 if not ids:
                     self._send_json(400, {"error": "bad_request", "message": "accounts must contain at least one profile id."})
                     return
-                kinds = {"codex"} if tool == "codex" else {"oauth", "api", "codex"}
+                kinds = config.ROTATION_POOL_ALLOWED_KINDS[tool]
                 profiles = {p.id: p for p in profile_repo.list_profiles()}
                 for pid in ids:
                     profile = profiles.get(pid)

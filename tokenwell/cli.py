@@ -2088,7 +2088,8 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
     forced_profile = None
     selected_accounts = None
     if accounts_arg is not None:
-        selected_accounts, error = _resolve_accounts(pool.profiles if pool else [], accounts_arg, {"codex"}, "--accounts")
+        from .config import ROTATION_POOL_ALLOWED_KINDS
+        selected_accounts, error = _resolve_accounts(pool.profiles if pool else [], accounts_arg, ROTATION_POOL_ALLOWED_KINDS["codex"], "--accounts")
         if error:
             print(error, file=sys.stderr)
             return 1
@@ -2221,8 +2222,9 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
         picker_profiles = []
 
     if accounts_arg is not None:
+        from .config import ROTATION_POOL_ALLOWED_KINDS
         selected_accounts, error = _resolve_accounts(pool.profiles if pool else [], accounts_arg,
-                                                      {"oauth", "api", "codex"}, "--accounts")
+                                                      ROTATION_POOL_ALLOWED_KINDS["claude"], "--accounts")
         if error:
             print(error, file=sys.stderr)
             return 1

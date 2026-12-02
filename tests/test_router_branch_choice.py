@@ -15,7 +15,7 @@ NOW = datetime(2026, 9, 12, 12, 0, tzinfo=timezone.utc)
 
 def p(pid, *, priority=0, usage=None, state=ProfileState.ELIGIBLE, automatic=True, resets_at=None):
     return ProfileRuntime(
-        profile_id=pid, pool_position=priority if automatic else NOT_IN_TOOL_POOL, switch_threshold=98.0,
+        profile_id=pid, pool_positions={"claude": priority if automatic else NOT_IN_TOOL_POOL}, switch_threshold=98.0,
         state=state, last_usage_percent=usage, resets_at=resets_at,
     )
 

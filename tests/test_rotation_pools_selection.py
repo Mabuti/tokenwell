@@ -5,8 +5,11 @@ from tokenwell.router import NOT_IN_TOOL_POOL, PoolSnapshot, ProfileRuntime, Pro
 NOW = datetime.now(timezone.utc)
 
 
-def runtime(pid, position, state=ProfileState.ELIGIBLE):
-    return ProfileRuntime(profile_id=pid, pool_position=position, switch_threshold=98, state=state)
+def runtime(pid, position, state=ProfileState.ELIGIBLE, codex_position=None):
+    return ProfileRuntime(profile_id=pid,
+                          pool_positions={"claude": position,
+                                          "codex": position if codex_position is None else codex_position},
+                          switch_threshold=98, state=state)
 
 
 def test_choose_uses_pool_position_not_profile_priority():
@@ -55,6 +58,28 @@ def test_codex_rotate_skips_must_leave_profile():
     spent.leave_on_fable_limit = True
     spent.blocked_models = frozenset({"claude-fable-5"})
     assert _openai_rotate_target(PoolSnapshot([spent, runtime("available", 1)]), set(), now=NOW) == "available"
+
+
+def test_codex_rotate_cursor_uses_codex_position_after_account_leaves_pool():
+    from tokenwell.gateway import _ordered_rotate_target, _store_rotation_cursor
+
+    # Claude ranks intentionally disagree with Codex ranks. The cursor's
+    # account has left the live Codex list, so its saved Codex rank is used.
+    snapshot = PoolSnapshot([runtime("first", 2, codex_position=0),
+                             runtime("next", 0, codex_position=1),
+                             runtime("last", 1, codex_position=2)])
+    cursors = __import__("collections").OrderedDict()
+    _store_rotation_cursor(cursors, ("codex", None), "removed",
+                           PoolSnapshot([runtime("removed", 0, codex_position=1)]), "codex")
+    assert cursors[("codex", None)] == ("removed", 1)
+    assert _ordered_rotate_target(snapshot, cursors[("codex", None)], set(), tool="codex") == "next"
+
+
+def test_profile_position_requires_explicit_tool():
+    profile = ProfileRuntime("split", 98, pool_positions={"claude": 0, "codex": 2})
+    assert profile.position("claude") == 0
+    assert profile.position("codex") == 2
+    assert choose(PoolSnapshot([profile]), NOW, tool="codex").profile_id == "split"
 
 
 def test_claude_branch_rotate_continues_after_unavailable_cursor():
@@ -163,17 +188,37 @@ def test_accounts_routing_does_not_clear_or_apply_take_over():
     assert gw._manual_profile_id == "outside"
 
 
+def test_codex_accounts_last_resort_cannot_take_over_outside_list():
+    from datetime import timedelta
+    from tokenwell.config import Pool, Profile
+    from tokenwell.gateway import Gateway
+
+    pool = Pool(profiles=[Profile(id="outside", name="Outside", kind="codex"),
+                          Profile(id="listed", name="Listed", kind="codex")])
+    gw = object.__new__(Gateway)
+    gw._manual_codex_profile_id = "outside"
+    gw._runtime = {"outside": runtime("outside", 0, ProfileState.COOLDOWN),
+                   "listed": runtime("listed", 1, ProfileState.COOLDOWN)}
+    gw._runtime["outside"].cooldown_until = NOW + timedelta(minutes=1)
+    gw._runtime["listed"].cooldown_until = NOW + timedelta(minutes=2)
+
+    target = gw._openai_last_resort_target(pool, set(), allowed_profile_ids=("listed",))
+
+    assert target == "listed"
+
+
 def test_rotation_cursor_keys_are_stable_and_bounded():
     from collections import OrderedDict
     from tokenwell.gateway import _store_rotation_cursor
 
     cursors = OrderedDict()
     for edit in range(20):
-        _store_rotation_cursor(cursors, ("claude", None), f"member-{edit}", edit)
+        snapshot = PoolSnapshot([runtime(f"member-{edit}", edit)])
+        _store_rotation_cursor(cursors, ("claude", None), f"member-{edit}", snapshot, "claude")
     assert len(cursors) == 1
     assert cursors[("claude", None)] == ("member-19", 19)
     for grant in range(300):
-        _store_rotation_cursor(cursors, ("claude", f"grant-{grant}"), "a", 0)
+        _store_rotation_cursor(cursors, ("claude", f"grant-{grant}"), "a", PoolSnapshot([]), "claude")
     assert len(cursors) == 256
 
 

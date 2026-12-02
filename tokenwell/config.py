@@ -318,6 +318,7 @@ LAUNCHER_KINDS = (
 
 # The single source of truth for which account kinds each launcher can use.
 ROTATION_POOL_ALLOWED_KINDS = {"claude": ("oauth", "api", "codex"), "codex": ("codex",)}
+assert set(ROTATION_POOL_ALLOWED_KINDS) == {lk.kind for lk in LAUNCHER_KINDS}
 ROTATION_STRATEGIES = ("fill_first", "rotate")
 
 _LAUNCHER_KINDS_BY_NAME = {lk.kind: lk for lk in LAUNCHER_KINDS}
@@ -723,9 +724,16 @@ def load_pool() -> Pool:
     )
 
 
-def _migrate_rotation_pools(profiles, distribute_sessions: bool = False) -> dict:
-    """Apply the one-time legacy priority/automatic migration to Profiles."""
+def _migrate_rotation_pools(profiles, distribute_sessions: bool = False, *, legacy: bool = True) -> dict:
+    """Build absent pools: legacy loads migrate priority/automatic; new pools assign OAuth/API to Claude and Codex to Codex only."""
     by_priority = sorted(enumerate(profiles), key=lambda row: (row[1].priority, row[0]))
+    if not legacy:
+        return {
+            "claude": {"order": [p.id for p in profiles if p.kind in ROTATION_POOL_ALLOWED_KINDS["claude"] and p.kind != "codex"],
+                       "strategy": "fill_first"},
+            "codex": {"order": [p.id for p in profiles if p.kind in ROTATION_POOL_ALLOWED_KINDS["codex"]],
+                      "strategy": "fill_first"},
+        }
     return {
         "claude": {"order": [p.id for _, p in by_priority
                              if p.automatic and p.kind in ROTATION_POOL_ALLOWED_KINDS["claude"]],
@@ -774,13 +782,7 @@ def save_pool(pool: Pool) -> None:
     _refuse_to_write_the_users_real_config()
     ensure_app_dir()
     if pool.settings.rotation_pools is None:
-        # A directly constructed, unsaved Pool represents newly supplied
-        # accounts: place each in its own tool's pool. Legacy fields are
-        # interpreted only while loading/migrating config.
-        pool.settings.rotation_pools = {
-            "claude": {"order": [p.id for p in pool.profiles if p.kind in {"oauth", "api"}], "strategy": "fill_first"},
-            "codex": {"order": [p.id for p in pool.profiles if p.kind == "codex"], "strategy": "fill_first"},
-        }
+        pool.settings.rotation_pools = _migrate_rotation_pools(pool.profiles, legacy=False)
     # Multiple Pool instances can be loaded before the first migrated save.
     # The disk state, checked while the caller holds CONFIG_LOCK, is the
     # authority for whether this config still needs its one-time backup.

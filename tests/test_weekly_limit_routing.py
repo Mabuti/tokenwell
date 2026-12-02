@@ -43,7 +43,7 @@ def _runtime(profile_id="a", **kwargs):
     position = kwargs.pop("priority", 1)
     automatic = kwargs.pop("automatic", True)
     runtime = router.ProfileRuntime(
-        profile_id=profile_id, pool_position=position, switch_threshold=95.0,
+        profile_id=profile_id, pool_positions={"claude": position}, switch_threshold=95.0,
         kind=kind, **kwargs,
     )
     # The parity reference predates rotation pools; keep its expected inputs
@@ -390,7 +390,7 @@ def test_drained_fallback_skips_spent_weekly_account_for_5h_drained_peer():
         replace(_runtime(
             "b", state=router.ProfileState.DRAINING,
             last_usage_percent=96.0, resets_at=FIVE_RESET,
-        ), pool_position=2),
+        ), pool_positions={"claude": 2}),
     ])
 
     assert router.choose(pool, NOW).profile_id == "b"
@@ -861,7 +861,7 @@ def test_provider_refusal_storage_and_recovery_match_main(
     def comparable_fields(runtime):
         fields = vars(runtime).copy()
         fields.pop("kind", None)
-        fields.pop("pool_position", None)
+        fields.pop("pool_positions", None)
         fields.pop("priority", None)
         fields.pop("automatic", None)
         fields["state"] = runtime.state.value

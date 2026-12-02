@@ -574,6 +574,10 @@ use until its switch threshold or quota requires a move. A brief rate-limit blip
 a switch. `tokenwell code --accounts <names-or-ids>` and `tokenwell codex --accounts
 <names-or-ids>` select an explicit ordered set for one launch. Take over is also per tool.
 
+New OAuth and API accounts join the end of the Claude Code pool; new Codex accounts join the
+end of the Codex CLI pool. An `--accounts` session uses that tool pool's strategy over only its
+own ordered account list.
+
 When every account in a pool is used up, the response says, for example, *Every account in the
 Codex CLI rotation pool is used up. The first one is available again at 14:05.* The response
 includes `Retry-After` with the seconds until the soonest reset when that deadline is known. An
