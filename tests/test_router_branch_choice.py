@@ -46,7 +46,7 @@ def test_branch_assignment_uses_pool_order_even_when_counts_differ():
     counts: dict = {}
     picks = []
     for _ in range(3):
-        pid = choose_for_new_branch(snapshot, NOW, counts).profile_id
+        pid = choose_for_new_branch(snapshot, NOW).profile_id
         counts[pid] = counts.get(pid, 0) + 1
         picks.append(pid)
     assert picks == ["first", "first", "first"]
@@ -55,12 +55,12 @@ def test_branch_assignment_uses_pool_order_even_when_counts_differ():
 def test_a_fourth_branch_wraps_back_round_in_priority_order():
     snapshot = pool(p("first", priority=1), p("second", priority=2))
     counts = {"first": 1, "second": 1}
-    assert choose_for_new_branch(snapshot, NOW, counts).profile_id == "first"
+    assert choose_for_new_branch(snapshot, NOW).profile_id == "first"
 
 
 def test_priority_still_orders_accounts_that_carry_the_same_load():
     snapshot = pool(p("lo", priority=5), p("hi", priority=1))
-    assert choose_for_new_branch(snapshot, NOW, {"lo": 1, "hi": 1}).profile_id == "hi"
+    assert choose_for_new_branch(snapshot, NOW).profile_id == "hi"
 
 
 def test_a_never_observed_account_is_used_before_a_part_spent_one():
@@ -71,8 +71,8 @@ def test_a_never_observed_account_is_used_before_a_part_spent_one():
 
 def test_branch_assignment_ignores_session_counts():
     snapshot = pool(p("a", priority=1, usage=20.0), p("b", priority=2, usage=80.0))
-    assert choose_for_new_branch(snapshot, NOW, {"a": 2, "b": 0}).profile_id == "a"
-    assert choose_for_new_branch(snapshot, NOW, {"a": 0, "b": 2}).profile_id == "a"
+    assert choose_for_new_branch(snapshot, NOW).profile_id == "a"
+    assert choose_for_new_branch(snapshot, NOW).profile_id == "a"
 
 
 def test_excluded_accounts_are_skipped_so_failover_moves_on():
@@ -108,7 +108,7 @@ def test_no_candidates_reports_no_eligible_profile():
 
 def test_pool_order_decides_between_equal_priority_accounts():
     snapshot = pool(p("spent", priority=1, usage=70.0), p("fresh", priority=1, usage=5.0))
-    assert choose_for_new_branch(snapshot, NOW, {"spent": 1, "fresh": 1}).profile_id == "fresh"
+    assert choose_for_new_branch(snapshot, NOW).profile_id == "fresh"
 
 
 def test_load_spreading_never_reaches_an_ineligible_account():
@@ -117,7 +117,7 @@ def test_load_spreading_never_reaches_an_ineligible_account():
     one."""
     snapshot = pool(p("busy", priority=1, usage=50.0),
                     p("gone", priority=1, usage=0.0, state=ProfileState.EXHAUSTED))
-    assert choose_for_new_branch(snapshot, NOW, {"busy": 9}).profile_id == "busy"
+    assert choose_for_new_branch(snapshot, NOW).profile_id == "busy"
 
 
 def test_pool_order_wins_when_reset_times_differ():
@@ -139,7 +139,7 @@ def test_fully_tied_candidates_are_deterministic():
 def test_fill_first_new_branches_stay_on_first_pool_member():
     snapshot = pool(p("a", usage=0.0), p("b", usage=0.0))
     counts: dict = {}
-    first = choose_for_new_branch(snapshot, NOW, counts).profile_id
+    first = choose_for_new_branch(snapshot, NOW).profile_id
     counts[first] = counts.get(first, 0) + 1
-    second = choose_for_new_branch(snapshot, NOW, counts).profile_id
+    second = choose_for_new_branch(snapshot, NOW).profile_id
     assert first == second == "a"

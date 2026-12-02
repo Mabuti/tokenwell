@@ -9,6 +9,7 @@ import logging
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import List, Optional
+from .rotation_pools import TOOLS, TOOL_KINDS, ALLOWED_PROFILE_KINDS, HOME_POOL_BY_PROFILE_KIND
 
 _LOGGER = logging.getLogger(__name__)
 _APP_DIR_NAME = ".tokenwell"
@@ -309,16 +310,10 @@ class LauncherKind:
 # The single registry of downstream CLIs (plan configurable-launchers-and-
 # port.plan.md §3.1). Adding a future one is one entry here plus one locale
 # key — never a new hardcoded name at a call site.
-LAUNCHER_KINDS = (
-    LauncherKind(kind="claude", label_key="settings.launchers.claude",
-                 default_command="claude", used_by="tokenwell code"),
-    LauncherKind(kind="codex", label_key="settings.launchers.codex",
-                 default_command="codex", used_by="tokenwell add-codex-account"),
-)
-
-# The single source of truth for which account kinds each launcher can use.
-ROTATION_POOL_ALLOWED_KINDS = {"claude": ("oauth", "api", "codex"), "codex": ("codex",)}
-assert set(ROTATION_POOL_ALLOWED_KINDS) == {lk.kind for lk in LAUNCHER_KINDS}
+LAUNCHER_KINDS = tuple(LauncherKind(kind=tool.kind, label_key=tool.label_key,
+                                    default_command=tool.default_command, used_by=tool.used_by)
+                       for tool in TOOLS)
+ROTATION_POOL_ALLOWED_KINDS = ALLOWED_PROFILE_KINDS
 ROTATION_STRATEGIES = ("fill_first", "rotate")
 
 _LAUNCHER_KINDS_BY_NAME = {lk.kind: lk for lk in LAUNCHER_KINDS}
@@ -431,7 +426,7 @@ class Profile:
     kind: str = "oauth"  # oauth | api | codex
     base_url: Optional[str] = None  # api kind only; None/"" means api.anthropic.com
     auth_mode: str = "api_key"  # api_key | bearer; api kind only
-    # Legacy fields retained only for old config import and pool migration.
+    # Legacy fields retained only for the one-time rotation-pool migration.
     priority: int = 1
     switch_threshold: float = DEFAULT_SWITCH_THRESHOLD
     enabled: bool = True
@@ -555,7 +550,7 @@ class Settings:
     # While it is on, the Dashboard, the profile card and the HUD all say the
     # account is running on credits and show the balance.
     codex_spend_credits: bool = False
-    # After a failover, go back to your highest-priority account once it is
+    # After a failover, go back to the first available account in the pool once it is
     # usable again (issue #4). OFF by default: staying put is deliberate —
     # moving back throws away a warm prompt cache and, with branch pinning,
     # would move live agents — so the return only ever happens on a pool that
@@ -632,8 +627,7 @@ def load_pool() -> Pool:
     if not CONFIG_FILE.exists():
         from .openai_models import default_parity_rows
         return Pool(profiles=[], settings=Settings(model_parity=default_parity_rows(), rotation_pools={
-            "claude": {"order": [], "strategy": "fill_first"},
-            "codex": {"order": [], "strategy": "fill_first"},
+            tool: {"order": [], "strategy": "fill_first"} for tool in TOOL_KINDS
         }))
     data = json.loads(CONFIG_FILE.read_text())
     profiles = [
@@ -676,8 +670,8 @@ def load_pool() -> Pool:
     else:
         rotation_pools = settings_data.get("rotation_pools")
     if not isinstance(rotation_pools, dict):
-        rotation_pools = {"claude": {"order": [], "strategy": "fill_first"}, "codex": {"order": [], "strategy": "fill_first"}}
-    for tool in (lk.kind for lk in LAUNCHER_KINDS):
+        rotation_pools = {tool: {"order": [], "strategy": "fill_first"} for tool in TOOL_KINDS}
+    for tool in TOOL_KINDS:
         rotation_pools.setdefault(tool, {"order": [], "strategy": "fill_first"})
     # Legacy fields are input-only; pool membership and order live solely in
     # settings.rotation_pools.
@@ -730,18 +724,16 @@ def _migrate_rotation_pools(profiles, distribute_sessions: bool = False, *, lega
     by_priority = sorted(enumerate(profiles), key=lambda row: (row[1].priority, row[0]))
     if not legacy:
         return {
-            "claude": {"order": [p.id for p in profiles if p.kind in ROTATION_POOL_ALLOWED_KINDS["claude"] and p.kind != "codex"],
-                       "strategy": "fill_first"},
-            "codex": {"order": [p.id for p in profiles if p.kind in ROTATION_POOL_ALLOWED_KINDS["codex"]],
-                      "strategy": "fill_first"},
+            tool: {"order": [p.id for p in profiles if HOME_POOL_BY_PROFILE_KIND.get(p.kind) == tool],
+                   "strategy": "fill_first"}
+            for tool in TOOL_KINDS
         }
     return {
-        "claude": {"order": [p.id for _, p in by_priority
-                             if p.automatic and p.kind in ROTATION_POOL_ALLOWED_KINDS["claude"]],
-                   "strategy": "rotate" if distribute_sessions else "fill_first"},
-        "codex": {"order": [p.id for _, p in by_priority
-                            if p.automatic and p.kind in ROTATION_POOL_ALLOWED_KINDS["codex"]],
-                  "strategy": "fill_first"},
+        tool: {"order": [p.id for _, p in by_priority
+                         if p.automatic and p.kind in ROTATION_POOL_ALLOWED_KINDS[tool]],
+               "strategy": ("rotate" if distribute_sessions else "fill_first")
+               if tool == "claude" else "fill_first"}
+        for tool in TOOL_KINDS
     }
 
 class TooManySubagentProfilesError(ValueError):
@@ -834,7 +826,7 @@ _SETTINGS_FIELDS = {
 def _validated_rotation_pools(raw, profiles):
     if not isinstance(raw, dict):
         raise ValueError("rotation_pools must be an object keyed by launcher kind")
-    known = {lk.kind for lk in LAUNCHER_KINDS}
+    known = set(TOOL_KINDS)
     if set(raw) - known:
         raise ValueError(f"rotation_pools has unknown tool: {sorted(set(raw)-known)[0]!r}")
     ids = {p.id: p for p in profiles}

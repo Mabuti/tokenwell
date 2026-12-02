@@ -104,7 +104,7 @@ Anthropic API keys, your own gateway — and treats them as one continuous suppl
 |  | |
 |---|---|
 | 🔄 | **Seamless rotation** — the handover happens between requests. Your session never breaks, never prompts, never restarts. |
-| <img src="docs/logos/claude.png" height="14" alt=""><img src="docs/logos/openai.png" height="14" alt=""> | **Mixed pools** — Claude subscriptions, ChatGPT/Codex, and API keys side by side, each with its own rotation pool and threshold. |
+| <img src="docs/logos/claude.png" height="14" alt=""><img src="docs/logos/openai.png" height="14" alt=""> | **Mixed pools** — Claude subscriptions, ChatGPT/Codex, and API keys side by side, with separate Claude Code and Codex CLI rotation pools. |
 | <img src="docs/logos/openai.png" height="14" alt=""> | **Claude Code, powered by GPT** — a Codex account is translated to and from the Anthropic API shape, with real token-level streaming. Claude Code can't tell. |
 | 🎚️ | **[Models parity](#which-gpt-model-runs-your-claude-model)** — you decide which GPT model and reasoning effort each Claude model maps to, and what it costs your Codex quota. |
 | 🧠 | **[The 1M context window, through the pool](#the-1m-context-window)** — Claude Code normally drops to 200K behind a proxy; `cu code` gets the million back, and a ChatGPT account in the pool is guarded turn by turn instead of costing you the window. |
@@ -549,9 +549,9 @@ tokenwell code
 ```
 
 Starts the daemon if it isn't running and launches `claude` routed through your pool. With
-more than one usable pool account it offers a picker, unless the Claude pool strategy is Rotate,
-which skips the picker and assigns new branches in pool order. The `cu code` picker counts pool
-members plus enabled accounts outside the pool; `cu codex` counts pool members only. If the live
+more than one enabled account Claude Code can use, it offers a picker unless the Claude pool
+strategy is Rotate, which skips the picker and assigns new branches in pool order. Both launchers
+display pool members first, then enabled accounts of a supported kind outside that tool's pool. If the live
 pool check says no account can serve, the launcher prints per-account reasons and exits 1. If the
 one-second live-status read fails, launch proceeds and the gateway applies pool rules. A `--profile`/`--account` pin and an `--accounts` list are checked before
 launch only for account existence, enabled state, and kind. Live usability and cooldown are
@@ -597,7 +597,7 @@ with Fill first.
 **Coming back.** Once it has switched, Claude Code stays on the new account for as long as that
 account works — even after your first-choice one refills. That is on purpose: moving back
 throws away a warm prompt cache, and with session pinning it would move agents that are
-mid-task. If you would rather it came back, **Settings → Routing → "Go back for Claude Code when your first-choice account is free"** does exactly that only after its pool has been idle for ten minutes, so no session is moved mid-task. Take over remains active until explicitly ended, replaced with another Take over, or its account stops being usable. A pinned branch keeps its own account until that account stops serving it.
+mid-task. If you would rather it came back, **Settings → Routing → "Go back for Claude Code when your first-choice account is free"** does exactly that only after its pool has been idle for ten minutes, so no session is moved mid-task. Take over remains active until replaced with another Take over or its account stops being usable. A pinned branch keeps its own account until that account stops serving it.
 
 ### Keeping usage numbers fresh
 
@@ -835,7 +835,7 @@ Three things worth knowing:
   normal Claude setup is unaffected.
 - The app's **own chat still talks to claude.ai** and is not routed through the
   pool. Only Claude Code sessions inside the app are.
-- **Enable at least one account first.** Otherwise the app's "Test connection"
+- **Add an enabled account to the Claude Code rotation pool first.** Otherwise the app's "Test connection"
   fails with *No account in the Claude Code rotation pool can serve right now*, which looks like a configuration
   error but isn't.
 
@@ -870,8 +870,8 @@ tokenwell codex --account "Personal ChatGPT"        # pin this session to one ac
 tokenwell codex exec "list the files in this repo"  # codex's own `exec`, unmodified
 ```
 
-With more than one enabled Codex account, it asks which to use, the same way `cu code` does —
-`--account <name-or-id>` skips the prompt.
+With more than one enabled Codex account, it asks which to use. The menu lists Codex pool members first,
+then enabled Codex accounts outside that pool; `--account <name-or-id>` skips the prompt.
 
 **`--port`, `--account`, `--accounts`, and `-h`/`--help` are cu's own, and only right after `codex`.** They're
 read only in the run of tokens immediately following `codex`, before any other argument — so
@@ -1276,7 +1276,7 @@ Every command below also works under the short alias **`cu`** — e.g. `cu code`
 | `tokenwell code [--profile <name> | --accounts <name1,name2>]` | **The one you'll use.** Launches `claude` through the Claude Code rotation pool. A pin or list is checked for existence, enabled state, and kind; live usability and cooldown are handled after launch by the gateway. The picker is skipped when the Claude pool strategy is Rotate. Without a pin or `--accounts`, a live check that finds no usable pool account exits 1 before launch; if the one-second live-status read fails, launch proceeds and the gateway applies pool rules. |
 | `tokenwell code --profile <name>` | Pin the session to one account instead of rotating; pool usability checks are skipped for pinned launches. |
 | `tokenwell code --distribute` | Enables Rotate for this Claude Code session: each new branch, including subagents, takes the next available account in saved pool order, wrapping after the last assignment. Existing branches keep their account while it can serve. |
-| `tokenwell codex [--port <n>] [--account <name> | --accounts <name1,name2>] [--] [codex args…]` | Launches the real **Codex CLI**, routed through your pool's enabled Codex/ChatGPT accounts — needs at least one (add-codex-account). Routes with `-c` overrides on the command line only; it never edits `~/.codex/config.toml`. A Codex session never moves the Claude Code rotation, and each Codex session stays on the account that served it until that account runs out, needs re-authentication or is cooling down. With more than one Codex pool member, prompts you to pick one; enabled Codex accounts outside that pool do not count toward the picker. `--account <name>` pins one account; `--accounts <name1,name2>` restricts the launch to an ordered comma-separated list. Pins and lists are checked only for account existence, enabled state, and kind; live usability and cooldown are handled after launch by the gateway. Without a pin or `--accounts`, a live check that finds no usable pool account exits 1 before launch and prints enabled accounts and why they cannot serve; if the one-second live-status read fails, launch proceeds and the gateway applies pool rules. `--port`, `--account`, `--accounts` and `-h`/`--help` are read only right after `codex`, before any other argument (use `cu codex -- --help` for Codex's own help): from the first other argument on, everything goes to `codex` verbatim and in order — including Codex's own `-p`/`--profile`, and a `--port` or `--account` meant for Codex (`cu codex exec --port 9` hands `--port 9` to Codex) — and a `--` right after these options is dropped. |
+| `tokenwell codex [--port <n>] [--account <name> | --accounts <name1,name2>] [--] [codex args…]` | Launches the real **Codex CLI**, routed through your pool's enabled Codex/ChatGPT accounts — needs at least one (add-codex-account). Routes with `-c` overrides on the command line only; it never edits `~/.codex/config.toml`. A Codex session never moves the Claude Code rotation, and each Codex session stays on the account that served it until that account runs out, needs re-authentication or is cooling down. With more than one enabled Codex account, prompts you to pick one; the menu lists pool members first, then enabled Codex accounts outside the pool. `--account <name>` pins one account; `--accounts <name1,name2>` restricts the launch to an ordered comma-separated list. Pins and lists are checked only for account existence, enabled state, and kind; live usability and cooldown are handled after launch by the gateway. Without a pin or `--accounts`, a live check that finds no usable pool account exits 1 before launch and prints enabled accounts and why they cannot serve; if the one-second live-status read fails, launch proceeds and the gateway applies pool rules. `--port`, `--account`, `--accounts` and `-h`/`--help` are read only right after `codex`, before any other argument (use `cu codex -- --help` for Codex's own help): from the first other argument on, everything goes to `codex` verbatim and in order — including Codex's own `-p`/`--profile`, and a `--port` or `--account` meant for Codex (`cu codex exec --port 9` hands `--port 9` to Codex) — and a `--` right after these options is dropped. |
 | `tokenwell desktop` | Route the Claude **desktop app** through your pool, then launch it. `--revert` undoes it. |
 | `tokenwell status` | Reports whether the service manager says the daemon is running and whether it answers the local `/health` probe, including its version and pid when available. |
 | `tokenwell start` | Run the daemon in this terminal (Ctrl-C to stop). `--port` overrides for this run only; otherwise `TOKENWELL_PORT` if set, then the port saved in Settings. |

@@ -1846,6 +1846,11 @@ def _configure_desktop_app(port: int, token: str) -> str:
     return entry_id
 
 
+def _has_enabled_claude_pool_account(pool) -> bool:
+    members = set((pool.settings.rotation_pools or {}).get("claude", {}).get("order", []))
+    return any(profile.enabled and profile.id in members for profile in pool.profiles)
+
+
 def desktop(port: int) -> int:
     """Configures the Claude desktop app to route through the pool, and starts it.
 
@@ -1890,8 +1895,8 @@ def desktop(port: int) -> int:
     if not _ensure_daemon(port):
         return 1
 
-    enabled = [p for p in load_pool().profiles if p.enabled]
-    if not enabled:
+    pool = load_pool()
+    if not _has_enabled_claude_pool_account(pool):
         print("WARNING: no account is both enabled and in the Claude Code rotation pool, so")
         print("         every request will be refused with \"No account in the Claude Code rotation pool can serve right now\".")
         print("")
@@ -2125,7 +2130,7 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
         if refusal:
             print(refusal, file=sys.stderr)
             return 1
-        if len(codex_profiles) > 1 and sys.stdin.isatty():
+        if len(codex_picker_profiles) > 1 and sys.stdin.isatty():
             # Short timeout deliberately, same reasoning as code(): the picker
             # must never stall on an unreachable daemon.
             live_profiles = _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
@@ -2307,7 +2312,7 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
         print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port}, pinned to {forced_profile.name} "
               f"— launching claude…\n")
     elif distribute:
-        print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port}, rotating new sessions in pool order "
+        print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port}, rotating new branches (including subagents) in pool order "
               f"for this session — launching claude…\n")
     else:
         print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port} — launching claude…\n")

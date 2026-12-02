@@ -12,6 +12,20 @@ import os
 from pathlib import Path
 
 import tokenwell.cli as cli
+from tokenwell.config import Pool, Profile, Settings
+
+
+def test_desktop_pool_warning_condition_requires_enabled_claude_member():
+    not_enabled = Pool(
+        profiles=[Profile(id="a", name="A", kind="oauth", enabled=False)],
+        settings=Settings(rotation_pools={"claude": {"order": ["a"], "strategy": "fill_first"}}),
+    )
+    outside_pool = Pool(
+        profiles=[Profile(id="b", name="B", kind="oauth", enabled=True)],
+        settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"}}),
+    )
+    assert not cli._has_enabled_claude_pool_account(not_enabled)
+    assert not cli._has_enabled_claude_pool_account(outside_pool)
 
 
 def _dirs(monkeypatch, tmp_path):
@@ -132,7 +146,7 @@ def test_a_running_app_is_quit_before_anything_is_written(monkeypatch, tmp_path)
     monkeypatch.setattr(cli.Path, "exists", lambda self: True)
     monkeypatch.setattr(cli, "_ensure_daemon", lambda port: True)
     monkeypatch.setattr(cli, "_fetch_placeholder_token", lambda host, port: "tok")
-    monkeypatch.setattr(cli, "load_pool", lambda: type("P", (), {"profiles": []})())
+    monkeypatch.setattr(cli, "load_pool", lambda: Pool(profiles=[], settings=Settings()))
 
     order = []
     running = {"v": True}

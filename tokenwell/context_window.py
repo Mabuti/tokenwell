@@ -144,7 +144,7 @@ def _reachable_by_rotation(profile, pool_order=None) -> bool:
     choose_for_new_branch() both filter candidates on it. `forced_for_subagents`
     is an explicit subagent pin and remains reachable outside the pool.
 
-    This is what lets a pool holding a manual-only Codex account still get 1M:
+    This is what lets a pool holding a Codex account still get 1M:
     nothing will rotate a session onto it. It is deliberately NOT a claim that
     the session can never reach it — a mid-session "Take over", or a second
     terminal running `cu code --profile <that account>`, still can, and the

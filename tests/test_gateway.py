@@ -2533,19 +2533,25 @@ def test_a_busy_pool_is_never_moved_mid_session(pool_env):
     assert gw.handle("POST", "/v1/messages", {}, b"{}").profile_id == "b"
 
 
-def test_take_over_outranks_idle_return_and_preserves_codex_take_over(pool_env):
+def test_take_over_suppresses_idle_return_activity_and_preserves_pointer(pool_env, monkeypatch):
     save_pool(_two_profiles(return_to_preferred=True))
     transport, calls = _transport_failing_a_once()
     gw = Gateway(transport=transport)
     _fail_over_to_b(gw, calls)
     gw._manual_profile_id = "b"
     gw._manual_codex_profile_id = "codex-account"
+    gw._current_profile_id = "b"
+    events = []
+    monkeypatch.setattr("tokenwell.gateway.activity.record", lambda *args, **kwargs: events.append((args, kwargs)))
+    pointer_before = gw._current_profile_id
     for pid in list(gw._last_active):
         gw._last_active[pid] -= gw._RETURN_TO_PREFERRED_IDLE_SECONDS + 1
 
     assert gw.handle("POST", "/v1/messages", {}, b"{}").profile_id == "b"
     assert gw._manual_profile_id == "b"
     assert gw._manual_codex_profile_id == "codex-account"
+    assert gw._current_profile_id == pointer_before
+    assert not any(args and args[0] == "rotation" for args, _ in events)
 
 
 def test_the_return_never_moves_down_the_priority_order(pool_env):

@@ -735,7 +735,7 @@ def create_profile(
                 secret_store.delete_token(profile.id)
                 raise
         pool.profiles.append(profile)
-        target_pool = "codex" if profile.kind == "codex" else "claude"
+        target_pool = config_module.HOME_POOL_BY_PROFILE_KIND[profile.kind]
         pool.settings.rotation_pools[target_pool]["order"].append(profile.id)
         try:
             save_pool(pool)

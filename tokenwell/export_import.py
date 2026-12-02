@@ -261,6 +261,7 @@ def apply_import(
         raise ExportImportError(f"Unknown conflict_strategy {conflict_strategy!r}.")
 
     from .config import CONFIG_FILE, Settings, validated_settings_changes
+    from .rotation_pools import TOOL_KINDS, ALLOWED_PROFILE_KINDS, HOME_POOL_BY_PROFILE_KIND
 
     config_existed = CONFIG_FILE.exists()
     incoming = None
@@ -282,8 +283,8 @@ def apply_import(
         legacy_distribute_sessions = incoming.pop("distribute_sessions_default", False) is True
         imported_rotation_pools = incoming.pop("rotation_pools", None)
         if imported_rotation_pools is not None:
-            from .config import LAUNCHER_KINDS, ROTATION_STRATEGIES, ROTATION_POOL_ALLOWED_KINDS
-            if not isinstance(imported_rotation_pools, dict) or set(imported_rotation_pools) - {k.kind for k in LAUNCHER_KINDS}:
+            from .config import ROTATION_STRATEGIES
+            if not isinstance(imported_rotation_pools, dict) or set(imported_rotation_pools) - set(TOOL_KINDS):
                 raise ValueError("rotation_pools must contain known tools")
             bundle_profiles = {p.get("id"): p for p in parsed.profiles if isinstance(p, dict)}
             local_profiles = {p.id: p for p in load_pool().profiles}
@@ -297,7 +298,7 @@ def apply_import(
                 for pid in pool_config["order"]:
                     profile = bundle_profiles.get(pid)
                     kind = profile.get("kind") if profile is not None else getattr(local_profiles.get(pid), "kind", None)
-                    if kind is not None and kind not in ROTATION_POOL_ALLOWED_KINDS[tool]:
+                    if kind is not None and kind not in ALLOWED_PROFILE_KINDS[tool]:
                         raise ValueError(f"rotation_pools[{tool!r}] references invalid profile {pid!r}")
         # Omission preserves an existing table. Explicit empty/null parity,
         # or omission on a fresh install, retains legacy concrete efforts.
@@ -321,7 +322,7 @@ def apply_import(
             for profile in legacy_import_profiles:
                 if profile.id not in current_import_new_ids:
                     continue
-                target = "codex" if profile.kind == "codex" else "claude"
+                target = HOME_POOL_BY_PROFILE_KIND[profile.kind]
                 order = pool.settings.rotation_pools[target]["order"]
                 if profile.id not in order:
                     order.append(profile.id)
@@ -333,7 +334,8 @@ def apply_import(
         migrated = _migrate_rotation_pools(legacy_import_profiles)
         imported_ids = {p.id for p in legacy_import_profiles}
         pools = dict(pool.settings.rotation_pools or {})
-        for tool in ("claude", "codex"):
+        from .rotation_pools import TOOL_KINDS
+        for tool in TOOL_KINDS:
             pools[tool] = dict(pools[tool])
             pools[tool]["order"] = [pid for pid in pools[tool]["order"] if pid not in imported_ids]
             pools[tool]["order"].extend(migrated[tool]["order"])
@@ -555,10 +557,9 @@ def apply_import(
                 pool = load_import_pool()
                 pool.profiles.append(new_profile)
                 valid = {p.id: p for p in pool.profiles}
-                from .config import ROTATION_POOL_ALLOWED_KINDS
                 for tool, pool_config in (pool.settings.rotation_pools or {}).items():
                     pool_config["order"] = [pid for pid in pool_config.get("order", [])
-                                     if pid in valid and valid[pid].kind in ROTATION_POOL_ALLOWED_KINDS[tool]]
+                                     if pid in valid and valid[pid].kind in ALLOWED_PROFILE_KINDS[tool]]
                 # A bundle can bring a forced-subagent Profile into a pool
                 # that already has one; the holder already routing (earlier
                 # in the list) keeps it, rather than save_pool() rejecting

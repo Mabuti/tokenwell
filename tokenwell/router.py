@@ -16,8 +16,8 @@ Rotation rules:
   - A bare short rate-limit sets a cooldown; cooldown recovery keeps a usage
     hold only for OAuth accounts that have a 5-hour window. Kinds outside that
     gate recover as ELIGIBLE without reading usage.
-  - Tie-break among equally-eligible Profiles: earliest position in the
-    selected tool's pool wins; reset time breaks ties within a position.
+  - Equally-eligible Profiles are selected by position in the selected
+    tool's pool, with reset time as a secondary ordering key.
 """
 
 from __future__ import annotations
@@ -338,16 +338,13 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
 
 
 def choose_for_new_branch(pool: PoolSnapshot, now: datetime,
-                          branch_counts: Optional[dict] = None,
                           exclude: frozenset = frozenset(),
                           fit: Optional[RequestFit] = None, tool: str = "claude") -> RoutingDecision:
     """Pick the first available account in pool order for a NEW conversation
     branch (a session's main agent or one of its subagents). Rotate's ordered
     cursor is applied by the gateway before it calls this Fill-first selector.
-    Unlike choose(),
-    this is deliberately NOT sticky: an unavailable branch pin can move to
-    the first account that can serve. `branch_counts` remains accepted for
-    compatibility but does not affect selection.
+    Unlike choose(), this is deliberately NOT sticky: an unavailable branch
+    pin can move to the first account that can serve.
 
     A depleted account can't be pulled in by this: candidates are ELIGIBLE
     only, so exhausted, draining and cooling-down accounts are already out.
