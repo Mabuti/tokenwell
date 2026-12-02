@@ -356,16 +356,18 @@ Precedence for one request, first match wins:
 
 1. **Session pin** (`code --profile`) — every request in the terminal, main and subagents
    alike, goes to that one Profile.
-2. **Live branch pin** — this branch already has a warm account; the pin is
+2. **Session account list** (`code --accounts`) — candidates are restricted to the ordered list;
+   pool membership is not required.
+3. **Live branch pin** — this branch already has a warm account; the pin is
    retained for up to one hour of request inactivity. (`branch_pinned`)
-3. **Forced-for-subagents Profile** — if a subagent sent this and some Profile carries
+4. **Forced-for-subagents Profile** — if a subagent sent this and some Profile carries
    `forced_for_subagents`, and it is eligible. (`subagent_forced`)
-4. **New branch assignment** — Rotate picks the next eligible Profile in Claude pool order,
+5. **New branch assignment** — Rotate picks the next eligible Profile in Claude pool order,
    continuing after the last assignment and wrapping; Fill first picks the first available
    Profile in pool order too. The choice becomes this branch's one-hour pin. Assignment applies in Rotate mode,
    `--distribute`, or for a subagent when a forced Profile exists but is not currently eligible.
    (`branch_assigned`)
-5. **Normal rotation** — `router.choose()`, sticky-until-threshold.
+6. **Normal rotation** — `router.choose()`, sticky-until-threshold.
 
 Orthogonal to that order: **"leave this profile when its Fable limit is spent"**
 (`Profile.leave_on_fable_limit`, off by default; `Settings.fable_limit_all_profiles` turns

@@ -1580,8 +1580,9 @@ class Gateway:
         # now" 20+ minutes after its last request, long past the grace window).
         # in_flight_ids() ignores an entry older than _IN_FLIGHT_MAX_SECONDS so
         # such a slot self-heals; no legitimate single request runs that long.
-        # "Take over" — held until another Take Over or until the Profile
-        # stops being ELIGIBLE (see _manual_choice).
+        # "Take over" — held until another Take Over, the Profile stops being
+        # eligible, or Go back returns Claude Code to pool routing after ten
+        # idle minutes (Codex Take over has its own independent pointer).
         self._manual_profile_id: Optional[str] = None
         self._manual_codex_profile_id: Optional[str] = None
         # One credential-check worker at a time (see _schedule_credential_checks).
@@ -4845,10 +4846,10 @@ class Gateway:
         branch pinning, keeps live agents where they are — so the return is
         opt-in, off by default, and only ever happens on an idle pool.
 
-        Caller holds self._lock. Returns the snapshot to route on; the only
-        thing it ever changes is the rotation POINTER, which choose() then
-        re-sorts by pool position. It moves no branch pin: a pinned branch keeps
-        its own account until that account stops serving it, unchanged.
+        Caller holds self._lock. Returns the snapshot to route on; it resets the
+        rotation pointer and clears Claude Code Take over. It leaves Codex Take
+        over and live branch pins unchanged: a pinned branch keeps its own
+        account until that account stops serving it.
         """
         if not pool.settings.return_to_preferred:
             return snapshot

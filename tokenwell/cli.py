@@ -2681,15 +2681,12 @@ _LIVE_PROFILES_UNSET = object()
 
 
 def _pool_launch_refusal(pool, tool: str, label: str, port: int,
-                         live_profiles=_LIVE_PROFILES_UNSET,
-                         candidate_ids: Optional[list[str]] = None) -> Optional[str]:
+                         live_profiles=_LIVE_PROFILES_UNSET) -> Optional[str]:
     """Build the stable launcher refusal from config and best-effort live state."""
     from .config import ROTATION_POOL_ALLOWED_KINDS
     from .pool_refusal import has_available_pool_account, pool_refusal_detail
-    order = (candidate_ids if candidate_ids is not None else
-             (pool.settings.rotation_pools or {}).get(tool, {}).get("order", []))
-    enabled = [p for p in pool.profiles if p.enabled and p.kind in ROTATION_POOL_ALLOWED_KINDS[tool]
-               and (candidate_ids is None or p.id in candidate_ids)]
+    order = (pool.settings.rotation_pools or {}).get(tool, {}).get("order", [])
+    enabled = [p for p in pool.profiles if p.enabled and p.kind in ROTATION_POOL_ALLOWED_KINDS[tool]]
     live = (_fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
             if live_profiles is _LIVE_PROFILES_UNSET else live_profiles)
     states = {entry.get("id"): entry for entry in (live or []) if isinstance(entry, dict)}
@@ -2708,13 +2705,7 @@ def _pool_launch_refusal(pool, tool: str, label: str, port: int,
         accounts.append({"id": profile.id, "name": profile.name, "state": state, "reset_at": reset_at})
     if has_available_pool_account(accounts, order):
         return None
-    refusal = pool_refusal_detail(label, accounts, order)
-    if candidate_ids is not None:
-        names = ", ".join(p.name for p in enabled if p.id in candidate_ids)
-        first_line = (f"Pinned account {names} cannot serve right now:" if len(candidate_ids) == 1
-                      else f"None of the listed accounts can serve right now ({names}):")
-        refusal = first_line + "\n" + refusal.partition("\n")[2]
-    return refusal
+    return pool_refusal_detail(label, accounts, order)
 
 
 def reauth(port: int, profile_id: Optional[str] = None) -> int:

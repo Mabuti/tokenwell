@@ -1810,7 +1810,7 @@
       <div class="section-body">
         <div class="field-row">
           <div class="field-text">
-            <div class="field-title" data-i18n="settings.routing.return_label">Go back for Claude Code when your first-choice account is free</div>
+            <div class="field-title" data-i18n="settings.routing.return_label">Go back for Claude Code when your first-choice account is free; also ends Take over</div>
             <div class="field-sub" data-i18n="settings.routing.return_sub">After a switch, return Claude Code to the first available account in its pool — but only once nothing has been sent for ten minutes, so no session is moved mid-task. Off by default.</div>
           </div>
           <div class="toggle off" id="returnPreferredToggle" data-field="return_to_preferred"><div class="toggle-knob"></div></div>
@@ -2355,7 +2355,7 @@
               <span data-i18n="settings.network.copy">Copy</span>
             </div>
           </div>
-          <div class="field-sub" data-i18n="help.cmd.code">Starts the daemon if needed, then launches claude through the Claude Code rotation pool. With multiple usable pool accounts, an interactive launch offers the normal picker. `--profile` pins one account, `--accounts` restricts this session to an ordered list, and `--distribute` uses Rotate for each new session in saved pool order. Other arguments pass through to claude. An unusable pool exits 1 before launch unless the launch is pinned or uses `--accounts`. Without a pin or `--accounts`, if the pool cannot serve, the command prints which accounts cannot serve and why, then exits 1. With `--accounts`, it validates that each listed account exists, is enabled, and can serve Claude Code; live usability is checked after launch.</div>
+          <div class="field-sub" data-i18n="help.cmd.code">Starts the daemon if needed, then launches claude through the Claude Code rotation pool. With multiple usable pool accounts, an interactive launch offers the normal picker unless the Claude pool strategy is Rotate, which skips the picker. `--profile` pins one account, `--accounts` restricts this session to an ordered list, and `--distribute` uses Rotate for each new session in saved pool order. Other arguments pass through to claude. Without a pin or `--accounts`, an unusable pool prints the per-account reasons and exits 1 before launch. A pin or list is checked only for account existence, enabled state, and kind; live usability and cooldown are handled after launch by the gateway.</div>
         </div>
         <div class="divider"></div>
         <div class="cmd-row">
@@ -2367,7 +2367,7 @@
               <span data-i18n="settings.network.copy">Copy</span>
             </div>
           </div>
-          <div class="field-sub" data-i18n="help.cmd.codex">Starts the daemon if needed, then launches Codex CLI through the Codex CLI rotation pool. Rotate assigns new sessions in saved pool order; Fill first uses the first available account. With multiple usable pool accounts, an interactive launch offers the normal picker. `--account` pins one account; `--accounts` restricts this launch to an ordered list. An unusable pool exits 1 before launch unless the launch is pinned or uses `--accounts`. Without a pin or `--accounts`, if the pool cannot serve, the command prints which accounts cannot serve and why, then exits 1. With `--accounts`, it validates that each listed account exists, is enabled, and can serve Codex CLI; live usability is checked after launch. Settings → Routing → Rotation pools manages membership and strategy. It routes with command-line -c overrides and never edits CODEX_HOME. --port, --account, --accounts and -h/--help are read only right after `codex`, before any other argument.</div>
+          <div class="field-sub" data-i18n="help.cmd.codex">Starts the daemon if needed, then launches Codex CLI through the Codex CLI rotation pool. Rotate assigns new sessions in saved pool order; Fill first uses the first available account. With multiple usable pool accounts, an interactive launch offers the normal picker. `--account` pins one account; `--accounts` restricts this launch to an ordered list. Without a pin or `--accounts`, an unusable pool prints the per-account reasons and exits 1 before launch. A pin or list is checked only for account existence, enabled state, and kind; live usability and cooldown are handled after launch by the gateway. Settings → Routing → Rotation pools manages membership and strategy. It routes with command-line -c overrides and never edits CODEX_HOME. --port, --account, --accounts and -h/--help are read only right after `codex`, before any other argument.</div>
         </div>
         <div class="divider"></div>
         <div class="cmd-row">
@@ -2454,7 +2454,7 @@
             </div>
           </div>
         </div>
-        <div class="field-sub" data-i18n="help.app.takeover">Take over — from here or the HUD — still beats all of it, and holds every request on the account you picked until you release it.</div>
+        <div class="field-sub" data-i18n="help.app.takeover">Take over — from here or the HUD — beats normal routing and holds requests on the account you picked until released, the account stops being eligible, or Go back returns Claude Code to pool routing after ten idle minutes.</div>
         <div class="divider"></div>
         <div class="field-sub" data-i18n="help.app.sessions">Every request carrying the same id is one branch, and each branch stays on one account while it works — so a batch of workers spreads across your accounts instead of scattering request by request.</div>
         <div class="field-sub" data-i18n="help.app.idle">Need to know whether the pool is busy — to run a batch job only when nobody is working, for instance — read it from the status endpoint. "idle_seconds" is how long since any account last served a request (null when this daemon has served none yet), and "serving_now" lists the accounts with a request open at this instant. Don't use the "Used now" light for this: it deliberately stays on for 15 minutes after the last request so it doesn't flicker between refreshes.</div>
