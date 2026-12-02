@@ -628,7 +628,7 @@ def create_profile(
     auth_mode: str = "api_key",
     priority: Optional[int] = None,
     switch_threshold: float = 98.0,
-    automatic: bool = False,
+    automatic: bool = False,  # Legacy import input only; pool membership is authoritative.
     default_model: Optional[str] = None,
     force_model: Optional[str] = None,
     monthly_budget_cap: Optional[float] = None,

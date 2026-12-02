@@ -3275,7 +3275,7 @@ class Gateway:
                                     chosen_id, reason = rotated, "rotated"
                                 else:
                                     chosen_id, reason = None, "no_eligible_profile"
-                if chosen_id is None and not last_resort_used:
+                if chosen_id is None and not last_resort_used and forced_profile_id is None:
                     # Nothing can serve it normally, but an account that is
                     # only cooling down may well answer by now: one try,
                     # rather than a local 503 for every one of the Codex
@@ -4852,10 +4852,6 @@ class Gateway:
         """
         if not pool.settings.return_to_preferred:
             return snapshot
-        # "Take over" is an explicit, standing user choice — it outranks a
-        # preference the user set once, the same way it outranks rotation.
-        if getattr(self, "_manual_profile_id", None) is not None:
-            return snapshot
         current_id = snapshot.current_profile_id
         if current_id is None:
             return snapshot
@@ -4878,6 +4874,9 @@ class Gateway:
         if idle_for is not None and idle_for < self._RETURN_TO_PREFERRED_IDLE_SECONDS:
             return snapshot
         self._current_profile_id = None
+        # Returning Claude Code to pool routing ends Claude Code's Take over
+        # only. Codex keeps its independent manual pointer and override.
+        self._manual_profile_id = None
         name = self._profile_name(pool, preferred.profile_id)
         activity.record("rotation", f"returning to {name}",
                          meta="an earlier pool member is available again and the pool is idle")

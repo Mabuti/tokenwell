@@ -302,14 +302,15 @@ translation path yet.
 
 ## Rotation rules
 
-- **Fill first** uses the first available enabled Profile in the selected tool rotation pool, then moves to the next when it is used up. **Rotate** assigns each new session or branch to the next available Profile in pool order, continuing after the last assignment and wrapping. Pool order and strategy are configured in Settings → Routing → Rotation pools.
+- A launch `--profile`/`--account` pin wins first. An `--accounts` session list comes next: it supplies the ordered candidates before Take over and pool routing, and the session never leaves its list.
+- **Fill first** uses the first available enabled Profile in the selected tool rotation pool, then moves to the next when it is used up. **Rotate** assigns each new session to the next available Profile in pool order, continuing after the last assignment and wrapping. Gateway `_ordered_rotate_target` uses `_rotation_cursors` for this in-memory position; a daemon restart starts at the first account. Pool order and strategy are configured in Settings → Routing → Rotation pools.
 - It stays there — *sticky* — until it crosses its `switch_threshold` or hits a real quota
   limit.
 - A brief rate limit is a cooldown, never a state change away from eligible.
 - A cooldown honours a real `Retry-After`; with none, it backs off exponentially, because
   retrying a rate-limited endpoint every minute never lets the window clear.
 - When a window resets, the Profile rejoins rotation automatically.
-- An account whose credential was rejected shows "needs re-auth" and tries its own refresh
+- An account whose credential was rejected shows "needs re-authentication" and tries its own refresh
   token to recover, rather than waiting for a manual re-login.
 - DRAINING is not a ban. If no ELIGIBLE Profile exists, `router.choose()` falls back to a
   DRAINING one (past `switch_threshold` but not exhausted) rather than emptying the pool —

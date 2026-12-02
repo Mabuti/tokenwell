@@ -43,8 +43,11 @@ def legacy_pool_constructor_for_pre_pool_routing_tests(monkeypatch, request):
     """Keep older routing tests constructing their intended legacy pool.
 
     Pool constructors in those tests stand in for pre-pool config files. The
-    dedicated pool/config/import tests exercise current-format and migration
-    behavior directly, so they use save_pool without this adapter.
+    adapter is intentionally autouse for all test modules that import
+    ``save_pool`` except the three current-format/config migration modules
+    below. New tests of pool routing should set ``rotation_pools`` explicitly
+    or be added to that exclusion list; otherwise their legacy constructor
+    fixtures are migrated to pools before save.
     """
     module = request.module
     if module.__name__.rsplit(".", 1)[-1] in {

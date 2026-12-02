@@ -25,7 +25,7 @@ def pool_refusal_detail(label: str, accounts: list[dict], order: list[str]) -> s
             else:
                 reason = f"not available ({state})"
         lines.append(f"{account['name']} — {reason}")
-    lines.append("Add accounts in Settings → Rotation pools.")
+    lines.append("Add accounts in Settings → Routing → Rotation pools.")
     return "\n".join(lines)
 
 

@@ -467,11 +467,28 @@ def test_pinned_codex_profile_that_needs_reauth_is_refused_not_substituted(pool_
     gw.runtime_snapshot()
     assert gw.wait_for_credential_checks()
     gw._runtime["c1"] = gateway_module._replace_runtime(gw._runtime["c1"], state=ProfileState.AUTH_INVALID)
+    gw._runtime["c2"] = gateway_module._replace_runtime(
+        gw._runtime["c2"], state=ProfileState.COOLDOWN, cooldown_until=_in(1))
 
     result = gw.handle("POST", "/v1/responses", dict(CODEX_HEADERS), BODY, forced_profile_id="c1")
 
     _assert_refused_without_attempt(result, up)
     assert "re-authentication" in result.error_detail
+
+
+def test_pinned_disabled_codex_profile_is_not_substituted_by_cooling_account(pool_env, monkeypatch):
+    disabled = _codex("c1")
+    disabled.enabled = False
+    save_pool(Pool(profiles=[disabled, _codex("c2", priority=2)]))
+    up = Upstream(monkeypatch, {"tok-c2": [_ok()]})
+    gw = Gateway(transport=_no_transport)
+    gw.runtime_snapshot()
+    gw._runtime["c2"] = gateway_module._replace_runtime(
+        gw._runtime["c2"], state=ProfileState.COOLDOWN, cooldown_until=_in(1))
+
+    result = gw.handle("POST", "/v1/responses", dict(CODEX_HEADERS), BODY, forced_profile_id="c1")
+
+    _assert_refused_without_attempt(result, up)
 
 
 def test_pinned_codex_profile_out_of_quota_relays_the_real_429(pool_env, monkeypatch):

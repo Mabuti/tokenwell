@@ -261,7 +261,7 @@ def test_empty_pool_detail_names_membership_and_auth_reasons():
                                   [runtime("auth", 0, ProfileState.AUTH_INVALID)], "codex")
     assert "Outside — not in the pool" in detail
     assert "Needs login — needs re-authentication" in detail
-    assert detail.endswith("Add accounts in Settings → Rotation pools.")
+    assert detail.endswith("Add accounts in Settings → Routing → Rotation pools.")
 
 
 def test_used_up_message_names_soonest_reset_in_local_time():
@@ -297,3 +297,28 @@ def test_return_to_preferred_uses_first_available_pool_member(monkeypatch, tmp_p
     returned = gw._maybe_return_to_preferred(pool, snapshot)
     assert returned.current_profile_id is None
     assert gw._current_profile_id is None
+
+
+def test_go_back_releases_claude_take_over_without_releasing_codex(monkeypatch):
+    from tokenwell.config import Pool, Profile, Settings
+    from tokenwell.gateway import Gateway
+    import tokenwell.gateway as gateway_module
+
+    monkeypatch.setattr(gateway_module.activity, "record", lambda *a, **k: None)
+    pool = Pool(profiles=[Profile(id="preferred", name="Preferred", kind="oauth"),
+                          Profile(id="fallback", name="Fallback", kind="oauth")],
+                settings=Settings(return_to_preferred=True,
+                                  rotation_pools={"claude": {"order": ["preferred", "fallback"], "strategy": "fill_first"},
+                                                  "codex": {"order": [], "strategy": "fill_first"}}))
+    gw = object.__new__(Gateway)
+    gw._manual_profile_id = "fallback"
+    gw._manual_codex_profile_id = "codex-takeover"
+    gw._current_profile_id = "fallback"
+    gw._seconds_since_last_activity_locked = lambda: 601
+    snapshot = PoolSnapshot([runtime("preferred", 0), runtime("fallback", 1)], "fallback")
+
+    returned = gw._maybe_return_to_preferred(pool, snapshot)
+
+    assert returned.current_profile_id is None
+    assert gw._manual_profile_id is None
+    assert gw._manual_codex_profile_id == "codex-takeover"

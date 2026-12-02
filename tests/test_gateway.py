@@ -2533,18 +2533,19 @@ def test_a_busy_pool_is_never_moved_mid_session(pool_env):
     assert gw.handle("POST", "/v1/messages", {}, b"{}").profile_id == "b"
 
 
-def test_take_over_outranks_the_return(pool_env):
-    """A standing manual override is an explicit choice made now; the setting
-    is a preference made once."""
+def test_go_back_ends_claude_take_over_and_preserves_codex_take_over(pool_env):
     save_pool(_two_profiles(return_to_preferred=True))
     transport, calls = _transport_failing_a_once()
     gw = Gateway(transport=transport)
     _fail_over_to_b(gw, calls)
     gw._manual_profile_id = "b"
+    gw._manual_codex_profile_id = "codex-account"
     for pid in list(gw._last_active):
         gw._last_active[pid] -= gw._RETURN_TO_PREFERRED_IDLE_SECONDS + 1
 
-    assert gw.handle("POST", "/v1/messages", {}, b"{}").profile_id == "b"
+    assert gw.handle("POST", "/v1/messages", {}, b"{}").profile_id == "a"
+    assert gw._manual_profile_id is None
+    assert gw._manual_codex_profile_id == "codex-account"
 
 
 def test_the_return_never_moves_down_the_priority_order(pool_env):

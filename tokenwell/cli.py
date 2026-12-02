@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import http.client
 import errno
+import ipaddress
 import json
 import uuid
 import os
@@ -525,7 +526,7 @@ def _fetch_accounts_token(host: str, port: int, profile_ids: list[str], tool: st
         return json.loads(resp.read())["token"]
 
 
-def _resolve_accounts(profiles: list, raw: str, allowed_kinds: set, option: str):
+def _resolve_accounts(profiles: list, raw: str, allowed_kinds: set, option: str, tool: str):
     """Resolve list entries like --profile: exact match, then unique substring."""
     all_profiles = profiles
     if not raw.strip() or any(not part.strip() for part in raw.split(",")):
@@ -546,10 +547,20 @@ def _resolve_accounts(profiles: list, raw: str, allowed_kinds: set, option: str)
         if not profile.enabled:
             return None, f"{entry!r} is disabled; enable it before using {option}."
         if profile.kind not in allowed_kinds:
-            actual = "Claude account" if profile.kind in {"oauth", "api"} else "API key account"
-            message = (f"{profile.name!r} is a {actual} and cannot serve the Codex CLI."
-                       if "codex" in allowed_kinds else f"{profile.name!r} is a {actual} and cannot serve Claude Code.")
-            return None, message
+            is_local_server = False
+            if profile.kind == "api" and profile.base_url:
+                host = (urllib.parse.urlsplit(profile.base_url).hostname or "").lower()
+                try:
+                    is_local_address = ipaddress.ip_address(host).is_private
+                except ValueError:
+                    is_local_address = False
+                is_local_server = host == "localhost" or is_local_address or host.endswith(".local")
+            actual = ("Claude subscription account" if profile.kind == "oauth" else
+                      "local model server" if is_local_server else
+                      "API key account" if profile.kind == "api" else
+                      "Codex account" if profile.kind == "codex" else f"{profile.kind} account")
+            label = "Codex CLI" if tool == "codex" else "Claude Code"
+            return None, f"{profile.name!r} is a {actual} and cannot serve {label}."
         if profile.id not in {p.id for p in resolved}:
             resolved.append(profile)
     return resolved, None
@@ -2089,7 +2100,7 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
     selected_accounts = None
     if accounts_arg is not None:
         from .config import ROTATION_POOL_ALLOWED_KINDS
-        selected_accounts, error = _resolve_accounts(pool.profiles if pool else [], accounts_arg, ROTATION_POOL_ALLOWED_KINDS["codex"], "--accounts")
+        selected_accounts, error = _resolve_accounts(pool.profiles if pool else [], accounts_arg, ROTATION_POOL_ALLOWED_KINDS["codex"], "--accounts", "codex")
         if error:
             print(error, file=sys.stderr)
             return 1
@@ -2105,30 +2116,24 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
                 if codex_profiles:
                     print("Available: " + ", ".join(p.name for p in codex_profiles), file=sys.stderr)
             return 1
-        refusal = _pool_launch_refusal(pool, "codex", "Codex CLI", port,
-                                       candidate_ids=[forced_profile.id])
+    elif selected_accounts is None:
+        if pool is None:
+            print("No account in the Codex CLI rotation pool can serve\nAdd accounts in Settings → Routing → Rotation pools.",
+                  file=sys.stderr)
+            return 1
+        refusal = _pool_launch_refusal(pool, "codex", "Codex CLI", port)
         if refusal:
             print(refusal, file=sys.stderr)
             return 1
-    elif selected_accounts is not None:
-        refusal = _pool_launch_refusal(pool, "codex", "Codex CLI", port,
-                                       candidate_ids=[p.id for p in selected_accounts])
-        if refusal:
-            print(refusal, file=sys.stderr)
-            return 1
-    elif pool is None or (refusal := _pool_launch_refusal(pool, "codex", "Codex CLI", port)):
-        refusal = refusal if pool is not None else "No account in the Codex CLI rotation pool can serve\nAdd accounts in Settings → Rotation pools."
-        print(refusal, file=sys.stderr)
-        return 1
-    elif len(codex_profiles) > 1 and sys.stdin.isatty():
-        # Short timeout deliberately, same reasoning as code(): the picker
-        # must never stall on an unreachable daemon.
-        live_profiles = _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
-        try:
-            forced_profile = _prompt_profile_choice(codex_picker_profiles, live_profiles)
-        except (KeyboardInterrupt, EOFError):
-            print("\nCancelled.", file=sys.stderr)
-            return 1
+        if len(codex_profiles) > 1 and sys.stdin.isatty():
+            # Short timeout deliberately, same reasoning as code(): the picker
+            # must never stall on an unreachable daemon.
+            live_profiles = _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
+            try:
+                forced_profile = _prompt_profile_choice(codex_picker_profiles, live_profiles)
+            except (KeyboardInterrupt, EOFError):
+                print("\nCancelled.", file=sys.stderr)
+                return 1
 
     try:
         if selected_accounts is not None:
@@ -2233,7 +2238,7 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
     if accounts_arg is not None:
         from .config import ROTATION_POOL_ALLOWED_KINDS
         selected_accounts, error = _resolve_accounts(pool.profiles if pool else [], accounts_arg,
-                                                      ROTATION_POOL_ALLOWED_KINDS["claude"], "--accounts")
+                                                      ROTATION_POOL_ALLOWED_KINDS["claude"], "--accounts", "claude")
         if error:
             print(error, file=sys.stderr)
             return 1
@@ -2245,31 +2250,23 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
             if all_enabled_profiles:
                 print("Available: " + ", ".join(p.name for p in all_enabled_profiles), file=sys.stderr)
             return 1
-        refusal = _pool_launch_refusal(pool, "claude", "Claude Code", port,
-                                       live_profiles=_fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0),
-                                       candidate_ids=[forced_profile.id])
-        if refusal:
-            print(refusal, file=sys.stderr)
+    elif selected_accounts is None:
+        if pool is None:
+            print("No account in the Claude Code rotation pool can serve\nAdd accounts in Settings → Routing → Rotation pools.",
+                  file=sys.stderr)
             return 1
-    elif selected_accounts is not None:
-        refusal = _pool_launch_refusal(pool, "claude", "Claude Code", port,
-                                       live_profiles=_fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0),
-                                       candidate_ids=[p.id for p in selected_accounts])
-        if refusal:
-            print(refusal, file=sys.stderr)
-            return 1
-    elif pool is None or (refusal := _pool_launch_refusal(
+        refusal = _pool_launch_refusal(
             pool, "claude", "Claude Code", port,
-            live_profiles := _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0))):
-        refusal = refusal if pool is not None else "No account in the Claude Code rotation pool can serve\nAdd accounts in Settings → Rotation pools."
-        print(refusal, file=sys.stderr)
-        return 1
-    elif distribute:
+            live_profiles := _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0))
+        if refusal:
+            print(refusal, file=sys.stderr)
+            return 1
+    if not profile_arg and selected_accounts is None and distribute:
         # --distribute already answered "which account?" — with "all of them,
         # one per branch". Prompting would pin the session and silently undo
         # the flag.
         pass
-    elif len(picker_profiles) > 1 and sys.stdin.isatty():
+    elif not profile_arg and selected_accounts is None and len(picker_profiles) > 1 and sys.stdin.isatty():
         # Short timeout deliberately: this is the interactive launch path,
         # and an unreachable daemon must not stall the picker — it just
         # renders bare names (see _fetch_live_profiles' own None fallback).
@@ -2310,7 +2307,7 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
         print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port}, pinned to {forced_profile.name} "
               f"— launching claude…\n")
     elif distribute:
-        print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port}, rotating new branches in pool order "
+        print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port}, rotating new sessions in pool order "
               f"for this session — launching claude…\n")
     else:
         print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port} — launching claude…\n")
@@ -2716,7 +2713,7 @@ def _pool_launch_refusal(pool, tool: str, label: str, port: int,
         names = ", ".join(p.name for p in enabled if p.id in candidate_ids)
         first_line = (f"Pinned account {names} cannot serve right now:" if len(candidate_ids) == 1
                       else f"None of the listed accounts can serve right now ({names}):")
-        refusal = first_line + refusal.partition("\n")[2]
+        refusal = first_line + "\n" + refusal.partition("\n")[2]
     return refusal
 
 
@@ -2798,7 +2795,7 @@ def reauth(port: int, profile_id: Optional[str] = None) -> int:
         if live is None:
             print(f"Note: continuing with {target.name} from --profile; the daemon's current state could not be checked.")
         elif not any(item.get("id") == target.id and item.get("state") == "auth_invalid" for item in live):
-            print(f"Note: {target.name} does not currently report needs re-auth; continuing because --profile was supplied.")
+            print(f"Note: {target.name} does not currently report needs re-authentication; continuing because --profile was supplied.")
         print(f"Re-authenticating {target.name}…\n")
     else:
         target = None

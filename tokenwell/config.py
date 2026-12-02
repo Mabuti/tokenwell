@@ -431,10 +431,11 @@ class Profile:
     kind: str = "oauth"  # oauth | api | codex
     base_url: Optional[str] = None  # api kind only; None/"" means api.anthropic.com
     auth_mode: str = "api_key"  # api_key | bearer; api kind only
-    priority: int = 1  # legacy migration/import input only; pool order is authoritative
+    # Legacy fields retained only for old config import and pool migration.
+    priority: int = 1
     switch_threshold: float = DEFAULT_SWITCH_THRESHOLD
     enabled: bool = True
-    automatic: bool = True  # legacy migration/import input only; never saved as eligibility
+    automatic: bool = False
     default_model: Optional[str] = None  # api kind only, optional: the FALLBACK model, used when the endpoint refuses the one a request asked for (or the forced one)
     # api kind only, optional: send this model on EVERY request, whatever the
     # client asked for. default_model then becomes its fallback — used only

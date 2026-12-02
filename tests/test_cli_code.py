@@ -495,10 +495,11 @@ def test_code_empty_rotation_pool_refuses_with_stable_first_line(code_launch_env
     assert not code_launch_env
 
 
-def test_code_rotation_pool_refusal_is_skipped_when_pinned(code_launch_env, capsys):
+def test_code_rotation_pool_refusal_is_skipped_when_pinned(code_launch_env, capsys, monkeypatch):
     save_pool(Pool(profiles=[Profile(id="a", name="Alice", kind="oauth", enabled=True)],
                    settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
                                                      "codex": {"order": [], "strategy": "fill_first"}})))
+    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **kw: [{"id": "a", "state": "auth_invalid"}])
     assert cli.code(4317, [], profile_arg="Alice") == 0
     assert "No account in" not in capsys.readouterr().err
 
@@ -518,36 +519,43 @@ def test_codex_rotation_pool_refusal_is_skipped_when_pinned(code_launch_env, cap
     save_pool(Pool(profiles=[Profile(id="c", name="ChatGPT", kind="codex", enabled=True)],
                    settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
                                                      "codex": {"order": [], "strategy": "fill_first"}})))
+    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **kw: [{"id": "c", "state": "auth_invalid"}])
     assert cli.codex(4317, [], profile_arg="ChatGPT") == 0
     assert "No account in" not in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("tool,mode", [("claude", "accounts"), ("codex", "accounts"),
-                                        ("claude", "pin"), ("codex", "pin")])
-def test_launcher_checks_only_pinned_or_listed_accounts(tool, mode, code_launch_env, capsys, monkeypatch):
-    profiles = ([Profile(id="a", name="Alice", kind="oauth", enabled=True),
-                 Profile(id="b", name="Bob", kind="oauth", enabled=True)] if tool == "claude" else
-                [Profile(id="a", name="Alice", kind="codex", enabled=True),
-                 Profile(id="b", name="Bob", kind="codex", enabled=True)])
-    save_pool(Pool(profiles=profiles,
-                   settings=Settings(rotation_pools={
-                       "claude": {"order": ["a", "b"], "strategy": "fill_first"},
-                       "codex": {"order": ["a", "b"], "strategy": "fill_first"}})))
-    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **kw: [
-        {"id": pid, "state": "exhausted", "usage_5h_percent": 100}
-        for pid in ("a", "b")])
-    kwargs = ({"accounts_arg": "Alice,Bob"} if mode == "accounts" else
-              {"profile_arg": "Alice"})
+@pytest.mark.parametrize("tool", ["claude", "codex"])
+def test_accounts_launch_with_needs_reauth_account_is_allowed(tool, code_launch_env, monkeypatch):
+    kind = "oauth" if tool == "claude" else "codex"
+    save_pool(Pool(profiles=[Profile(id="a", name="Alice", kind=kind, enabled=True)],
+                   settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
+                                                     "codex": {"order": [], "strategy": "fill_first"}})))
+    monkeypatch.setattr(cli.os, "execvpe", lambda file, argv, env: code_launch_env.append((file, argv)))
+    monkeypatch.setattr(cli, "_fetch_accounts_token", lambda *a, **k: "token")
+    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **k: [{"id": "a", "state": "auth_invalid"}])
+    launch = cli.code if tool == "claude" else cli.codex
+    assert launch(4317, [], accounts_arg="Alice") == 0
+    assert code_launch_env
 
-    result = (cli.code(4317, [], **kwargs) if tool == "claude" else
-              cli.codex(4317, [], **kwargs))
 
-    assert result == 1
-    err = capsys.readouterr().err
-    assert "Alice" in err.splitlines()[0]
-    if mode == "accounts":
-        assert "Bob" in err.splitlines()[0]
+@pytest.mark.parametrize("profile", [
+    Profile(id="disabled", name="Disabled", kind="oauth", enabled=False),
+    Profile(id="wrong", name="Wrong", kind="api", enabled=True),
+])
+def test_accounts_launch_rejects_disabled_or_wrong_kind(profile, code_launch_env, capsys):
+    save_pool(Pool(profiles=[profile], settings=Settings(rotation_pools={
+        "claude": {"order": [], "strategy": "fill_first"},
+        "codex": {"order": [], "strategy": "fill_first"}})))
+    launch = cli.codex if profile.kind == "api" else cli.code
+    assert launch(4317, [], accounts_arg=profile.name) == 1
+    assert profile.name in capsys.readouterr().err
     assert not code_launch_env
+
+
+def test_accounts_wrong_kind_error_names_account_kind_and_launcher():
+    profile = Profile(id="local", name="Local", kind="api", base_url="http://127.0.0.1:1234")
+    _, error = cli._resolve_accounts([profile], "Local", {"codex"}, "--accounts", "codex")
+    assert error == "'Local' is a local model server and cannot serve Codex CLI."
 
 
 @pytest.mark.parametrize("tool", ["claude", "codex"])

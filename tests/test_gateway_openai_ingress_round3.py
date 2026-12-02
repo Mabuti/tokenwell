@@ -199,6 +199,21 @@ def test_h1_a_pinned_cooling_account_is_tried(pool_env, monkeypatch):
     assert _tokens(up) == ["tok-c1"]
 
 
+def test_pinned_cooldown_never_retries_on_another_codex_account(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[_codex("c1"), _codex("c2", priority=2)]))
+    up = Upstream(monkeypatch, {"tok-c1": [_status(503, body=b"cooling")],
+                                "tok-c2": [_ok(headers=_SSE_HEADERS)]})
+    gw = Gateway(transport=_no_transport)
+    _set_state(gw, "c1", ProfileState.COOLDOWN, cooldown_until=_in(30))
+    _set_state(gw, "c2", ProfileState.COOLDOWN, cooldown_until=_in(1))
+
+    result = gw.handle("POST", "/v1/responses", _session("s1"), BODY, forced_profile_id="c1")
+
+    assert result.status == 503 and result.error is None and result.profile_id == "c1"
+    assert _drain(result) == b"cooling"
+    assert _tokens(up) == ["tok-c1"]
+
+
 def test_h1_a_credential_read_failure_is_still_a_local_503(pool_env, monkeypatch):
     save_pool(Pool(profiles=[_codex("c1")], settings=Settings(rotation_pools={
         "claude": {"order": [], "strategy": "fill_first"},

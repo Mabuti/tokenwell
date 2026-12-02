@@ -342,7 +342,9 @@ def choose_for_new_branch(pool: PoolSnapshot, now: datetime,
                           exclude: frozenset = frozenset(),
                           fit: Optional[RequestFit] = None, tool: str = "claude") -> RoutingDecision:
     """Pick the first available account in pool order for a NEW conversation
-    branch (a session's main agent or one of its subagents). Unlike choose(),
+    branch (a session's main agent or one of its subagents). Rotate's ordered
+    cursor is applied by the gateway before it calls this Fill-first selector.
+    Unlike choose(),
     this is deliberately NOT sticky: an unavailable branch pin can move to
     the first account that can serve. `branch_counts` remains accepted for
     compatibility but does not affect selection.

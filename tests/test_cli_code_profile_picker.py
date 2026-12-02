@@ -43,14 +43,14 @@ def test_accounts_validation_names_unknown_disabled_wrong_kind_and_ambiguous_ent
                 Profile(id="2", name="Work B", kind="oauth"),
                 Profile(id="3", name="Off", kind="oauth", enabled=False),
                 Profile(id="4", name="Claude", kind="oauth")]
-    assert "ambiguous" in cli._resolve_accounts(profiles, "Work", {"oauth"}, "--accounts")[1]
-    assert "Unknown" in cli._resolve_accounts(profiles, "missing", {"oauth"}, "--accounts")[1]
-    assert "disabled" in cli._resolve_accounts(profiles, "Off", {"oauth"}, "--accounts")[1]
-    assert "cannot serve the Codex CLI" in cli._resolve_accounts(profiles, "Claude", {"codex"}, "--accounts")[1]
+    assert "ambiguous" in cli._resolve_accounts(profiles, "Work", {"oauth"}, "--accounts", "claude")[1]
+    assert "Unknown" in cli._resolve_accounts(profiles, "missing", {"oauth"}, "--accounts", "claude")[1]
+    assert "disabled" in cli._resolve_accounts(profiles, "Off", {"oauth"}, "--accounts", "claude")[1]
+    assert "cannot serve Codex CLI" in cli._resolve_accounts(profiles, "Claude", {"codex"}, "--accounts", "codex")[1]
 
 
 def test_accounts_validation_removes_duplicates_in_first_position():
-    selected, error = cli._resolve_accounts(_profiles(), "Bob,id-a,Bob", {"oauth", "api"}, "--accounts")
+    selected, error = cli._resolve_accounts(_profiles(), "Bob,id-a,Bob", {"oauth", "api"}, "--accounts", "claude")
     assert error is None
     assert [p.id for p in selected] == ["id-b", "id-a"]
 
@@ -235,7 +235,7 @@ def test_distribute_says_so_in_the_launch_banner(monkeypatch, code_env, capsys):
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False)
 
     assert cli.code(4317, [], distribute=True) == 0
-    assert "rotating new branches in pool order" in capsys.readouterr().out
+    assert "rotating new sessions in pool order" in capsys.readouterr().out
 
 
 def test_the_global_setting_makes_plain_code_distribute(monkeypatch, code_env):
