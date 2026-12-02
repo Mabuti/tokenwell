@@ -282,8 +282,7 @@ Anthropic-shaped one "How a request flows" describes above:
   header) goes; a session kept on its own account by affinity does not move it.
 - **Take over.** When the Dashboard's standing "Take over" names an enabled, ELIGIBLE
   codex-kind Profile, a new session (or a request with no session header) goes there before
-  the ingress pointer is consulted — including a manual-only (`automatic=False`) Profile,
-  which the takeover is what makes servable. A session already mapped to a working account
+  the ingress pointer is consulted — including any enabled codex-kind Profile outside the Codex pool; Take over is the one deliberate exception to pool membership. A session already mapped to a working account
   stays there. A takeover naming a Claude account has no effect on this ingress, and one whose
   codex Profile stops being ELIGIBLE is cleared, as on the Claude side.
 - Rotation and quota observation reuse `openai_observation.py` — the same usage-header
@@ -303,7 +302,7 @@ translation path yet.
 ## Rotation rules
 
 - A launch `--profile`/`--account` pin wins first. An `--accounts` session list comes next: it supplies the ordered candidates before Take over and pool routing, and the session never leaves its list.
-- **Fill first** uses the first available enabled Profile in the selected tool rotation pool, then moves to the next when it is used up. **Rotate** assigns each new session to the next available Profile in pool order, continuing after the last assignment and wrapping. Gateway `_ordered_rotate_target` uses `_rotation_cursors` for this in-memory position; a daemon restart starts at the first account. Pool order and strategy are configured in Settings → Routing → Rotation pools.
+- **Fill first** uses the first available enabled Profile in the selected tool rotation pool, then moves to the next when it is used up. **Rotate** assigns each new Claude Code branch or Codex CLI session to the next available Profile in its tool pool order, continuing after the last assignment and wrapping. Claude Code subagents are branches too, so each advances the shared cursor. Gateway `_ordered_rotate_target` uses `_rotation_cursors` for this in-memory position; a daemon restart starts at the first account. Pool order and strategy are configured in Settings → Routing → Rotation pools.
 - It stays there — *sticky* — until it crosses its `switch_threshold` or hits a real quota
   limit.
 - A brief rate limit is a cooldown, never a state change away from eligible.
@@ -373,11 +372,11 @@ Orthogonal to that order: **"leave this profile when its Fable limit is spent"**
 (`Profile.leave_on_fable_limit`, off by default; `Settings.fable_limit_all_profiles` turns
 it on for every Profile). `_sync_snapshot` resolves the two into
 `ProfileRuntime.leave_on_fable_limit`, and `router.must_leave()` — the resolved switch AND
-`router.fable_spent()` — makes such an account a non-candidate for steps 4 and 5 and for a
-live branch pin (step 2 gives the pin up only when another eligible account can take it).
+`router.fable_spent()` — makes such an account a non-candidate for new branch assignment and normal rotation, and for a
+live branch pin (the live pin is released only when another eligible account can take it).
 It is derived per request from the Fable usage window (Anthropic) or from `blocked_models`
-(Codex: the GPT model Fable maps to is unavailable), never written into `state`. Steps 1
-and 3 and a standing Take over are honoured regardless, with one Activity line; with no
+(Codex: the GPT model Fable maps to is unavailable), never written into `state`. The session pin, forced-for-subagents Profile, and a standing Take over
+are honoured regardless, with one Activity line; with no
 alternative the session stays put (`fable_limit_no_alternative`). Routing never reads the
 requested model.
 
@@ -391,7 +390,7 @@ enabled holder — the one routing uses — so a bad file can't wedge every late
 Claiming it is refused while another *enabled* Profile holds it; a disabled holder routes
 nothing, so its flag moves to the claimant. It is asymmetric on purpose: it steers subagents only, so a
 Claude orchestrator can run its subagents on a Codex account. If that account is
-exhausted or disabled, subagents fall to step 4 rather than failing.
+exhausted or disabled, subagents fall through to new branch assignment rather than failing.
 
 Branch routing bypasses the "Rotated" global-pointer update the way a session pin does: a
 branch choosing its own account must not move the pointer every other session follows.

@@ -573,6 +573,7 @@ def _profile_to_public_dict(p, runtime=None, usage=None, in_use_now=False) -> di
         "leave_on_fable_limit": getattr(p, "leave_on_fable_limit", False),
         "state": state_value,
         "status_word": _STATUS_WORDS.get(state_value, state_value),
+        "cooldown_until": runtime.cooldown_until.isoformat() if runtime is not None and runtime.cooldown_until else None,
         "usage_5h_percent": runtime.last_usage_percent if runtime is not None else None,
         "no_5h_window": bool(runtime.no_5h_window) if runtime is not None else False,
         "usage_5h_resets_at": runtime.resets_at.isoformat() if runtime is not None and runtime.resets_at else None,

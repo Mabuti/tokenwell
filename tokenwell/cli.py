@@ -1892,8 +1892,8 @@ def desktop(port: int) -> int:
 
     enabled = [p for p in load_pool().profiles if p.enabled]
     if not enabled:
-        print("WARNING: no Profile is enabled, so every request will be refused with")
-        print("         \"No account in the Claude Code rotation pool can serve right now\".")
+        print("WARNING: no account is both enabled and in the Claude Code rotation pool, so")
+        print("         every request will be refused with \"No account in the Claude Code rotation pool can serve right now\".")
         print("")
 
     token = _fetch_placeholder_token(LOOPBACK_HOST, port)
@@ -2696,8 +2696,11 @@ def _pool_launch_refusal(pool, tool: str, label: str, port: int,
         state = ("eligible" if live is None else entry.get("state") if entry is not None else None)
         reset_at = None
         if entry is not None:
-            weekly = state in ("exhausted", "draining") and (entry.get("usage_7d_percent") or 0) >= 100
-            raw = entry.get("usage_7d_resets_at") if weekly else entry.get("usage_5h_resets_at")
+            if state == "cooldown":
+                raw = entry.get("cooldown_until")
+            else:
+                weekly = state in ("exhausted", "draining") and (entry.get("usage_7d_percent") or 0) >= 100
+                raw = entry.get("usage_7d_resets_at") if weekly else entry.get("usage_5h_resets_at")
             try:
                 reset_at = datetime.fromisoformat(raw.replace("Z", "+00:00"))
             except (AttributeError, ValueError):

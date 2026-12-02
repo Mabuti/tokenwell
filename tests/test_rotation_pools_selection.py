@@ -278,7 +278,7 @@ def test_used_up_message_names_soonest_reset_in_local_time():
                        f"The first one is available again at {expected}.")
 
 
-def test_return_to_preferred_uses_first_available_pool_member(monkeypatch, tmp_path):
+def test_take_over_outranks_the_return(monkeypatch, tmp_path):
     from tokenwell.config import Pool, Profile, Settings
     from tokenwell.gateway import Gateway
     import tokenwell.gateway as gateway_module
@@ -290,16 +290,17 @@ def test_return_to_preferred_uses_first_available_pool_member(monkeypatch, tmp_p
                                   rotation_pools={"claude": {"order": ["preferred", "fallback"], "strategy": "fill_first"},
                                                   "codex": {"order": [], "strategy": "fill_first"}}))
     gw = object.__new__(Gateway)
-    gw._manual_profile_id = None
+    gw._manual_profile_id = "fallback"
     gw._current_profile_id = "fallback"
     gw._seconds_since_last_activity_locked = lambda: 601
     snapshot = PoolSnapshot([runtime("fallback", 1), runtime("preferred", 0)], "fallback")
     returned = gw._maybe_return_to_preferred(pool, snapshot)
     assert returned.current_profile_id is None
     assert gw._current_profile_id is None
+    assert gw._manual_profile_id == "fallback"
 
 
-def test_go_back_releases_claude_take_over_without_releasing_codex(monkeypatch):
+def test_idle_return_preserves_claude_and_codex_take_over(monkeypatch):
     from tokenwell.config import Pool, Profile, Settings
     from tokenwell.gateway import Gateway
     import tokenwell.gateway as gateway_module
@@ -320,5 +321,5 @@ def test_go_back_releases_claude_take_over_without_releasing_codex(monkeypatch):
     returned = gw._maybe_return_to_preferred(pool, snapshot)
 
     assert returned.current_profile_id is None
-    assert gw._manual_profile_id is None
+    assert gw._manual_profile_id == "fallback"
     assert gw._manual_codex_profile_id == "codex-takeover"

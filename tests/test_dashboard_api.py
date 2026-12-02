@@ -67,6 +67,19 @@ def test_get_profiles_empty_list(running_server):
     assert body["profiles"] == []
 
 
+def test_get_profiles_exposes_cooldown_end(running_server):
+    base, _ = running_server
+    save_pool(Pool(profiles=[Profile(id="cooling", name="Cooling", kind="oauth", enabled=True)]))
+    cooldown_until = daemon.datetime.now(daemon.timezone.utc) + daemon.timedelta(minutes=3)
+    from tokenwell.router import ProfileRuntime, ProfileState
+    runtime = ProfileRuntime(profile_id="cooling", switch_threshold=98.0,
+                             state=ProfileState.COOLDOWN, cooldown_until=cooldown_until)
+    daemon._gateway._runtime["cooling"] = runtime
+    status, body = _request(f"{base}/api/profiles")
+    assert status == 200
+    assert body["profiles"][0]["cooldown_until"] == cooldown_until.isoformat()
+
+
 def test_codex_model_map_exposes_gpt_6_1_sol_variants_and_notes(running_server):
     base, _ = running_server
     status, body = _request(f"{base}/api/codex/model-map")

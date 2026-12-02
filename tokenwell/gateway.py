@@ -1580,9 +1580,8 @@ class Gateway:
         # now" 20+ minutes after its last request, long past the grace window).
         # in_flight_ids() ignores an entry older than _IN_FLIGHT_MAX_SECONDS so
         # such a slot self-heals; no legitimate single request runs that long.
-        # "Take over" — held until another Take Over, the Profile stops being
-        # eligible, or Go back returns Claude Code to pool routing after ten
-        # idle minutes (Codex Take over has its own independent pointer).
+        # "Take over" — held until another Take Over or the Profile stops
+        # being eligible (Codex Take over has its own independent pointer).
         self._manual_profile_id: Optional[str] = None
         self._manual_codex_profile_id: Optional[str] = None
         # One credential-check worker at a time (see _schedule_credential_checks).
@@ -3700,9 +3699,9 @@ class Gateway:
     def _openai_manual_target(self, pool: Pool, attempted: set) -> Optional[str]:
         """The Dashboard's standing "Take over" (self._manual_profile_id), when
         it names a codex Profile this request can use: enabled, codex-kind,
-        ELIGIBLE and not already tried for this request. A manual-only
-        (automatic=False) Profile qualifies — taking it over is what makes it
-        servable. A takeover naming a Claude account says nothing about Codex
+        ELIGIBLE and not already tried for this request. Take over is the one
+        deliberate exception to Codex pool membership. A takeover naming a
+        Claude account says nothing about Codex
         traffic and is ignored here. Call with self._lock held, after
         self._runtime was refreshed.
 
@@ -4847,9 +4846,10 @@ class Gateway:
         opt-in, off by default, and only ever happens on an idle pool.
 
         Caller holds self._lock. Returns the snapshot to route on; it resets the
-        rotation pointer and clears Claude Code Take over. It leaves Codex Take
-        over and live branch pins unchanged: a pinned branch keeps its own
-        account until that account stops serving it.
+        rotation pointer. Take over and live branch pins remain unchanged: a
+        manual override remains in force until explicitly ended or replaced,
+        and a pinned branch keeps its own account until that account stops
+        serving it.
         """
         if not pool.settings.return_to_preferred:
             return snapshot
@@ -4875,9 +4875,6 @@ class Gateway:
         if idle_for is not None and idle_for < self._RETURN_TO_PREFERRED_IDLE_SECONDS:
             return snapshot
         self._current_profile_id = None
-        # Returning Claude Code to pool routing ends Claude Code's Take over
-        # only. Codex keeps its independent manual pointer and override.
-        self._manual_profile_id = None
         name = self._profile_name(pool, preferred.profile_id)
         activity.record("rotation", f"returning to {name}",
                          meta="an earlier pool member is available again and the pool is idle")
@@ -4890,7 +4887,8 @@ class Gateway:
         """Global (non-branch) routing: a standing "Take over" wins over the
         rotation pointer while its Profile is still ELIGIBLE; otherwise this is
         the unchanged sticky choose(). Cleared as soon as that Profile stops
-        being usable, so a manual override can never strand the pool."""
+        being usable; only an explicit end-Take-over action or another Take
+        over clears it sooner."""
         manual = self._manual_profile_id
         if manual is not None and (allowed_profile_ids is None or manual in allowed_profile_ids):
             chosen = next((rt for rt in snapshot.profiles if rt.profile_id == manual), None)

@@ -359,6 +359,39 @@ def test_prompt_renders_the_word_alone_when_there_is_no_reset_timestamp(monkeypa
     assert "[2] Alice — cooldown\n" in out
 
 
+def test_pool_refusal_uses_cooldown_end_before_usage_window_reset(monkeypatch):
+    _freeze_now(monkeypatch)
+    from tokenwell.config import Pool, Profile, Settings
+
+    pool = Pool(profiles=[Profile(id="id-a", name="Alice", kind="oauth", enabled=True)],
+                settings=Settings(rotation_pools={"claude": {"order": ["id-a"], "strategy": "fill_first"},
+                                                  "codex": {"order": [], "strategy": "fill_first"}}))
+    cooldown = _iso_in(minutes=2)
+    window_reset = _iso_in(hours=5)
+    refusal = cli._pool_launch_refusal(pool, "claude", "Claude Code", 4317, [{
+        "id": "id-a", "state": "cooldown", "cooldown_until": cooldown,
+        "usage_5h_resets_at": window_reset,
+    }])
+    expected = (_FIXED_NOW + timedelta(minutes=2)).astimezone().strftime("%H:%M")
+    assert f"Alice — cooling down until {expected}" in refusal
+
+
+def test_pool_refusal_uses_window_reset_when_exhausted(monkeypatch):
+    _freeze_now(monkeypatch)
+    from tokenwell.config import Pool, Profile, Settings
+
+    pool = Pool(profiles=[Profile(id="id-a", name="Alice", kind="oauth", enabled=True)],
+                settings=Settings(rotation_pools={"claude": {"order": ["id-a"], "strategy": "fill_first"},
+                                                  "codex": {"order": [], "strategy": "fill_first"}}))
+    window_reset = _iso_in(hours=5)
+    refusal = cli._pool_launch_refusal(pool, "claude", "Claude Code", 4317, [{
+        "id": "id-a", "state": "exhausted", "cooldown_until": _iso_in(minutes=2),
+        "usage_5h_percent": 100, "usage_5h_resets_at": window_reset,
+    }])
+    expected = (_FIXED_NOW + timedelta(hours=5)).astimezone().strftime("%H:%M")
+    assert f"Alice — used up until {expected}" in refusal
+
+
 def test_prompt_omits_the_reset_clause_when_the_timestamp_is_in_the_past(monkeypatch, capsys):
     _freeze_now(monkeypatch)
     live = [{
