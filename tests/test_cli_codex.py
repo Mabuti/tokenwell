@@ -25,6 +25,13 @@ def _oauth_profile(pid="a", name="Alice", **kw):
 
 @pytest.fixture
 def codex_env(monkeypatch, tmp_path):
+    original_save_pool = save_pool
+    def save_with_tool_pools(pool):
+        if pool.settings.rotation_pools is None:
+            pool.settings.rotation_pools = {"claude": {"order": [p.id for p in pool.profiles if p.kind in {"oauth", "api", "codex"}], "strategy": "fill_first"},
+                                            "codex": {"order": [p.id for p in pool.profiles if p.kind == "codex"], "strategy": "fill_first"}}
+        return original_save_pool(pool)
+    monkeypatch.setattr(__import__(__name__), "save_pool", save_with_tool_pools)
     monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(cli, "_ensure_daemon", lambda port: True)
     # Isolate load_pool()/save_pool() (used by both cli.py and config.launch_argv)
@@ -120,8 +127,8 @@ def test_no_codex_profile_refuses_without_launching(monkeypatch, codex_env, caps
     assert cli.codex(4317, [], profile_arg=None) == 1
     assert codex_env == []
     err = capsys.readouterr().err
-    assert "No enabled Codex/ChatGPT account" in err
-    assert "add-codex-account" in err
+    assert "Codex CLI rotation pool" in err
+    assert "Settings → Routing → Rotation pools" in err
 
 
 def test_no_profiles_at_all_refuses_without_launching(monkeypatch, codex_env, capsys):
@@ -364,7 +371,7 @@ def test_codex_split_reads_only_the_leading_run(argv, own, verbatim):
 def test_cu_code_parsing_is_unchanged(monkeypatch):
     seen = []
     monkeypatch.setattr(cli, "code", lambda port, args, profile_arg=None, distribute=False,
-                        no_launcher_args=False:
+                        no_launcher_args=False, accounts_arg=None:
                         seen.append((port, args, profile_arg, distribute, no_launcher_args)) or 0)
     monkeypatch.setattr(cli, "_resolve_port_or_exit", lambda port: port)
 

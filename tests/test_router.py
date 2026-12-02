@@ -24,9 +24,9 @@ from tokenwell.router import (
 NOW = datetime(2026, 8, 20, 0, 0, tzinfo=timezone.utc)
 
 
-def rt(profile_id, priority=1, automatic=True, state=ProfileState.ELIGIBLE, **kw) -> ProfileRuntime:
-    return ProfileRuntime(profile_id=profile_id, priority=priority, switch_threshold=98.0,
-                           automatic=automatic, state=state, **kw)
+def rt(profile_id, priority=0, automatic=True, state=ProfileState.ELIGIBLE, **kw) -> ProfileRuntime:
+    return ProfileRuntime(profile_id=profile_id, pool_positions={"claude": priority if automatic else 1_000_000}, switch_threshold=98.0,
+                           state=state, **kw)
 
 
 def test_sticky_stays_on_current_profile_while_eligible():
@@ -111,12 +111,12 @@ def test_no_eligible_profile_returns_none_not_a_crash():
     assert decision.reason == "no_eligible_profile"
 
 
-def test_non_automatic_profile_only_chosen_if_already_current():
+def test_nonmember_profile_never_chosen_just_because_it_is_current():
     pool = PoolSnapshot(profiles=[rt("a", automatic=False)], current_profile_id=None)
     assert choose(pool, NOW).profile_id is None
 
     pool2 = PoolSnapshot(profiles=[rt("a", automatic=False)], current_profile_id="a")
-    assert choose(pool2, NOW).profile_id == "a"
+    assert choose(pool2, NOW).profile_id is None
 
 
 def test_usage_snapshot_below_threshold_stays_eligible():
@@ -263,8 +263,8 @@ def _rt_with_fable(pid, priority, percent, *, threshold=98.0, resets_at=None,
                    state=None, leave=True):
     from tokenwell.observation import ModelWindow
 
-    rt = ProfileRuntime(profile_id=pid, priority=priority, switch_threshold=threshold,
-                        automatic=True, state=state or ProfileState.ELIGIBLE,
+    rt = ProfileRuntime(profile_id=pid, pool_positions={"claude": priority}, switch_threshold=threshold,
+                        state=state or ProfileState.ELIGIBLE,
                         leave_on_fable_limit=leave)
     rt.model_usage = (ModelWindow(name="Fable", percent=percent, resets_at=resets_at),)
     return rt
@@ -282,7 +282,7 @@ def test_fable_spent_reads_the_fable_window_only():
     assert spent.state == ProfileState.ELIGIBLE
 
     from tokenwell.observation import ModelWindow
-    other = ProfileRuntime(profile_id="b", priority=1, switch_threshold=98.0, automatic=True)
+    other = ProfileRuntime(profile_id="b", pool_positions={"claude": 1}, switch_threshold=98.0)
     other.model_usage = (ModelWindow(name="Opus", percent=100.0, resets_at=LATER),)
     assert fable_spent(other, NOW_) is False, "a different model's bucket is not Fable"
     # The provider's display name is matched case-insensitively.
@@ -294,7 +294,7 @@ def test_fable_spent_reads_the_fable_window_only():
 def test_an_account_with_no_fable_bucket_is_never_spent():
     """Parity across kinds: an api account reports no per-model buckets and
     must route exactly as it does today."""
-    plain = ProfileRuntime(profile_id="b", priority=2, switch_threshold=98.0, automatic=True,
+    plain = ProfileRuntime(profile_id="b", pool_positions={"claude": 2}, switch_threshold=98.0,
                            leave_on_fable_limit=True)
     assert fable_spent(plain, NOW_) is False
     assert must_leave(plain, NOW_) is False
@@ -317,11 +317,11 @@ def test_a_codex_account_is_spent_through_its_blocked_models():
     """OpenAI reports availability by GPT id; the gateway resolves that into
     Claude base ids. A blocked Fable model means the account is spent; a
     blocked model of another family does not."""
-    codex = ProfileRuntime(profile_id="c", priority=1, switch_threshold=98.0, automatic=True,
+    codex = ProfileRuntime(profile_id="c", pool_positions={"claude": 1}, switch_threshold=98.0,
                            leave_on_fable_limit=True, blocked_models=frozenset({"claude-fable-5"}))
     assert fable_spent(codex, NOW_) is True
     assert must_leave(codex, NOW_) is True
-    opus_only = ProfileRuntime(profile_id="c", priority=1, switch_threshold=98.0, automatic=True,
+    opus_only = ProfileRuntime(profile_id="c", pool_positions={"claude": 1}, switch_threshold=98.0,
                                leave_on_fable_limit=True, blocked_models=frozenset({"claude-opus-5"}))
     assert fable_spent(opus_only, NOW_) is False
 

@@ -110,6 +110,37 @@ def test_l1_the_last_resort_answering_a_short_429_too_is_the_local_503(pool_env,
     assert all(c.closed for c in up.conns)
 
 
+def test_codex_accounts_retries_soonest_cooling_list_member(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[_codex("c1"), _codex("c2", priority=2)]))
+    up = Upstream(monkeypatch, {"tok-c1": [_ok()], "tok-c2": []})
+    gw = Gateway(transport=_no_transport)
+    _set_state(gw, "c1", ProfileState.COOLDOWN, cooldown_until=_in(1))
+    _set_state(gw, "c2", ProfileState.COOLDOWN, cooldown_until=_in(30))
+
+    result = gw.handle("POST", "/v1/responses", _session("listed"), BODY,
+                       allowed_profile_ids=("c1", "c2"), allowed_tool="codex")
+
+    assert result.status == 200 and result.profile_id == "c1"
+    assert _tokens(up) == ["tok-c1"]
+    _drain(result)
+
+
+def test_codex_accounts_429_probe_never_tries_cooling_takeover_outside_list(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[_codex("c1"), _codex("c2", priority=2), _codex("c3", priority=3)]))
+    up = Upstream(monkeypatch, {"tok-c1": [_quota_429()], "tok-c2": [_ok()], "tok-c3": [_ok()]})
+    gw = Gateway(transport=_no_transport)
+    assert gw.force_active("c3") is True
+    _set_state(gw, "c2", ProfileState.COOLDOWN, cooldown_until=_in(2))
+    _set_state(gw, "c3", ProfileState.COOLDOWN, cooldown_until=_in(1))
+
+    result = gw.handle("POST", "/v1/responses", _session("listed"), BODY,
+                       allowed_profile_ids=("c1", "c2"), allowed_tool="codex")
+
+    assert result.status == 200 and result.profile_id == "c2"
+    assert _tokens(up) == ["tok-c1", "tok-c2"]
+    _drain(result)
+
+
 # Answer precedence 1: a short 429 from any attempt wins over a quota 429 —
 # the short-limited account recovers in seconds, and the Codex CLI retries the
 # local 503 but stops on a relayed 429.

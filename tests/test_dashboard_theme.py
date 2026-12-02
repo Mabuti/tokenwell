@@ -304,5 +304,5 @@ def test_custom_selects_use_meaningful_i18n_notches_and_accessible_names():
     app = APP.read_text()
     assert 'content: "SELECT"' not in html
     assert 'class="select-notch" data-i18n="panel.usage.title"' in html
-    assert 'class="select-notch" data-i18n="profiles.sort_priority"' in html
+    assert 'class="select-notch" data-i18n="profiles.sort_name"' in html
     assert "el.setAttribute('aria-label'" in app

@@ -45,6 +45,29 @@ def test_get_or_create_reuses_the_existing_token_for_the_same_profile():
     assert first == second
 
 
+def test_accounts_grant_round_trip_and_reuse_preserving_order():
+    first = session_tokens.get_or_create_accounts(["b", "a", "b"])
+    second = session_tokens.get_or_create_accounts(["b", "a"])
+    assert first == second
+    grant = session_tokens.resolve_grant(first)
+    assert grant.allowed_profile_ids == ("b", "a")
+    assert grant.allowed_tool == "claude"
+    assert grant.grant_id
+    codex = session_tokens.get_or_create_accounts(["b", "a"], "codex")
+    assert codex != first
+    grant = session_tokens.resolve_grant(codex)
+    assert grant.allowed_profile_ids == ("b", "a")
+    assert grant.allowed_tool == "codex"
+    assert grant.grant_id
+
+
+def test_old_session_entries_load_without_accounts_grant():
+    token = "old-token"
+    session_tokens.SESSION_TOKENS_FILE.write_text(json.dumps({token: {
+        "profile_id": "prof-a", "created_at": datetime.now(timezone.utc).isoformat()}}))
+    assert session_tokens.resolve_grant(token) == session_tokens.SessionGrant(forced_profile_id="prof-a")
+
+
 def test_get_or_create_mints_distinct_tokens_for_distinct_profiles():
     a = session_tokens.get_or_create("prof-a")
     b = session_tokens.get_or_create("prof-b")

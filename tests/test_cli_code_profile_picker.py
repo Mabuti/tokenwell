@@ -38,6 +38,33 @@ def test_match_profile_ambiguous_substring_returns_none():
     assert cli._match_profile(profiles, "work") is None
 
 
+def test_accounts_validation_names_unknown_disabled_wrong_kind_and_ambiguous_entries():
+    profiles = [Profile(id="1", name="Work A", kind="oauth"),
+                Profile(id="2", name="Work B", kind="oauth"),
+                Profile(id="3", name="Off", kind="oauth", enabled=False),
+                Profile(id="4", name="Claude", kind="oauth")]
+    assert "ambiguous" in cli._resolve_accounts(profiles, "Work", {"oauth"}, "--accounts", "claude")[1]
+    assert "Unknown" in cli._resolve_accounts(profiles, "missing", {"oauth"}, "--accounts", "claude")[1]
+    assert "disabled" in cli._resolve_accounts(profiles, "Off", {"oauth"}, "--accounts", "claude")[1]
+    assert "cannot serve Codex CLI" in cli._resolve_accounts(profiles, "Claude", {"codex"}, "--accounts", "codex")[1]
+
+
+def test_accounts_validation_removes_duplicates_in_first_position():
+    selected, error = cli._resolve_accounts(_profiles(), "Bob,id-a,Bob", {"oauth", "api"}, "--accounts", "claude")
+    assert error is None
+    assert [p.id for p in selected] == ["id-b", "id-a"]
+
+
+@pytest.mark.parametrize("args", [
+    ["code", "--accounts", "a,b", "--profile", "a"],
+    ["code", "--accounts", "a,b", "--distribute"],
+    ["codex", "--accounts", "a,b", "--account", "a"],
+])
+def test_accounts_is_mutually_exclusive_with_pin_and_distribute(args):
+    with pytest.raises(SystemExit):
+        cli.main(args)
+
+
 # ---- _prompt_profile_choice ----
 
 def test_prompt_default_empty_input_means_rotated_accounts(monkeypatch):
@@ -63,13 +90,13 @@ def test_prompt_last_option_picks_the_last_profile(monkeypatch):
 def test_prompt_out_of_range_falls_back_to_rotated_accounts(monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda prompt: "99")
     assert cli._prompt_profile_choice(_profiles()) is None
-    assert "Rotated accounts" in capsys.readouterr().out
+    assert "Rotation pool (default)" in capsys.readouterr().out
 
 
 def test_prompt_non_numeric_falls_back_to_rotated_accounts(monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda prompt: "banana")
     assert cli._prompt_profile_choice(_profiles()) is None
-    assert "Rotated accounts" in capsys.readouterr().out
+    assert "Rotation pool (default)" in capsys.readouterr().out
 
 
 # ---- code() wiring ----
@@ -208,7 +235,7 @@ def test_distribute_says_so_in_the_launch_banner(monkeypatch, code_env, capsys):
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False)
 
     assert cli.code(4317, [], distribute=True) == 0
-    assert "balancing across accounts" in capsys.readouterr().out
+    assert "rotating new sessions in pool order" in capsys.readouterr().out
 
 
 def test_the_global_setting_makes_plain_code_distribute(monkeypatch, code_env):
@@ -218,7 +245,8 @@ def test_the_global_setting_makes_plain_code_distribute(monkeypatch, code_env):
     from tokenwell.config import Pool, Profile, Settings, save_pool
     save_pool(Pool(profiles=[Profile(id="a", name="Alice", kind="oauth", enabled=True),
                              Profile(id="b", name="Bob", kind="oauth", enabled=True)],
-                   settings=Settings(distribute_sessions_default=True)))
+                   settings=Settings(rotation_pools={"claude": {"order": ["a", "b"], "strategy": "rotate"},
+                                                     "codex": {"order": [], "strategy": "fill_first"}})))
     monkeypatch.setattr(cli, "_fetch_distribute_token", lambda host, port, timeout=2.0: "distribute-tok")
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
 
@@ -329,6 +357,39 @@ def test_prompt_renders_the_word_alone_when_there_is_no_reset_timestamp(monkeypa
     cli._prompt_profile_choice(_profiles(), live)
     out = capsys.readouterr().out
     assert "[2] Alice — cooldown\n" in out
+
+
+def test_pool_refusal_uses_cooldown_end_before_usage_window_reset(monkeypatch):
+    _freeze_now(monkeypatch)
+    from tokenwell.config import Pool, Profile, Settings
+
+    pool = Pool(profiles=[Profile(id="id-a", name="Alice", kind="oauth", enabled=True)],
+                settings=Settings(rotation_pools={"claude": {"order": ["id-a"], "strategy": "fill_first"},
+                                                  "codex": {"order": [], "strategy": "fill_first"}}))
+    cooldown = _iso_in(minutes=2)
+    window_reset = _iso_in(hours=5)
+    refusal = cli._pool_launch_refusal(pool, "claude", "Claude Code", 4317, [{
+        "id": "id-a", "state": "cooldown", "cooldown_until": cooldown,
+        "usage_5h_resets_at": window_reset,
+    }])
+    expected = (_FIXED_NOW + timedelta(minutes=2)).astimezone().strftime("%H:%M")
+    assert f"Alice — cooling down until {expected}" in refusal
+
+
+def test_pool_refusal_uses_window_reset_when_exhausted(monkeypatch):
+    _freeze_now(monkeypatch)
+    from tokenwell.config import Pool, Profile, Settings
+
+    pool = Pool(profiles=[Profile(id="id-a", name="Alice", kind="oauth", enabled=True)],
+                settings=Settings(rotation_pools={"claude": {"order": ["id-a"], "strategy": "fill_first"},
+                                                  "codex": {"order": [], "strategy": "fill_first"}}))
+    window_reset = _iso_in(hours=5)
+    refusal = cli._pool_launch_refusal(pool, "claude", "Claude Code", 4317, [{
+        "id": "id-a", "state": "exhausted", "cooldown_until": _iso_in(minutes=2),
+        "usage_5h_percent": 100, "usage_5h_resets_at": window_reset,
+    }])
+    expected = (_FIXED_NOW + timedelta(hours=5)).astimezone().strftime("%H:%M")
+    assert f"Alice — used up until {expected}" in refusal
 
 
 def test_prompt_omits_the_reset_clause_when_the_timestamp_is_in_the_past(monkeypatch, capsys):

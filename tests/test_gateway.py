@@ -38,6 +38,15 @@ def fake_response(status, headers=None, body=b"ok"):
 
 @pytest.fixture
 def pool_env(monkeypatch, tmp_path):
+    original_save_pool = save_pool
+    def save_with_legacy_test_pools(pool):
+        if pool.settings.rotation_pools is None:
+            pool.settings.rotation_pools = {
+                "claude": {"order": [p.id for p in pool.profiles if p.kind in {"oauth", "api", "codex"}], "strategy": "fill_first"},
+                "codex": {"order": [p.id for p in pool.profiles if p.kind == "codex"], "strategy": "fill_first"},
+            }
+        return original_save_pool(pool)
+    monkeypatch.setattr(__import__(__name__), "save_pool", save_with_legacy_test_pools)
     monkeypatch.setattr("tokenwell.config.APP_DIR", tmp_path)
     monkeypatch.setattr("tokenwell.config.CONFIG_FILE", tmp_path / "config.json")
     monkeypatch.setattr("tokenwell.activity.APP_DIR", tmp_path)
@@ -55,6 +64,56 @@ def test_single_healthy_profile_serves_request(pool_env):
     result = gw.handle("POST", "/v1/messages", {}, b"{}")
     assert result.status == 200
     assert result.profile_id == "a"
+
+
+def test_session_accounts_restrict_claude_routing_and_keep_list_order(pool_env):
+    save_pool(Pool(profiles=[Profile(id=pid, name=pid.upper(), kind="oauth", automatic=True, enabled=True)
+                             for pid in ("outside", "a", "b")]))
+    gw = Gateway(transport=lambda req: fake_response(200))
+    assert gw.force_active("outside", tool="claude") is True
+    result = gw.handle("POST", "/v1/messages", {}, b"{}", allowed_profile_ids=("b", "a"))
+    assert result.status == 200
+    assert result.profile_id == "b"
+
+
+def test_accounts_request_never_moves_shared_claude_pointer(pool_env):
+    save_pool(Pool(profiles=[Profile(id=pid, name=pid, kind="oauth", enabled=True)
+                             for pid in ("a", "b")]))
+    gw = Gateway(transport=lambda req: fake_response(200))
+    assert gw.handle("POST", "/v1/messages", {}, b"{}").profile_id == "a"
+    before = gw._current_profile_id
+    result = gw.handle("POST", "/v1/messages", {}, b"{}", allowed_profile_ids=("b",))
+    assert result.profile_id == "b"
+    assert gw._current_profile_id == before
+
+
+def test_disabled_account_in_session_list_is_skipped_after_launch(pool_env):
+    save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True),
+                             Profile(id="b", name="B", kind="oauth", automatic=True, enabled=True)]))
+    gw = Gateway(transport=lambda req: fake_response(200))
+    save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=False),
+                             Profile(id="b", name="B", kind="oauth", automatic=True, enabled=True)]))
+    result = gw.handle("POST", "/v1/messages", {}, b"{}", allowed_profile_ids=("a",))
+    assert result.status == 503
+    assert "A — account is disabled" in result.error_detail
+
+
+def test_session_accounts_used_up_refusal_uses_only_list_retry_deadlines(pool_env):
+    from tokenwell.config import load_pool
+    save_pool(Pool(profiles=[Profile(id=pid, name=pid.upper(), kind="oauth", automatic=True, enabled=True)
+                             for pid in ("a", "b", "outside")]))
+    gw = Gateway(transport=lambda req: fake_response(200))
+    snapshot = gw._sync_snapshot(load_pool())
+    now = datetime.now(timezone.utc)
+    for rt in snapshot.profiles:
+        seconds = {"a": 120, "b": 240, "outside": 10}[rt.profile_id]
+        rt.state = gateway_module.ProfileState.EXHAUSTED
+        rt.resets_at = now + timedelta(seconds=seconds)
+    result = gw.handle("POST", "/v1/messages", {}, b"{}", allowed_profile_ids=("a", "b"))
+    assert result.status == 429
+    assert "Every account chosen for this session is used up" in result.error_detail
+    assert 110 <= int(result.headers["retry-after"]) <= 130
+    assert "The first one is available again at " in result.error_detail
 
 
 def test_7d_only_usage_drives_gateway_rotation(pool_env):
@@ -411,7 +470,10 @@ def test_disabled_profile_never_selected(pool_env):
 
 
 def test_non_automatic_profile_not_auto_selected_when_no_current(pool_env):
-    save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=False, enabled=True)]))
+    save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=False, enabled=True)],
+                   settings=__import__("tokenwell.config", fromlist=["Settings"]).Settings(rotation_pools={
+                       "claude": {"order": [], "strategy": "fill_first"},
+                       "codex": {"order": [], "strategy": "fill_first"}})))
     gw = Gateway(transport=lambda req: fake_response(200))
     result = gw.handle("POST", "/v1/messages", {}, b"{}")
     assert result.status == 503  # not automatic is not a quota problem
@@ -902,7 +964,7 @@ def test_a_leaked_in_flight_slot_self_heals_and_stops_pinning_used_now(pool_env,
     assert gw.is_idle(60)                      # ...and no longer wedges the idle check
 
 
-def test_force_active_clears_the_previous_profiles_used_now(pool_env):
+def test_codex_takeover_does_not_clear_claude_profiles_used_now(pool_env):
     # A profile that just served shows "Used now" for its grace window. Taking
     # over with a DIFFERENT profile is an explicit "I'm on this one now", so the
     # one moved away from must stop showing "Used now" immediately rather than
@@ -918,8 +980,21 @@ def test_force_active_clears_the_previous_profiles_used_now(pool_env):
     list(r.body_chunks)  # ...drain so it moves to the grace window ("Used now")
     assert "a" in gw.in_flight_ids()
 
-    assert gw.force_active("b") is True
-    assert "a" not in gw.in_flight_ids()  # cleared on takeover, not lingering
+    assert gw.force_active("b", tool="codex") is True
+    assert "a" in gw.in_flight_ids()  # Codex takeover does not move Claude traffic.
+
+
+def test_claude_takeover_clears_previous_claude_profile_used_now(pool_env):
+    save_pool(Pool(profiles=[
+        Profile(id="a", name="A", kind="oauth", priority=1, automatic=True, enabled=True),
+        Profile(id="b", name="B", kind="oauth", priority=2, automatic=True, enabled=True),
+    ]))
+    gw = Gateway(transport=lambda req: fake_response(200))
+    r = gw.handle("POST", "/v1/messages", {}, b"{}")
+    list(r.body_chunks)
+    assert "a" in gw.in_flight_ids()
+    assert gw.force_active("b", tool="claude") is True
+    assert "a" not in gw.in_flight_ids()
 
 
 def test_force_active_keeps_used_now_when_a_request_is_genuinely_in_flight(pool_env):
@@ -2279,7 +2354,7 @@ def test_an_exhausted_pool_says_so_specifically_and_when_it_comes_back(pool_env)
 
     assert result.status == 429
     assert result.error == "all_profiles_exhausted"
-    assert "all profiles are out of capacity" in result.error_detail.lower()
+    assert "Claude Code rotation pool is used up" in result.error_detail
     assert f"{resets.astimezone():%H:%M}" in result.error_detail
     # Retry-After, so a client that honours it waits for real capacity.
     assert 0 < int(result.headers["retry-after"]) <= 30 * 60
@@ -2291,7 +2366,8 @@ def test_a_pool_that_is_merely_unreachable_is_not_reported_as_exhausted(pool_env
     save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)]))
     gw = Gateway(transport=lambda req: (_ for _ in ()).throw(ConnectionRefusedError("refused")))
     result = gw.handle("POST", "/v1/messages", {}, b"{}")
-    assert result.error == "no_eligible_profile" and result.error_detail is None
+    assert result.error == "no_eligible_profile"
+    assert "A — cooling down until" in result.error_detail
 
 
 def test_capacity_coming_back_is_recorded_and_re_arms_the_announcement(monkeypatch, pool_env):
@@ -2457,18 +2533,19 @@ def test_a_busy_pool_is_never_moved_mid_session(pool_env):
     assert gw.handle("POST", "/v1/messages", {}, b"{}").profile_id == "b"
 
 
-def test_take_over_outranks_the_return(pool_env):
-    """A standing manual override is an explicit choice made now; the setting
-    is a preference made once."""
+def test_take_over_outranks_idle_return_and_preserves_codex_take_over(pool_env):
     save_pool(_two_profiles(return_to_preferred=True))
     transport, calls = _transport_failing_a_once()
     gw = Gateway(transport=transport)
     _fail_over_to_b(gw, calls)
     gw._manual_profile_id = "b"
+    gw._manual_codex_profile_id = "codex-account"
     for pid in list(gw._last_active):
         gw._last_active[pid] -= gw._RETURN_TO_PREFERRED_IDLE_SECONDS + 1
 
     assert gw.handle("POST", "/v1/messages", {}, b"{}").profile_id == "b"
+    assert gw._manual_profile_id == "b"
+    assert gw._manual_codex_profile_id == "codex-account"
 
 
 def test_the_return_never_moves_down_the_priority_order(pool_env):

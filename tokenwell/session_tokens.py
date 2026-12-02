@@ -17,6 +17,7 @@ under itself and dead entries don't accumulate indefinitely.
 from __future__ import annotations
 
 import json
+import hashlib
 import logging
 import secrets
 import threading
@@ -105,14 +106,15 @@ def _save_after_recording_use(data: dict, token: str, now: datetime) -> None:
 class SessionGrant:
     """What a session token entitles this terminal to.
 
-    Exactly one of the two is ever meaningful: `forced_profile_id` pins every
-    request to one Profile (`--profile`), while `distribute` spreads a
-    session's branches — its main agent and each subagent — across accounts
-    (`--distribute`). They contradict each other, so the CLI refuses both and
-    a forced pin wins if an old entry ever carried both."""
+    A grant pins every request to one Profile, distributes branches across
+    accounts, or restricts rotation to an ordered account list. Launch options
+    are mutually exclusive; old entries remain valid with no account list."""
 
     forced_profile_id: Optional[str] = None
     distribute: bool = False
+    allowed_profile_ids: Optional[tuple[str, ...]] = None
+    allowed_tool: Optional[str] = None
+    grant_id: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -137,6 +139,14 @@ def get_or_create_distribute() -> str:
     kind, so repeated `cu code --distribute` runs don't grow the file."""
     return _get_or_create_entry({"mode": "distribute"},
                                 lambda e: e.get("mode") == "distribute" and not e.get("profile_id"))
+
+
+def get_or_create_accounts(profile_ids, tool: str = "claude") -> str:
+    ids = tuple(dict.fromkeys(profile_ids))
+    return _get_or_create_entry({"allowed_profile_ids": list(ids), "allowed_tool": tool},
+                                lambda e: tuple(e.get("allowed_profile_ids") or ()) == ids
+                                and e.get("allowed_tool", "claude") == tool
+                                and not e.get("profile_id") and e.get("mode") != "distribute")
 
 
 def _get_or_create_entry(fields: dict, matches) -> str:
@@ -181,6 +191,10 @@ def resolve_grant(token: str) -> SessionGrant:
         profile_id = entry.get("profile_id")
         if profile_id:
             return SessionGrant(forced_profile_id=profile_id)  # a pin always wins
+        allowed = entry.get("allowed_profile_ids")
+        if isinstance(allowed, list) and all(isinstance(item, str) for item in allowed):
+            return SessionGrant(allowed_profile_ids=tuple(allowed), allowed_tool=entry.get("allowed_tool", "claude"),
+                                grant_id=hashlib.sha256(token.encode("utf-8")).hexdigest())
         return SessionGrant(distribute=entry.get("mode") == "distribute")
 
 

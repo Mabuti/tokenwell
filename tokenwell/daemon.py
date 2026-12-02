@@ -514,9 +514,10 @@ def _context_1m_preview(pool) -> dict:
     mode = getattr(pool.settings, "context_1m", "force_1m")
     version = _cached_client_version() if mode == "auto" else None
     profiles = pool.enabled_profiles()
-    enabled, reason = context_window._one_million_decision(mode, profiles, None, {}, version)
+    order = (pool.settings.rotation_pools or {}).get("claude", {}).get("order", [])
+    enabled, reason = context_window._one_million_decision(mode, profiles, None, {}, version, order)
     preview = {"enabled": enabled, "reason": reason}
-    codex = context_window.codex_profiles_in_route(profiles, None)
+    codex = context_window.codex_profiles_in_route(profiles, None, order)
     if codex:
         entries = []
         for p in codex:
@@ -551,10 +552,8 @@ def _profile_to_public_dict(p, runtime=None, usage=None, in_use_now=False) -> di
         "kind": p.kind,
         "base_url": p.base_url,
         "auth_mode": p.auth_mode,
-        "priority": p.priority,
         "switch_threshold": p.switch_threshold,
         "enabled": p.enabled,
-        "automatic": p.automatic,
         "default_model": p.default_model,
         "force_model": p.force_model,
         "monthly_budget_cap": p.monthly_budget_cap,
@@ -574,6 +573,7 @@ def _profile_to_public_dict(p, runtime=None, usage=None, in_use_now=False) -> di
         "leave_on_fable_limit": getattr(p, "leave_on_fable_limit", False),
         "state": state_value,
         "status_word": _STATUS_WORDS.get(state_value, state_value),
+        "cooldown_until": runtime.cooldown_until.isoformat() if runtime is not None and runtime.cooldown_until else None,
         "usage_5h_percent": runtime.last_usage_percent if runtime is not None else None,
         "no_5h_window": bool(runtime.no_5h_window) if runtime is not None else False,
         "usage_5h_resets_at": runtime.resets_at.isoformat() if runtime is not None and runtime.resets_at else None,
@@ -1091,12 +1091,16 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         if path == "/api/settings":
             pool = load_pool()
             self._send_json(200, {
-                "settings": asdict(pool.settings),
+                "settings": {k: v for k, v in asdict(pool.settings).items()
+                             if k != "distribute_sessions_default"},
                 # Derived from config.LAUNCHER_KINDS by iteration, read off
                 # the module (not a name bound at import time) so a registry
                 # entry added at runtime shows up with no daemon.py edit
                 # (plan §3.1) — a literal list here would defeat that.
                 "launcher_kinds": [asdict(lk) for lk in config.LAUNCHER_KINDS],
+                "rotation_pool_allowed_kinds": config.ROTATION_POOL_ALLOWED_KINDS,
+                "take_over": {"claude": _gateway._manual_profile_id,
+                              "codex": _gateway._manual_codex_profile_id},
                 # The port this daemon is ACTUALLY listening on right now,
                 # which is not always settings.port: port 0 resolves to an
                 # OS-assigned one (tests), and a just-changed setting only
@@ -1147,6 +1151,10 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             # reuses a live token for the same profile_id instead of minting
             # one per call, so this stays an idempotent lookup.
             qs = parse_qs(urlparse(self.path).query)
+            tool = qs.get("tool", ["claude"])[0]
+            if tool not in ("claude", "codex"):
+                self._send_json(400, {"error": "bad_request", "message": "tool must be claude or codex."})
+                return
             # `mode=distribute` is the alternative to pinning: the session
             # spreads its branches (main agent + each subagent) across
             # accounts instead of being tied to one Profile.
@@ -1154,6 +1162,21 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"token": session_tokens.get_or_create_distribute()})
                 return
             profile_id = qs.get("profile_id", [None])[0]
+            accounts = qs.get("accounts", [None])[0]
+            if accounts is not None:
+                ids = tuple(dict.fromkeys(item for item in accounts.split(",") if item))
+                if not ids:
+                    self._send_json(400, {"error": "bad_request", "message": "accounts must contain at least one profile id."})
+                    return
+                kinds = config.ROTATION_POOL_ALLOWED_KINDS[tool]
+                profiles = {p.id: p for p in profile_repo.list_profiles()}
+                for pid in ids:
+                    profile = profiles.get(pid)
+                    if profile is None or not profile.enabled or profile.kind not in kinds:
+                        self._send_json(400, {"error": "invalid_account", "message": f"Account {pid!r} is missing, disabled, or cannot serve this tool."})
+                        return
+                self._send_json(200, {"token": session_tokens.get_or_create_accounts(ids, tool)})
+                return
             if not profile_id:
                 self._send_json(400, {"error": "bad_request",
                                        "message": "profile_id or mode=distribute is required."})
@@ -1559,7 +1582,17 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json(400, {"error": "disabled",
                                        "message": "Enable this Profile first — Take over doesn't re-enable it."})
                 return
-            _gateway.force_active(profile_id)
+            try:
+                body = self._read_json_body()
+                tool = body.get("tool", "codex" if profile.kind == "codex" else "claude")
+                if tool not in config.ROTATION_POOL_ALLOWED_KINDS:
+                    raise ValueError("tool must be claude or codex")
+                if profile.kind not in config.ROTATION_POOL_ALLOWED_KINDS[tool]:
+                    raise ValueError(f"Profile kind {profile.kind!r} cannot serve {tool}")
+            except (ValueError, TypeError) as exc:
+                self._send_json(400, {"error": "bad_request", "message": str(exc)})
+                return
+            _gateway.force_active(profile_id, tool=tool)
             runtime_map = _gateway.runtime_snapshot()
             self._send_json(200, {"profile": _profile_to_public_dict(profile, runtime_map.get(profile_id))})
             return
@@ -2022,7 +2055,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         if placeholder_token.matches(presented):
             return (session_tokens.SessionGrant(),)
         grant = session_tokens.resolve_grant(presented)
-        if grant.forced_profile_id is not None or grant.distribute:
+        if grant.forced_profile_id is not None or grant.distribute or grant.allowed_profile_ids is not None:
             return (grant,)
         self._diagnose_rejected_session_token(presented)
         if openai:
@@ -2108,7 +2141,10 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         def serve():
             return _gateway.handle(method, path, inbound_headers, body,
                                    forced_profile_id=grant.forced_profile_id,
-                                   distribute=grant.distribute)
+                                   distribute=grant.distribute,
+                                   allowed_profile_ids=grant.allowed_profile_ids,
+                                   allowed_tool=grant.allowed_tool,
+                                   grant_id=grant.grant_id)
 
         if not openai and _wants_event_stream(method, path, body):
             self._serve_with_keepalive(serve)
@@ -2276,7 +2312,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 # usage starts mattering, and a Profile that has never served a
                 # request has none recorded. Only on the transition, so
                 # re-saving an already-automatic Profile costs nothing.
-                if _should_prime_after_update(before, p):
+                if _should_prime_after_update(before, p, load_pool()):
                     _prime_profile_async(p.id)
             except profile_repo.ValidationError as exc:
                 self._send_json(400, {"error": "validation", "message": str(exc)})
@@ -2289,6 +2325,8 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         if path == "/api/settings":
             try:
                 body = self._read_json_body()
+                if {"priority", "automatic"} & set(body):
+                    raise ValueError("priority and automatic are retired; change settings.rotation_pools instead")
                 s = update_settings(**body)
                 if "model_parity" in body:
                     from . import openai_bridge
@@ -2437,13 +2475,15 @@ def _resolved_credential(profile):
         return None
 
 
-def _is_rotation_candidate(profile) -> bool:
-    """Whether the router could pick this Profile: both switches must be on."""
-    return bool(profile is not None and getattr(profile, "enabled", False)
-                and getattr(profile, "automatic", False))
+def _is_rotation_candidate(profile, pool=None) -> bool:
+    """Whether an enabled profile belongs to any tool rotation pool."""
+    if profile is None or not getattr(profile, "enabled", False) or pool is None:
+        return False
+    pools = pool.settings.rotation_pools or {}
+    return any(profile.id in value.get("order", []) for value in pools.values())
 
 
-def _should_prime_after_update(before, after) -> bool:
+def _should_prime_after_update(before, after, pool=None) -> bool:
     """Whether a Profile edit is one that should refresh its usage.
 
     The transition INTO being a rotation candidate — which needs `enabled` and
@@ -2454,7 +2494,7 @@ def _should_prime_after_update(before, after) -> bool:
     blank until the account happened to serve a request.
 
     Re-saving a Profile that was already a candidate must not spend a request."""
-    return _is_rotation_candidate(after) and not _is_rotation_candidate(before)
+    return _is_rotation_candidate(after, pool) and not _is_rotation_candidate(before, pool)
 
 
 def _record_ping(profile, result: dict, model_windows=None) -> None:

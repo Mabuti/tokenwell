@@ -105,15 +105,20 @@ def test_enabling_a_disabled_profile_that_is_automatic_triggers_a_refresh():
     # The reported bug: a deactivated Profile had auto-rotation switched on and
     # nothing was fetched, because priming refuses to ping a disabled Profile
     # and enabling it later did not re-trigger.
+    from tokenwell.config import Pool, Settings
+    pool = Pool(settings=Settings(rotation_pools={
+        "claude": {"order": ["p1"], "strategy": "fill_first"},
+        "codex": {"order": [], "strategy": "fill_first"},
+    }))
     assert daemon._should_prime_after_update(
         _oauth_profile(enabled=False, automatic=True),
-        _oauth_profile(enabled=True, automatic=True)) is True
+        _oauth_profile(enabled=True, automatic=True), pool) is True
 
 
 def test_automating_an_enabled_profile_triggers_a_refresh():
     assert daemon._should_prime_after_update(
         _oauth_profile(enabled=True, automatic=False),
-        _oauth_profile(enabled=True, automatic=True)) is True
+        _oauth_profile(enabled=True, automatic=True)) is False
 
 
 def test_automating_a_disabled_profile_does_not_ping_it():
@@ -127,7 +132,7 @@ def test_turning_on_auto_rotation_triggers_a_refresh():
     # Becoming a rotation candidate is the point where usage starts deciding
     # routing, and the Profile may never have served a request.
     assert daemon._should_prime_after_update(
-        _oauth_profile(automatic=False), _oauth_profile(automatic=True)) is True
+        _oauth_profile(automatic=False), _oauth_profile(automatic=True)) is False
 
 
 def test_resaving_an_already_automatic_profile_does_not_reping():

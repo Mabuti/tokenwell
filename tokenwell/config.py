@@ -316,6 +316,11 @@ LAUNCHER_KINDS = (
                  default_command="codex", used_by="tokenwell add-codex-account"),
 )
 
+# The single source of truth for which account kinds each launcher can use.
+ROTATION_POOL_ALLOWED_KINDS = {"claude": ("oauth", "api", "codex"), "codex": ("codex",)}
+assert set(ROTATION_POOL_ALLOWED_KINDS) == {lk.kind for lk in LAUNCHER_KINDS}
+ROTATION_STRATEGIES = ("fill_first", "rotate")
+
 _LAUNCHER_KINDS_BY_NAME = {lk.kind: lk for lk in LAUNCHER_KINDS}
 
 
@@ -426,10 +431,11 @@ class Profile:
     kind: str = "oauth"  # oauth | api | codex
     base_url: Optional[str] = None  # api kind only; None/"" means api.anthropic.com
     auth_mode: str = "api_key"  # api_key | bearer; api kind only
+    # Legacy fields retained only for old config import and pool migration.
     priority: int = 1
     switch_threshold: float = DEFAULT_SWITCH_THRESHOLD
     enabled: bool = True
-    automatic: bool = False  # eligible for automatic Rotation, not just manual pin
+    automatic: bool = False
     default_model: Optional[str] = None  # api kind only, optional: the FALLBACK model, used when the endpoint refuses the one a request asked for (or the forced one)
     # api kind only, optional: send this model on EVERY request, whatever the
     # client asked for. default_model then becomes its fallback — used only
@@ -495,18 +501,11 @@ class Settings:
     notify_rotated: bool = False
     notify_quota_reset: bool = False
     notify_needs_attention: bool = True
-    # Make `code --distribute` the default for every session (UI: "Balance
-    # sessions and subagents across accounts"): each new agent starts on the
-    # account with fewest agents active in the last 5 minutes (an open response
-    # or recent activity) and keeps that account while it can serve. It moves
-    # when the account reaches its switch threshold or a usage limit, becomes
-    # unavailable, has no new request for an hour, or returns a transient 429
-    # another account can take. OFF by default — it changes how accounts are
-    # consumed, so it must be chosen, never inherited. The flag stays available
-    # per-session either way; the two are OR-ed, so this
-    # setting can only ever turn distribution ON, never override a `--profile`
-    # pin (which outranks both).
+    # Legacy migration input only. When rotation_pools is absent, True maps to
+    # rotation_pools.claude.strategy="rotate"; this field is not saved,
+    # exposed, or accepted by settings PATCH.
     distribute_sessions_default: bool = False
+    rotation_pools: Optional[dict] = None
     # Read each subscription account's usage from the providers' read-only
     # usage endpoints every 5-10 minutes while the user is active (see
     # usage_probe.py for the idle pause and backoff). On by default: it sends
@@ -596,6 +595,7 @@ class Pool:
     profiles: List[Profile] = field(default_factory=list)
     shared_claude_dir: str = str(Path.home() / ".claude")
     settings: Settings = field(default_factory=Settings)
+    rotation_pools_migrated: bool = False
 
     def get(self, profile_id: str) -> Optional[Profile]:
         return next((p for p in self.profiles if p.id == profile_id), None)
@@ -631,7 +631,10 @@ def load_pool() -> Pool:
     ensure_app_dir()
     if not CONFIG_FILE.exists():
         from .openai_models import default_parity_rows
-        return Pool(profiles=[], settings=Settings(model_parity=default_parity_rows()))
+        return Pool(profiles=[], settings=Settings(model_parity=default_parity_rows(), rotation_pools={
+            "claude": {"order": [], "strategy": "fill_first"},
+            "codex": {"order": [], "strategy": "fill_first"},
+        }))
     data = json.loads(CONFIG_FILE.read_text())
     profiles = [
         Profile(
@@ -666,6 +669,19 @@ def load_pool() -> Pool:
     ]
     profiles = normalize_forced_subagents(profiles)
     settings_data = data.get("settings", {})
+    old_profiles = data.get("profiles", [])
+    migration = "rotation_pools" not in settings_data
+    if migration:
+        rotation_pools = _migrate_rotation_pools(profiles, settings_data.get("distribute_sessions_default") is True)
+    else:
+        rotation_pools = settings_data.get("rotation_pools")
+    if not isinstance(rotation_pools, dict):
+        rotation_pools = {"claude": {"order": [], "strategy": "fill_first"}, "codex": {"order": [], "strategy": "fill_first"}}
+    for tool in (lk.kind for lk in LAUNCHER_KINDS):
+        rotation_pools.setdefault(tool, {"order": [], "strategy": "fill_first"})
+    # Legacy fields are input-only; pool membership and order live solely in
+    # settings.rotation_pools.
+    profiles = [replace(p, automatic=False) for p in profiles]
     settings = Settings(
         update_mode=settings_data.get("update_mode", "auto_download"),
         language=settings_data.get("language", "en"),
@@ -676,6 +692,7 @@ def load_pool() -> Pool:
         notify_quota_reset=bool(settings_data.get("notify_quota_reset", False)),
         notify_needs_attention=bool(settings_data.get("notify_needs_attention", True)),
         distribute_sessions_default=bool(settings_data.get("distribute_sessions_default", False)),
+        rotation_pools=rotation_pools,
         keep_usage_fresh=bool(settings_data.get("keep_usage_fresh", True)),
         model_parity=_upgrade_parity_efforts(settings_data.get("model_parity") or {}),
         launchers=dict(settings_data.get("launchers") or {}),
@@ -700,13 +717,32 @@ def load_pool() -> Pool:
         context_1m=(settings_data.get("context_1m")
                     if settings_data.get("context_1m") in CONTEXT_1M_MODES else "force_1m"),
     )
-
     return Pool(
         profiles=profiles,
         shared_claude_dir=data.get("shared_claude_dir", str(Path.home() / ".claude")),
         settings=settings,
+        rotation_pools_migrated=migration,
     )
 
+
+def _migrate_rotation_pools(profiles, distribute_sessions: bool = False, *, legacy: bool = True) -> dict:
+    """Build absent pools: legacy loads migrate priority/automatic; new pools assign OAuth/API to Claude and Codex to Codex only."""
+    by_priority = sorted(enumerate(profiles), key=lambda row: (row[1].priority, row[0]))
+    if not legacy:
+        return {
+            "claude": {"order": [p.id for p in profiles if p.kind in ROTATION_POOL_ALLOWED_KINDS["claude"] and p.kind != "codex"],
+                       "strategy": "fill_first"},
+            "codex": {"order": [p.id for p in profiles if p.kind in ROTATION_POOL_ALLOWED_KINDS["codex"]],
+                      "strategy": "fill_first"},
+        }
+    return {
+        "claude": {"order": [p.id for _, p in by_priority
+                             if p.automatic and p.kind in ROTATION_POOL_ALLOWED_KINDS["claude"]],
+                   "strategy": "rotate" if distribute_sessions else "fill_first"},
+        "codex": {"order": [p.id for _, p in by_priority
+                            if p.automatic and p.kind in ROTATION_POOL_ALLOWED_KINDS["codex"]],
+                  "strategy": "fill_first"},
+    }
 
 class TooManySubagentProfilesError(ValueError):
     """More than one Profile claimed `forced_for_subagents`."""
@@ -746,10 +782,34 @@ def save_pool(pool: Pool) -> None:
             + ", ".join(p.name for p in forced))
     _refuse_to_write_the_users_real_config()
     ensure_app_dir()
+    if pool.settings.rotation_pools is None:
+        pool.settings.rotation_pools = _migrate_rotation_pools(pool.profiles, legacy=False)
+    # Multiple Pool instances can be loaded before the first migrated save.
+    # The disk state, checked while the caller holds CONFIG_LOCK, is the
+    # authority for whether this config still needs its one-time backup.
+    disk_needs_migration_backup = False
+    if pool.rotation_pools_migrated and CONFIG_FILE.exists():
+        try:
+            on_disk = json.loads(CONFIG_FILE.read_text())
+            disk_needs_migration_backup = "rotation_pools" not in on_disk.get("settings", {})
+        except (OSError, ValueError, TypeError):
+            disk_needs_migration_backup = True
+    if disk_needs_migration_backup:
+        from datetime import datetime, timezone
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        backup = CONFIG_FILE.with_name(f"config.json.bak-pre-rotation-pools-{stamp}")
+        import shutil
+        shutil.copy2(CONFIG_FILE, backup)
+        try:
+            os.chmod(backup, 0o600)
+        except OSError:
+            pass
+        pool.rotation_pools_migrated = False
     payload = {
-        "profiles": [asdict(p) for p in pool.profiles],
+        "profiles": [{k: v for k, v in asdict(p).items() if k not in ("priority", "automatic")} for p in pool.profiles],
         "shared_claude_dir": pool.shared_claude_dir,
-        "settings": asdict(pool.settings),
+        "settings": {k: v for k, v in asdict(pool.settings).items()
+                     if k != "distribute_sessions_default"},
     }
     tmp = CONFIG_FILE.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(payload, indent=2) + "\n")
@@ -763,12 +823,39 @@ def save_pool(pool: Pool) -> None:
 _SETTINGS_FIELDS = {
     "update_mode", "language", "notifications_enabled", "notify_update_available",
     "notify_approaching_threshold", "notify_rotated", "notify_quota_reset", "notify_needs_attention",
-    "distribute_sessions_default", "keep_usage_fresh", "model_parity", "launchers",
+    "keep_usage_fresh", "model_parity", "launchers",
     "eco_tier", "speech_level", "codex_spend_credits", "return_to_preferred",
     "fable_limit_all_profiles", "context_1m",
+    "rotation_pools",
     # "port" is deliberately absent: it is readable but not PATCHable (see
     # validated_settings_changes and Settings.port above).
 }
+
+def _validated_rotation_pools(raw, profiles):
+    if not isinstance(raw, dict):
+        raise ValueError("rotation_pools must be an object keyed by launcher kind")
+    known = {lk.kind for lk in LAUNCHER_KINDS}
+    if set(raw) - known:
+        raise ValueError(f"rotation_pools has unknown tool: {sorted(set(raw)-known)[0]!r}")
+    ids = {p.id: p for p in profiles}
+    result = {}
+    for tool in known:
+        item = raw.get(tool, {"order": [], "strategy": "fill_first"})
+        if not isinstance(item, dict) or set(item) != {"order", "strategy"}:
+            raise ValueError(f"rotation_pools[{tool!r}] must contain order and strategy")
+        order, strategy = item["order"], item["strategy"]
+        if not isinstance(order, list) or any(not isinstance(i, str) for i in order) or len(order) != len(set(order)):
+            raise ValueError(f"rotation_pools[{tool!r}].order must contain unique profile ids")
+        if strategy not in ROTATION_STRATEGIES:
+            raise ValueError(f"rotation_pools[{tool!r}].strategy must be fill_first or rotate")
+        for pid in order:
+            p = ids.get(pid)
+            if p is None:
+                raise ValueError(f"rotation_pools[{tool!r}] references unknown profile {pid!r}")
+            if p.kind not in ROTATION_POOL_ALLOWED_KINDS[tool]:
+                raise ValueError(f"Profile {p.name!r} kind {p.kind!r} is not allowed in {tool} pool")
+        result[tool] = {"order": list(order), "strategy": strategy}
+    return result
 
 
 def _validated_launchers(raw) -> dict:
@@ -891,7 +978,7 @@ def _validated_model_parity(raw):
     return cleaned
 
 
-def validated_settings_changes(changes: dict) -> dict:
+def validated_settings_changes(changes: dict, profiles=None) -> dict:
     """Validates a settings payload. Shared by PATCH /api/settings and by
     bundle import, so an imported bundle cannot set something the API would
     have refused."""
@@ -904,6 +991,10 @@ def validated_settings_changes(changes: dict) -> dict:
             "port cannot be changed via PATCH /api/settings — it restarts the daemon, so use "
             "POST /api/settings/port instead."
         )
+    if {"priority", "automatic"} & set(changes):
+        raise ValueError("priority and automatic are retired; change settings.rotation_pools instead")
+    if "distribute_sessions_default" in changes:
+        raise ValueError("distribute_sessions_default is retired; use rotation_pools.claude.strategy instead")
     unknown = set(changes) - _SETTINGS_FIELDS
     if unknown:
         raise ValueError(f"Cannot change settings fields: {sorted(unknown)}")
@@ -928,6 +1019,9 @@ def validated_settings_changes(changes: dict) -> dict:
         changes["model_parity"] = _validated_model_parity(changes["model_parity"])
     if "launchers" in changes:
         changes["launchers"] = _validated_launchers(changes["launchers"])
+    if "rotation_pools" in changes:
+        changes["rotation_pools"] = _validated_rotation_pools(
+            changes["rotation_pools"], profiles if profiles is not None else load_pool().profiles)
     if "language" in changes:
         from . import i18n
 
@@ -937,9 +1031,9 @@ def validated_settings_changes(changes: dict) -> dict:
 
 
 def update_settings(**changes) -> Settings:
-    changes = validated_settings_changes(changes)
     with CONFIG_LOCK:
         pool = load_pool()
+        changes = validated_settings_changes(changes, pool.profiles)
         pool.settings = replace(pool.settings, **changes)
         save_pool(pool)
         return pool.settings

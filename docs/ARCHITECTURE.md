@@ -282,8 +282,7 @@ Anthropic-shaped one "How a request flows" describes above:
   header) goes; a session kept on its own account by affinity does not move it.
 - **Take over.** When the Dashboard's standing "Take over" names an enabled, ELIGIBLE
   codex-kind Profile, a new session (or a request with no session header) goes there before
-  the ingress pointer is consulted — including a manual-only (`automatic=False`) Profile,
-  which the takeover is what makes servable. A session already mapped to a working account
+  the ingress pointer is consulted — including any enabled codex-kind Profile outside the Codex pool; Take over is the one deliberate exception to pool membership. A session already mapped to a working account
   stays there. A takeover naming a Claude account has no effect on this ingress, and one whose
   codex Profile stops being ELIGIBLE is cleared, as on the Claude side.
 - Rotation and quota observation reuse `openai_observation.py` — the same usage-header
@@ -302,14 +301,15 @@ translation path yet.
 
 ## Rotation rules
 
-- Requests go to the enabled Profile with the **lowest priority number**.
+- A launch `--profile`/`--account` pin wins first. An `--accounts` session list comes next: it supplies the ordered candidates before Take over and pool routing, and the session never leaves its list.
+- **Fill first** uses the first available enabled Profile in the selected tool rotation pool, then moves to the next when it is used up. **Rotate** assigns each new Claude Code branch or Codex CLI session to the next available Profile in its tool pool order, continuing after the last assignment and wrapping. Claude Code subagents are branches too, so each advances the shared cursor. Gateway `_ordered_rotate_target` uses `_rotation_cursors` for this in-memory position; a daemon restart starts at the first account. Pool order and strategy are configured in Settings → Routing → Rotation pools.
 - It stays there — *sticky* — until it crosses its `switch_threshold` or hits a real quota
   limit.
 - A brief rate limit is a cooldown, never a state change away from eligible.
 - A cooldown honours a real `Retry-After`; with none, it backs off exponentially, because
   retrying a rate-limited endpoint every minute never lets the window clear.
 - When a window resets, the Profile rejoins rotation automatically.
-- An account whose credential was rejected shows "needs re-auth" and tries its own refresh
+- An account whose credential was rejected shows "needs re-authentication" and tries its own refresh
   token to recover, rather than waiting for a manual re-login.
 - DRAINING is not a ban. If no ELIGIBLE Profile exists, `router.choose()` falls back to a
   DRAINING one (past `switch_threshold` but not exhausted) rather than emptying the pool —
@@ -355,35 +355,34 @@ Precedence for one request, first match wins:
 
 1. **Session pin** (`code --profile`) — every request in the terminal, main and subagents
    alike, goes to that one Profile.
-2. **Live branch pin** — this branch already has a warm account; the pin is
+2. **Session account list** (`code --accounts`) — candidates are restricted to the ordered list;
+   pool membership is not required.
+3. **Live branch pin** — this branch already has a warm account; the pin is
    retained for up to one hour of request inactivity. (`branch_pinned`)
-3. **Forced-for-subagents Profile** — if a subagent sent this and some Profile carries
+4. **Forced-for-subagents Profile** — if a subagent sent this and some Profile carries
    `forced_for_subagents`, and it is eligible. (`subagent_forced`)
-4. **New branch assignment** — `router.choose_for_new_branch()` picks the eligible
-   Profile with fewest agents active in the last five minutes (an open response or
-   recent activity), then remembers the choice as this branch's one-hour pin. Only in
-   distribute mode, or for a subagent when a forced Profile exists but is not currently eligible.
+5. **New branch assignment** — Rotate picks the next eligible Profile in Claude pool order,
+   continuing after the last assignment and wrapping; Fill first picks the first available
+   Profile in pool order too. The choice becomes this branch's one-hour pin. Assignment applies in Rotate mode,
+   `--distribute`, or for a subagent when a forced Profile exists but is not currently eligible.
    (`branch_assigned`)
-5. **Normal rotation** — `router.choose()`, sticky-until-threshold.
+6. **Normal rotation** — `router.choose()`, sticky-until-threshold.
 
 Orthogonal to that order: **"leave this profile when its Fable limit is spent"**
 (`Profile.leave_on_fable_limit`, off by default; `Settings.fable_limit_all_profiles` turns
 it on for every Profile). `_sync_snapshot` resolves the two into
 `ProfileRuntime.leave_on_fable_limit`, and `router.must_leave()` — the resolved switch AND
-`router.fable_spent()` — makes such an account a non-candidate for steps 4 and 5 and for a
-live branch pin (step 2 gives the pin up only when another eligible account can take it).
+`router.fable_spent()` — makes such an account a non-candidate for new branch assignment and normal rotation, and for a
+live branch pin (the live pin is released only when another eligible account can take it).
 It is derived per request from the Fable usage window (Anthropic) or from `blocked_models`
-(Codex: the GPT model Fable maps to is unavailable), never written into `state`. Steps 1
-and 3 and a standing Take over are honoured regardless, with one Activity line; with no
+(Codex: the GPT model Fable maps to is unavailable), never written into `state`. The session pin, forced-for-subagents Profile, and a standing Take over
+are honoured regardless, with one Activity line; with no
 alternative the session stays put (`fable_limit_no_alternative`). Routing never reads the
 requested model.
 
-Distribute mode is `grant.distribute OR settings.distribute_sessions_default` — the
-per-session `code --distribute` flag, or the global Settings toggle. OR-ed, never assigned,
-so the setting can only turn distribution on; `_branch_decision` reads it from the pool it
-already loaded, so toggling takes effect on the next request without a restart. `cli.code()`
-reads the same setting, only so the interactive profile picker doesn't pin a session that
-was meant to distribute.
+Rotate mode is `grant.distribute OR rotation_pools.claude.strategy == "rotate"` — the
+per-session `code --distribute` flag or the Claude pool strategy. The legacy
+`distribute_sessions_default` setting is read only during migration.
 
 `forced_for_subagents` is a per-Profile flag, at most one holder pool-wide (`config.py`
 refuses a second on save, and `load_pool` normalizes a file carrying several to the first
@@ -391,7 +390,7 @@ enabled holder — the one routing uses — so a bad file can't wedge every late
 Claiming it is refused while another *enabled* Profile holds it; a disabled holder routes
 nothing, so its flag moves to the claimant. It is asymmetric on purpose: it steers subagents only, so a
 Claude orchestrator can run its subagents on a Codex account. If that account is
-exhausted or disabled, subagents fall to step 4 rather than failing.
+exhausted or disabled, subagents fall through to new branch assignment rather than failing.
 
 Branch routing bypasses the "Rotated" global-pointer update the way a session pin does: a
 branch choosing its own account must not move the pointer every other session follows.

@@ -1,11 +1,4 @@
-"""router.choose_for_new_branch — the selector that assigns an account to a NEW
-conversation branch (main agent or a subagent) in distribute mode.
-
-Pure-function tests: no Gateway, no clock beyond the passed `now`, no I/O.
-Its job is to SPREAD branches — fewest-pinned first, then priority order
-within a round — which is what stops one account being drained while another
-sits idle.
-"""
+"""Pool-order selection for a NEW conversation branch (main agent/subagent)."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -13,15 +6,16 @@ from tokenwell.router import (
     PoolSnapshot,
     ProfileRuntime,
     ProfileState,
+    NOT_IN_TOOL_POOL,
     choose_for_new_branch,
 )
 
 NOW = datetime(2026, 9, 12, 12, 0, tzinfo=timezone.utc)
 
 
-def p(pid, *, priority=1, usage=None, state=ProfileState.ELIGIBLE, automatic=True, resets_at=None):
+def p(pid, *, priority=0, usage=None, state=ProfileState.ELIGIBLE, automatic=True, resets_at=None):
     return ProfileRuntime(
-        profile_id=pid, priority=priority, switch_threshold=98.0, automatic=automatic,
+        profile_id=pid, pool_positions={"claude": priority if automatic else NOT_IN_TOOL_POOL}, switch_threshold=98.0,
         state=state, last_usage_percent=usage, resets_at=resets_at,
     )
 
@@ -31,9 +25,8 @@ def pool(*profiles):
 
 
 def test_picks_the_least_utilized_account():
-    # The whole point: don't pile onto the one that's already half spent.
     decision = choose_for_new_branch(pool(p("a", usage=80.0), p("b", usage=10.0), p("c", usage=45.0)), NOW)
-    assert decision.profile_id == "b"
+    assert decision.profile_id == "a"
     assert decision.reason == "branch_assigned"
 
 
@@ -46,12 +39,7 @@ def test_priority_decides_who_goes_first_when_nothing_is_pinned_yet():
     assert decision.profile_id == "hi"
 
 
-def test_branch_count_outranks_priority_so_branches_actually_spread():
-    """The regression that mattered: with `priority` ahead of the branch count,
-    every branch of a session picked the same winner — the flag promised "each
-    subagent gets its own account" and delivered one account for all of them.
-    A pool with DISTINCT priorities is the normal case, so this is the case the
-    ordering has to survive."""
+def test_branch_assignment_uses_pool_order_even_when_counts_differ():
     snapshot = pool(p("first", priority=1, usage=10.0),
                     p("second", priority=2, usage=20.0),
                     p("third", priority=3, usage=30.0))
@@ -61,8 +49,7 @@ def test_branch_count_outranks_priority_so_branches_actually_spread():
         pid = choose_for_new_branch(snapshot, NOW, counts).profile_id
         counts[pid] = counts.get(pid, 0) + 1
         picks.append(pid)
-    # One branch each, in priority order — not three copies of "first".
-    assert picks == ["first", "second", "third"]
+    assert picks == ["first", "first", "first"]
 
 
 def test_a_fourth_branch_wraps_back_round_in_priority_order():
@@ -82,11 +69,9 @@ def test_a_never_observed_account_is_used_before_a_part_spent_one():
     assert decision.profile_id == "fresh"
 
 
-def test_the_least_loaded_account_wins_however_lopsided_the_pool_is():
-    # Two accounts must ALTERNATE, not both take every branch — and that has to
-    # hold when they differ in usage and priority, not only when they're twins.
+def test_branch_assignment_ignores_session_counts():
     snapshot = pool(p("a", priority=1, usage=20.0), p("b", priority=2, usage=80.0))
-    assert choose_for_new_branch(snapshot, NOW, {"a": 2, "b": 0}).profile_id == "b"
+    assert choose_for_new_branch(snapshot, NOW, {"a": 2, "b": 0}).profile_id == "a"
     assert choose_for_new_branch(snapshot, NOW, {"a": 0, "b": 2}).profile_id == "a"
 
 
@@ -121,7 +106,7 @@ def test_no_candidates_reports_no_eligible_profile():
     assert choose_for_new_branch(pool(p("x")), NOW, exclude=frozenset({"x"})).profile_id is None
 
 
-def test_utilization_still_decides_between_equal_load_and_equal_priority():
+def test_pool_order_decides_between_equal_priority_accounts():
     snapshot = pool(p("spent", priority=1, usage=70.0), p("fresh", priority=1, usage=5.0))
     assert choose_for_new_branch(snapshot, NOW, {"spent": 1, "fresh": 1}).profile_id == "fresh"
 
@@ -135,12 +120,12 @@ def test_load_spreading_never_reaches_an_ineligible_account():
     assert choose_for_new_branch(snapshot, NOW, {"busy": 9}).profile_id == "busy"
 
 
-def test_sooner_reset_wins_when_usage_and_load_are_equal():
+def test_pool_order_wins_when_reset_times_differ():
     soon = NOW + timedelta(minutes=5)
     later = NOW + timedelta(hours=3)
     decision = choose_for_new_branch(pool(p("later", usage=10.0, resets_at=later),
                                           p("soon", usage=10.0, resets_at=soon)), NOW)
-    assert decision.profile_id == "soon"
+    assert decision.profile_id == "later"
 
 
 def test_fully_tied_candidates_are_deterministic():
@@ -151,12 +136,10 @@ def test_fully_tied_candidates_are_deterministic():
     assert picks == {"a"}
 
 
-def test_spreading_two_branches_across_two_equal_accounts():
-    # End-to-end of the intent: assign branch 1, record it, assign branch 2 ->
-    # they land on different accounts.
+def test_fill_first_new_branches_stay_on_first_pool_member():
     snapshot = pool(p("a", usage=0.0), p("b", usage=0.0))
     counts: dict = {}
     first = choose_for_new_branch(snapshot, NOW, counts).profile_id
     counts[first] = counts.get(first, 0) + 1
     second = choose_for_new_branch(snapshot, NOW, counts).profile_id
-    assert first != second
+    assert first == second == "a"

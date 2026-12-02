@@ -39,6 +39,35 @@ import tokenwell.usage_probe as usage_probe
 
 
 @pytest.fixture(autouse=True)
+def legacy_pool_constructor_for_pre_pool_routing_tests(monkeypatch, request):
+    """Keep older routing tests constructing their intended legacy pool.
+
+    Pool constructors in those tests stand in for pre-pool config files. The
+    adapter is intentionally autouse for all test modules that import
+    ``save_pool`` except the three current-format/config migration modules
+    below. New tests of pool routing should set ``rotation_pools`` explicitly
+    or be added to that exclusion list; otherwise their legacy constructor
+    fixtures are migrated to pools before save.
+    """
+    module = request.module
+    if module.__name__.rsplit(".", 1)[-1] in {
+        "test_config", "test_rotation_pools", "test_export_import",
+    }:
+        return
+    original = getattr(module, "save_pool", None)
+    if original is None:
+        return
+
+    def save_legacy_pool(pool):
+        if pool.settings.rotation_pools is None:
+            pool.settings.rotation_pools = config._migrate_rotation_pools(
+                pool.profiles, pool.settings.distribute_sessions_default)
+        return original(pool)
+
+    monkeypatch.setattr(module, "save_pool", save_legacy_pool)
+
+
+@pytest.fixture(autouse=True)
 def no_real_desktop_notifications(monkeypatch):
     """The test suite must never pop a real desktop notification.
 

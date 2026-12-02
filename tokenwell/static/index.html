@@ -261,7 +261,7 @@
   .p-icon.has-tag svg { width: 16px; height: 16px; }
   .p-icon-lg.has-tag { color: var(--tag-ink, var(--text)); background: var(--tag-color); }
   /* An explicit tag color always wins over the provider accent below, the
-     same priority order tag-color has over any kind-based default. */
+     same the tag-color precedence over a kind-based default. */
   .p-icon.kind-codex:not(.has-tag) { color: var(--codex); background: var(--codex-soft); }
   .p-icon-lg.kind-codex:not(.has-tag) { color: var(--codex); background: var(--codex-soft); }
   .p-icon.kind-claude:not(.has-tag) { color: var(--claude); background: var(--claude-soft); }
@@ -269,12 +269,6 @@
   .p-name { font-size: var(--fs-body); font-weight: 700; }
   .p-kind { font-size: var(--fs-micro); color: var(--text-faint); margin-left: 2px; }
   .p-status-word { font-size: var(--fs-micro); font-weight: 700; margin-left: auto; padding: 2px 7px; border-radius: var(--radius); white-space: nowrap; }
-  /* A ranked chip (ascending-bars icon + bare number, no "P" prefix) so it
-     reads as position in a list rather than ticket severity; the tooltip
-     spells out "rotation order". */
-  .p-priority { font-size: var(--fs-micro); color: var(--text-faint); display: inline-flex; align-items: center;
-                 gap: 3px; background: var(--bg-panel-alt); padding: 2px 6px 2px 5px; border-radius: var(--radius); }
-  .p-priority-icon { width: 9px; height: 9px; flex-shrink: 0; }
   .p-disabled-badge { font-size: var(--fs-micro); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
                        color: var(--text-faint); background: var(--bg-panel-alt); padding: 2px 7px; border-radius: var(--radius); margin-left: auto; }
   .mono-num { font-family: var(--font); }
@@ -875,17 +869,15 @@
   .filter-chip.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
 
   .table { background: var(--bg-panel); border: var(--border-width) solid var(--border); border-radius: var(--radius); overflow: hidden; }
-  .table-head { display: grid; grid-template-columns: 30px 1.8fr 1.2fr 1.2fr 110px 76px 90px; gap: 12px; padding: 12px 18px;
+  .table-head { display: grid; grid-template-columns: 1.8fr 1.2fr 1.2fr 110px 90px; gap: 12px; padding: 12px 18px;
                 font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint);
                 border-bottom: var(--border-width) solid var(--border); }
-  .row { display: grid; grid-template-columns: 30px 1.8fr 1.2fr 1.2fr 110px 76px 90px; gap: 12px; align-items: center;
+  .row { display: grid; grid-template-columns: 1.8fr 1.2fr 1.2fr 110px 90px; gap: 12px; align-items: center;
          padding: 14px 18px; border-bottom: var(--border-width) solid var(--border-soft); animation: fade-up 350ms ease-out both;
          border: var(--border-width) solid transparent; }
   .row.has-tag { border-color: var(--tag-color); }
   .row:last-child { border-bottom: none; }
   .row.dim { opacity: 0.55; }
-  .row.drag-over { border: var(--border-width) solid var(--accent); }
-  .row.dragging { opacity: 0.4; }
   .drag-handle { color: var(--text-faint); cursor: grab; display: flex; align-items: center; }
   .drag-handle svg { width: 14px; height: 14px; }
   .row-name-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -937,10 +929,25 @@
                      padding: 5px 10px; border-radius: var(--radius); background: var(--bg-panel-alt); color: var(--text);
                      border: var(--border-width) solid var(--border); cursor: pointer; }
   .threshold-chip svg { width: 10px; height: 10px; color: var(--text-faint); }
-  .priority-cell { display: flex; align-items: center; gap: 6px; font-size: var(--fs-body); font-weight: 700; }
-  .priority-num { width: 22px; height: 22px; border-radius: var(--radius); background: var(--bg-panel-alt); display: flex;
-                  align-items: center; justify-content: center; font-size: 11px; }
   .row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .pool-heading { align-items: center; gap: 12px; }
+  .pool-heading .select-input, .pool-add-wrap .select-input { width: auto; min-width: 120px; max-width: 220px; }
+  .pool-add-wrap { display: flex; justify-content: flex-end; margin: 8px 0; }
+  .pool-members { min-width: 0; }
+  .pool-member { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 0; border-bottom: var(--border-width) solid var(--border); }
+  .pool-member-name { min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-body); font-weight: 600; }
+  .pool-status { flex: 0 0 auto; font-size: var(--fs-micro); }
+  .pool-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  .pool-icon-btn { padding: 3px 7px; min-width: 26px; min-height: 26px; justify-content: center; }
+  .pool-empty { padding: 8px 0; }
+  @media (max-width: 460px) {
+    .pool-member { flex-wrap: wrap; column-gap: 7px; row-gap: 4px; }
+    .pool-member-name { flex: 1 1 calc(100% - 48px); }
+    .pool-member .pool-status { margin-left: 30px; }
+    .pool-actions { margin-left: auto; }
+    .pool-heading .field-text { min-width: 130px; }
+    .pool-heading .select-input, .pool-add-wrap .select-input { min-width: 105px; max-width: 145px; }
+  }
 
   /* ---- file dropzone ---- */
   .dropzone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
@@ -1199,7 +1206,7 @@
   .p-card:hover .p-name, .p-card:hover .p-kind, .p-card:hover .p-foot,
   .p-card:hover .bar-label-row > span, .p-card:hover .bar-usage-tag, .p-card:hover .bar-threshold-tag { color: var(--bg) !important; }
   .p-card:hover .ascii-progress { color: var(--bg) !important; }
-  .p-card:hover :is(.p-status-word, .p-disabled-badge, .plan-badge, .used-now-pill, .credits-pill, .p-priority, .toggle) { background: var(--bg-panel) !important; color: var(--text) !important; }
+  .p-card:hover :is(.p-status-word, .p-disabled-badge, .plan-badge, .used-now-pill, .credits-pill, .toggle) { background: var(--bg-panel) !important; color: var(--text) !important; }
   .status-pill::before, .status-tag.good::before, .status-tag.bad::before, .p-status-word.good::before,
   .p-status-word.bad::before { content: "■ "; color: currentColor; }
   .warn-tag::before, .p-status-word.warn::before, .status-tag.warn::before { content: "▲ "; color: var(--warn); }
@@ -1623,21 +1630,19 @@
         <div class="filter-chip" data-status-filter="enabled" data-i18n="profiles.filter_enabled">Enabled</div>
         <div class="filter-chip" data-status-filter="disabled" data-i18n="profiles.filter_disabled">Disabled</div>
       </div>
-      <div class="select-input" id="profileSortSelect" data-value="priority">
-        <span class="select-notch" data-i18n="profiles.sort_priority">Priority</span>
-        <span class="select-value" data-i18n="profiles.sort_priority">Priority</span>
+      <div class="select-input" id="profileSortSelect" data-value="name">
+        <span class="select-notch" data-i18n="profiles.sort_name">Name</span>
+        <span class="select-value" data-i18n="profiles.sort_name">Name</span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
       </div>
     </div>
 
     <div class="table">
       <div class="table-head">
-        <span></span>
         <span data-i18n="profiles.col_profile">Profile</span>
         <span data-i18n="profiles.col_usage_1">5h / Tokens</span>
         <span data-i18n="profiles.col_usage_2">7d / Cost</span>
         <span data-i18n="modal.add_profile.threshold_label">Switch threshold</span>
-        <span data-i18n="modal.add_profile.priority_label">Priority</span>
         <span></span>
       </div>
       <div id="profilesTableBody"><div class="empty" data-i18n="empty.loading">Loading…</div></div>
@@ -1792,6 +1797,10 @@
       </div>
       <div class="section-body" id="launcherRows"></div>
     </div>
+    <div data-sgroup="routing" class="section" id="rotationPoolsSection">
+      <div class="section-head"><div class="section-title" data-i18n="settings.pools.title">Rotation pools</div><div class="section-sub" data-i18n="settings.pools.sub">Choose accounts and order for each tool</div></div>
+      <div class="section-body" id="rotationPoolCards"></div>
+    </div>
 
     <div data-sgroup="routing" class="section">
       <div class="section-head">
@@ -1801,16 +1810,8 @@
       <div class="section-body">
         <div class="field-row">
           <div class="field-text">
-            <div class="field-title" data-i18n="settings.routing.distribute_label">Balance sessions and subagents across accounts</div>
-            <div class="field-sub" data-i18n="settings.routing.distribute_sub">Each new agent starts on the account with fewest agents active in the last 5 minutes (an open response or recent activity). Same as launching every session with --distribute. Off by default.</div>
-          </div>
-          <div class="toggle off" id="distributeDefaultToggle" data-field="distribute_sessions_default"><div class="toggle-knob"></div></div>
-        </div>
-        <div class="divider"></div>
-        <div class="field-row">
-          <div class="field-text">
-            <div class="field-title" data-i18n="settings.routing.return_label">Go back to your first-choice account when it's free</div>
-            <div class="field-sub" data-i18n="settings.routing.return_sub">After a switch, return to the highest-priority account that can serve — but only once nothing has been sent for ten minutes, so no session is moved mid-task. Off by default.</div>
+            <div class="field-title" data-i18n="settings.routing.return_label">Go back for Claude Code when your first-choice account is free</div>
+            <div class="field-sub" data-i18n="settings.routing.return_sub">After a switch, return Claude Code to the first available account in its pool — but only once nothing has been sent for ten minutes, so no session is moved mid-task. Off by default.</div>
           </div>
           <div class="toggle off" id="returnPreferredToggle" data-field="return_to_preferred"><div class="toggle-knob"></div></div>
         </div>
@@ -1823,17 +1824,17 @@
           <div class="toggle off" id="fableLimitAllToggle" data-field="fable_limit_all_profiles"><div class="toggle-knob"></div></div>
         </div>
         <div class="routing-explainer">
-          <div data-i18n="settings.routing.explainer">A Claude Code session is not one caller: the agent you type at (the "main agent") and every subagent it spawns send their own requests. Normally they all share one account, chosen by rotation. Turn this on and each new agent goes to the account with the fewest agents active in the last 5 minutes (an open response or recent activity), across all your sessions — ties go to your priority order, then to the least-used account. Over time this spreads your usage across accounts instead of draining one first.</div>
-          <div class="routing-when" data-i18n="settings.routing.when">Balancing happens when an agent starts — a new session, or a new subagent. Each branch stays on its account until that account reaches its switch threshold or a usage limit, becomes unavailable, the branch has had no new request for an hour, or a request gets a transient 429 and another account can take the branch. An open response does not reset the hour, so the next request can move the branch while the old response is still open. It spreads by how many agents have been active on each account in the last 5 minutes (an open response or recent activity), not by usage percentage, so usage evens out roughly rather than exactly.</div>
+          <div data-i18n="settings.routing.explainer">Fill first uses the first available account in the tool pool, then the next when it is used up. Rotate assigns each new Claude Code branch (including subagents) or Codex CLI session to the next available account in pool order, continuing after the last assignment and wrapping.</div>
+          <div class="routing-when" data-i18n="settings.routing.when">Existing sessions and branches keep their account while it can serve. A branch moves when its account is used up or unavailable. Rotate wraps through the ordered pool and skips accounts that cannot serve.</div>
           <div class="routing-example">
-            <div class="routing-example-title" data-i18n="settings.routing.example_off_title">Setting OFF (default) — one account at a time</div>
-            <div class="routing-example-body" data-i18n="settings.routing.example_off">Example: you ask Claude Code to audit three services, and it spawns two subagents to read them in parallel. All three — the agent you type at, and both subagents — send their requests to Personal Max. When Personal Max reaches its switch threshold, all three move together to Work Max. This is how Tokenwell has always worked.</div>
+            <div class="routing-example-title" data-i18n="settings.routing.example_off_title">Fill first — stay on first available account</div>
+            <div class="routing-example-body" data-i18n="settings.routing.example_off">With Personal Max first and Work Max second, the main agent and its subagents start on Personal Max. When it is used up, new work moves to Work Max; existing branches stay where they are while their account can serve.</div>
           </div>
           <div class="routing-example">
-            <div class="routing-example-title" data-i18n="settings.routing.example_on_title">Setting ON — agents spread across accounts</div>
-            <div class="routing-example-body" data-i18n="settings.routing.example_on">Example: the same audit, with the setting on. The agent you type at starts on Personal Max, the first subagent on Work Max, the second on Codex — all three at the same time, each on the account with fewest agents active in the last 5 minutes when it started. Each keeps its account while it can serve. A branch moves when its account reaches its switch threshold or a usage limit, becomes unavailable, has had no new request for an hour, or returns a transient 429 and another account can take it. If Work Max reaches its threshold mid-task, only the subagent on Work Max moves; the other two remain unless one of those events affects them.</div>
+            <div class="routing-example-title" data-i18n="settings.routing.example_on_title">Rotate — assign new work in pool order</div>
+            <div class="routing-example-body" data-i18n="settings.routing.example_on">With Personal Max, Work Max, and Codex in that order, four new Claude Code branches or Codex CLI sessions start on Personal Max, Work Max, Codex, then Personal Max again. Each existing branch keeps its account while it can serve.</div>
           </div>
-          <div class="routing-note" data-i18n="settings.routing.note">Still available per session either way: cu code --distribute turns balancing on for one session while this is off. cu code --profile &lt;name&gt; always wins over both and pins the main agent to one account; its subagents go to a profile marked "Forced in subagents" if there is one, held just as strictly — never rerouted (if that profile is disabled, they follow the pin).</div>
+          <div class="routing-note" data-i18n="settings.routing.note">`tokenwell code --distribute` enables Rotate for one session. `tokenwell code --profile <name>` pins that session to one account.</div>
         </div>
       </div>
     </div>
@@ -2348,25 +2349,25 @@
         <div class="cmd-row">
           <div class="code-row">
             <code id="cmd-code">cu code</code>
-            <span class="cmd-optional">[--profile &lt;name&gt; | --distribute] [-- claude args]</span>
+            <span class="cmd-optional">[--profile &lt;name&gt; | --accounts &lt;names&gt; | --distribute] [-- claude args]</span>
             <div class="copy-btn" data-copy-target="cmd-code">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
               <span data-i18n="settings.network.copy">Copy</span>
             </div>
           </div>
-          <div class="field-sub" data-i18n="help.cmd.code">Starts the daemon if it isn't already running, then launches claude routed through your pool. With more than one enabled Profile, prompts you to pick one for this session (or Rotated accounts for the default automatic behavior) — pass --profile &lt;name&gt; to skip the prompt, or run non-interactively for the same default. --distribute instead balances the session across accounts: the main agent and each subagent start on the account with fewest agents active in the last 5 minutes (an open response or recent activity), each branch keeps that account while it can serve, and moves when the account reaches its switch threshold or a usage limit, becomes unavailable, has no new request for an hour, or returns a transient 429 another account can take. Each keeps its own prompt cache warm. Any other extra arguments pass straight through to claude. It also repairs the cu shortcut if an update left it missing. The executable it launches is whatever Settings → Launch commands has for Claude Code. Use --no-launcher-args for scripted, locked-down callers: it launches only that configured executable and drops its configured extra launcher arguments.</div>
+          <div class="field-sub" data-i18n="help.cmd.code">Starts the daemon if needed, then launches claude through the Claude Code rotation pool. With multiple usable pool accounts, an interactive launch offers the normal picker unless the Claude pool strategy is Rotate, which skips the picker. `--profile` pins one account, `--accounts` restricts this session to an ordered list, and `--distribute` uses Rotate for each new branch, including subagents, in saved pool order. Other arguments pass through to claude. Without a pin or `--accounts`, a live check that finds no usable pool account prints per-account reasons and exits 1; if the one-second live-status read fails, launch proceeds and the gateway applies pool rules. A pin or list is checked only for account existence, enabled state, and kind; live usability and cooldown are handled after launch by the gateway.</div>
         </div>
         <div class="divider"></div>
         <div class="cmd-row">
           <div class="code-row">
             <code id="cmd-codex">cu codex</code>
-            <span class="cmd-optional">[--account &lt;name&gt;] [-- codex args]</span>
+            <span class="cmd-optional">[--account &lt;name&gt; | --accounts &lt;names&gt;] [-- codex args]</span>
             <div class="copy-btn" data-copy-target="cmd-codex">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
               <span data-i18n="settings.network.copy">Copy</span>
             </div>
           </div>
-          <div class="field-sub" data-i18n="help.cmd.codex">Starts the daemon if it isn't already running, then launches the real Codex CLI with its model provider pointed at this pool, so its sessions are served by your enabled Codex/ChatGPT accounts — never by a Claude account, and never moving the Claude Code rotation. Needs at least one enabled codex-kind Profile (add one with add-codex-account); with more than one, prompts you to pick one for this session, or pass --account &lt;name&gt; to skip the prompt. It routes with `-c` overrides on the command line only — it never edits ~/.codex/config.toml or anything under CODEX_HOME. --port and --account are read only right after codex, before any other argument: from the first other argument on, everything goes to codex verbatim and in order — including its own -p/--profile, and a --port or --account meant for codex — and a -- right after these options is dropped. The executable it launches is whatever Settings → Launch commands has for Codex. Use --no-launcher-args for scripted, locked-down callers: it launches only that configured executable and drops its configured extra launcher arguments.</div>
+          <div class="field-sub" data-i18n="help.cmd.codex">Starts the daemon if needed, then launches Codex CLI through the Codex CLI rotation pool. Rotate assigns each new Codex CLI session in saved pool order; Fill first uses the first available account. With multiple usable pool accounts, an interactive launch offers the normal picker. `--account` pins one account; `--accounts` restricts this launch to an ordered list. Without a pin or `--accounts`, a live check that finds no usable pool account prints per-account reasons and exits 1; if the one-second live-status read fails, launch proceeds and the gateway applies pool rules. A pin or list is checked only for account existence, enabled state, and kind; live usability and cooldown are handled after launch by the gateway. Settings → Routing → Rotation pools manages membership and strategy. It routes with command-line -c overrides and never edits CODEX_HOME. --port, --account, --accounts and -h/--help are read only right after `codex`, before any other argument.</div>
         </div>
         <div class="divider"></div>
         <div class="cmd-row">
@@ -2396,7 +2397,7 @@
     <div class="section">
       <div class="section-head">
         <div class="section-title" data-i18n="help.routing.title">Which account a session uses</div>
-        <div class="section-sub" data-i18n="help.routing.sub">Four ways to decide, in order of precedence</div>
+        <div class="section-sub" data-i18n="help.routing.sub">Six ways to decide, in order of precedence</div>
       </div>
       <div class="section-body">
         <table class="model-map-table">
@@ -2406,28 +2407,32 @@
           </tr></thead>
           <tr>
             <td class="mono">cu code --profile &lt;name&gt;</td>
-            <td data-i18n="help.routing.r_profile">Everything in that terminal — main agent and subagents — goes to that one account. Beats every other rule.</td>
+            <td data-i18n="help.routing.r_profile">The main agent uses this account. Subagents use the enabled Force in subagents account when set; otherwise they use this pinned account. A forced account that cannot serve makes the subagent request fail without rerouting.</td>
           </tr>
           <tr>
             <td data-i18n="help.routing.r_forced_how">Profile menu → "Force in subagents"</td>
-            <td data-i18n="help.routing.r_forced">Every subagent, in every session, goes to that profile; the main agent keeps rotating normally. One profile at a time. If it runs out, subagents spread across the rest — except in a cu code --profile session, where they are held to it and never rerouted.</td>
+            <td data-i18n="help.routing.r_forced">Outside a --profile session, this account is tried for every subagent whether or not it belongs to the Claude Code pool; if it cannot serve, routing can use another pool account. In a --profile session, this enabled account takes precedence for subagents; if it cannot serve, the request fails without rerouting. If no enabled forced account is set, subagents use the pinned account.</td>
+          </tr>
+          <tr>
+            <td class="mono">cu code --accounts &lt;names&gt; / cu codex --accounts &lt;names&gt;</td>
+            <td data-i18n="help.routing.r_accounts">`--accounts` restricts one launch to this ordered list; pool membership is not required. Routing follows the tool strategy within the list and never uses accounts outside it.</td>
           </tr>
           <tr>
             <td class="mono">cu code --distribute</td>
-            <td data-i18n="help.routing.r_distribute">The main agent and each subagent start on the account with fewest agents active in the last 5 minutes (an open response or recent activity), each branch keeps that account while it can serve, and moves when the account reaches its switch threshold or a usage limit, becomes unavailable, has no new request for an hour, or returns a transient 429 another account can take. Each keeps its own prompt cache warm.</td>
+            <td data-i18n="help.routing.r_distribute">`tokenwell code --distribute` uses Rotate for new Claude Code branches in saved pool order; each subagent advances the same cursor. Existing branches keep their account while it can serve.</td>
           </tr>
           <tr>
-            <td data-i18n="help.routing.r_setting_how">Settings → Session routing</td>
-            <td data-i18n="help.routing.r_setting">"Balance sessions and subagents across accounts" makes the line above the default for every session, with no flag. Off by default.</td>
+            <td data-i18n="help.routing.r_setting_how">Settings → Routing → Rotation pools</td>
+            <td data-i18n="help.routing.r_setting">Rotation pools set Fill first or Rotate for each tool. Rotate advances once per new branch (including Claude Code subagents) or Codex CLI session. `--distribute` enables Rotate for one Claude Code session.</td>
           </tr>
           <tr>
             <td data-i18n="help.routing.r_default_how">Nothing set (default)</td>
-            <td data-i18n="help.routing.r_default">Normal rotation: every agent shares the account with the lowest priority number, until it hits its threshold or runs out, then all of them move to the next one.</td>
+            <td data-i18n="help.routing.r_default">Normal routing follows the tool’s pool strategy: Fill first stays on the first available account until it is used up; Rotate assigns each new Claude Code branch (including subagents) or Codex CLI session to the next available account in pool order.</td>
           </tr>
         </table>
         <div class="field-sub" data-i18n="help.routing.context1m_note">Context size: several Claude models hold a million tokens, but Claude Code drops to 200K whenever it is pointed at anything other than Anthropic's own address — including this daemon. For a Claude or Anthropic-API account that caution is unnecessary, so cu code asks for the full window back. On ChatGPT-subscription profiles, ordinary GPT/Codex models are about 272K; only a user-selected 500K GPT-6.1 Sol choice on a ChatGPT-subscription profile budgets past that. API-key profiles use each model's published API window; the per-profile guard line shows the actual budget. An API-key profile for this model uses an assumed 272K window, yielding about 226K estimated input tokens after the guard reserve. Choose either variant in a profile's Model override widget or in a Settings → Models parity Codex cell; neither variant is used unless you choose it there. The daemon sizes every turn before routing it; when no account can hold it, Claude Code is asked to compact. Settings → 1M context window.</div>
         <div class="field-sub" data-i18n="help.routing.model_limit_note">A plan can limit one model on its own weekly clock — you can run out of Fable while the account's own windows still look healthy. Each profile has a switch, "Leave this profile when its Fable limit is spent", off by default. With it on, the moment that account's Fable weekly limit is spent the whole session moves to another account — every model, not just Fable requests — and rotation skips the account until the limit resets or a fresh usage read shows room; it is never marked exhausted. With it off, the account keeps serving and only Fable requests get the provider's limit error. Settings → Session routing → "Switch every profile when its Fable limit is spent" turns it on for every profile at once. ChatGPT accounts are covered through the model mapping: OpenAI only reports whether a model is usable, so a ChatGPT account counts as spent when the GPT model Fable maps to is unavailable. A --profile pin and Take over are honoured regardless, with one Activity line saying the limit is spent; a pinned branch moves for good once another account can take it, and if no account can, the session stays put and you get the provider's own error. A ChatGPT account that has bought credits can be set to keep serving past that spent point instead of rotating away — Settings → ChatGPT credits, off by default since it then bills per request.</div>
-        <div class="field-sub" data-i18n="help.routing.return_note">After a switch the pool stays on the new account for as long as it works, even once your first-choice account refills — moving back would throw away a warm prompt cache and could move an agent mid-task. Settings → Session routing → "Go back to your first-choice account when it's free" changes that, and only ever acts after ten minutes with nothing sent.</div>
+        <div class="field-sub" data-i18n="help.routing.return_note">After a switch Claude Code stays on the new account for as long as it works, even once the first-choice account refills. Settings → Routing → "Go back for Claude Code when your first-choice account is free" returns Claude Code to pool routing after ten idle minutes. Take over remains active until explicitly ended, replaced, or its account stops being usable.</div>
         <div class="field-sub" data-i18n="help.routing.parity_note">Settings → Models parity maps each Claude model to a Codex model and effort. Any is the base row; add effort overrides for specific requested levels. Follow Claude Code uses the requested level, or the curated default when no effort is sent. Leave as requested keeps Claude-side effort unchanged. Matching uses exact id, then base id, then family; an unmatched model uses a fixed curated fallback and appears on the grid only after you add a row. Effective mapping includes Claude effort clamping or suppression. Per-profile Codex overrides take precedence. Deleting a base row also removes its effort overrides. Only base (Any) rows supply /model picker labels; extra Claude models remain usable by id but may not appear in the picker. First launch without a config and confirmed Reset write Follow rows for the four native tiers, even if the catalogue omits a tier. Legacy absent or empty tables retain concrete curated efforts. Import never seeds Follow defaults: missing, null, {}, or [] parity on a new machine writes concrete curated rows, including profiles-only imports; on an existing config, a missing key or skipped settings preserves the table, while explicit null, {}, or [] writes concrete curated rows. Imported explicit rows keep their configured efforts. The editor allows at most 64 rows.</div>
       </div>
     </div>
@@ -2449,7 +2454,7 @@
             </div>
           </div>
         </div>
-        <div class="field-sub" data-i18n="help.app.takeover">Take over — from here or the HUD — still beats all of it, and holds every request on the account you picked until you release it.</div>
+        <div class="field-sub" data-i18n="help.app.takeover">Take over — from here or the HUD — beats normal routing and holds requests on the account you picked until explicitly ended, replaced by another Take over, or the account stops being usable.</div>
         <div class="divider"></div>
         <div class="field-sub" data-i18n="help.app.sessions">Every request carrying the same id is one branch, and each branch stays on one account while it works — so a batch of workers spreads across your accounts instead of scattering request by request.</div>
         <div class="field-sub" data-i18n="help.app.idle">Need to know whether the pool is busy — to run a batch job only when nobody is working, for instance — read it from the status endpoint. "idle_seconds" is how long since any account last served a request (null when this daemon has served none yet), and "serving_now" lists the accounts with a request open at this instant. Don't use the "Used now" light for this: it deliberately stays on for 15 minutes after the last request so it doesn't flicker between refreshes.</div>
@@ -2597,7 +2602,7 @@
 
         <div class="divider"></div>
         <div class="field-sub" data-i18n="help.desktop.note_signin"><b>Note:</b> third-party mode runs from a separate app profile with its own session, so you may be asked to sign in again. Your normal Claude setup is not affected.</div>
-        <div class="field-sub" data-i18n="help.desktop.note_profile"><b>Note:</b> enable at least one profile here first, or the app's "Test connection" fails with "No eligible Profile available" — which looks like a configuration error but is not.</div>
+        <div class="field-sub" data-i18n="help.desktop.note_profile">Note: enable at least one account and add it to the Claude Code rotation pool first, or the app’s “Test connection” fails with “No account in the Claude Code rotation pool can serve right now”.</div>
         <div class="field-sub" data-i18n="help.desktop.note_revert">To undo everything and put the app back as it was, run <span class="mono">cu desktop --revert</span>.</div>
       </div>
     </div>
@@ -2608,8 +2613,8 @@
         <div class="section-sub" data-i18n="help.exhausted.sub">What your client is told, and what gets logged</div>
       </div>
       <div class="section-body">
-        <div class="field-sub" data-i18n="help.exhausted.body">When every enabled account has used up its window, requests are answered with 503 and the message "Tokenwell — all profiles are out of capacity", along with the time the first window reopens and a Retry-After header for clients that honour one. It is said once per outage — a single Activity line and a single notification, however many requests are rejected meanwhile — and Activity records "Capacity is back" when an account can serve again.</div>
-        <div class="field-sub" data-i18n="help.exhausted.difference">A pool whose accounts are all disabled or need re-authentication reports "No eligible Profile is available" instead: that is a configuration problem, not a quota one, and the two are never reported as the same thing.</div>
+        <div class="field-sub" data-i18n="help.exhausted.body">When every account in the selected tool rotation pool is used up, requests are refused with the pool name, soonest reset time, and a Retry-After header when known. Accounts outside that pool are not used automatically.</div>
+        <div class="field-sub" data-i18n="help.exhausted.difference">An empty or unusable pool reports “No account in the Claude Code rotation pool can serve right now” or “No account in the Codex CLI rotation pool can serve right now” and explains which enabled accounts are outside the pool, disabled, or need re-authentication.</div>
       </div>
     </div>
 
@@ -2618,7 +2623,7 @@
         <div class="section-title" data-i18n="help.more.title">Where everything else happens</div>
       </div>
       <div class="section-body">
-        <div class="field-sub" data-i18n="help.more.body">Adding and removing Profiles, thresholds, priority, budget caps, Export/Import, notifications, the launch command for each CLI, and the port this dashboard listens on are all managed right here in the Dashboard — not on the command line. The commands above are only for the daemon's own lifecycle.</div>
+        <div class="field-sub" data-i18n="help.more.body">Adding and removing Profiles, thresholds, Rotation pools, budget caps, Export/Import, notifications, the launch command for each CLI, and the port this dashboard listens on are all managed right here in the Dashboard — not on the command line. In Settings → Routing → Rotation pools, order accounts per tool and choose Fill first or Rotate. Take over is per tool. `tokenwell code --accounts` and `tokenwell codex --accounts` select accounts for one launch. The commands above are only for the daemon's own lifecycle.</div>
       </div>
     </div>
 
@@ -2648,7 +2653,7 @@
         <div class="section-sub" data-i18n="help.widget.sub">macOS only, English only</div>
       </div>
       <div class="section-body">
-        <div class="field-sub" data-i18n="help.widget.body">A floating dock showing every account as a circle with two usage rings: the 5-hour window outside, the weekly one inside (blue, red from 90%). The number under it names its window (5h or w); an account that needs re-auth says Reauth in red. The logo takes the account's colour from the Profiles page. An API-key account shows its estimated total cost instead, with its token cap as the ring when it has one. On macOS it installs with Tokenwell and starts with you — there is nothing to build. It also adds a menu bar item showing the first account within its 15-minute recent-use grace, or the rotation pointer when none is recent; the detail card shows the five-minute "N active (open or last 5 min)" line for agents and sessions routed through branch pinning (Claude Code agents, or apps sending a session id), and Codex CLI sessions are not counted. Drag it anywhere — near a screen edge it pulls onto the edge and docks there when you let go, turning to run along it — and hover a profile for its details. Right-click (or Control-click) a profile to take it over, to enable or disable it, or to choose whether its percentage shows the 5-hour or the weekly window — remembered per profile. The cog sets size, orientation, background and transparency. If you close it, reopen it with the button directly above the language selector, or with `cu hud install`; `cu hud remove` takes it away for good. It only ever talks to 127.0.0.1, and the only two things it changes are Take over and enabling or disabling a profile: the same actions as the Dashboard's, sent with the daemon's per-run security token.</div>
+        <div class="field-sub" data-i18n="help.widget.body">A floating dock showing every account as a circle with two usage rings: the 5-hour window outside, the weekly one inside (blue, red from 90%). The number under it names its window (5h or w); an account that needs re-authentication says Reauth in red. The logo takes the account's colour from the Profiles page. An API-key account shows its estimated total cost instead, with its token cap as the ring when it has one. On macOS it installs with Tokenwell and starts with you — there is nothing to build. It also adds a menu bar item showing the first account within its 15-minute recent-use grace, or the rotation pointer when none is recent; the detail card shows the five-minute "N active (open or last 5 min)" line for agents and sessions routed through branch pinning (Claude Code agents, or apps sending a session id), and Codex CLI sessions are not counted. Drag it anywhere — near a screen edge it pulls onto the edge and docks there when you let go, turning to run along it — and hover a profile for its details. Right-click (or Control-click) a profile to take it over, to enable or disable it, or to choose whether its percentage shows the 5-hour or the weekly window — remembered per profile. The cog sets size, orientation, background and transparency. If you close it, reopen it with the button directly above the language selector, or with `cu hud install`; `cu hud remove` takes it away for good. It only ever talks to 127.0.0.1, and the only two things it changes are Take over and enabling or disabling a profile: the same actions as the Dashboard's, sent with the daemon's per-run security token.</div>
       </div>
     </div>
 
@@ -2752,7 +2757,7 @@
               </div>
             </div>
             <div class="field-sub" data-i18n="modal.add_profile.codex_pane_desc">Run this in a terminal — it opens your browser, logs into a ChatGPT/Codex account through an isolated session, and adds it as a Profile here automatically. Never affects any account already signed into `codex` on this machine, so it's safe to run again for each additional account.</div>
-            <div class="field-sub" data-i18n="modal.add_profile.codex_pane_note">Priority, switch threshold, and the model/reasoning-effort overrides can be tuned afterward from this profile's Edit menu.</div>
+            <div class="field-sub" data-i18n="modal.add_profile.codex_pane_note">Pool order, switch threshold, and the model/reasoning-effort overrides can be changed afterward in Settings → Routing → Rotation pools and this profile's Edit menu.</div>
           </div>
         </div>
       </div>
@@ -2865,26 +2870,12 @@
                 <div class="field-label" data-i18n="modal.detail.token_threshold_label">Token budget</div>
                 <input class="text-input mono" id="f_token_threshold" type="number" min="0" step="1000" data-i18n-placeholder="modal.detail.token_threshold_placeholder" placeholder="No limit">
               </div>
-              <div class="field-group">
-                <div class="field-label" data-i18n="modal.add_profile.priority_label">Priority</div>
-                <div class="stepper">
-                  <div class="stepper-btn" data-step="f_priority" data-delta="-1">–</div>
-                  <div class="stepper-val"><span id="f_priority_val">1</span></div>
-                  <div class="stepper-btn" data-step="f_priority" data-delta="1">+</div>
-                </div>
-              </div>
               <div class="field-group" id="f_budget_wrap" style="display:none;">
                 <div class="field-label" data-i18n="modal.add_profile.budget_label">Monthly budget cap</div>
                 <input class="text-input mono" id="f_budget" placeholder="$50.00">
               </div>
             </div>
-            <div class="toggle-row">
-              <div class="toggle-row-text">
-                <div class="toggle-row-title" data-i18n="modal.add_profile.automatic_label">Eligible for automatic rotation</div>
-                <div class="toggle-row-sub" data-i18n="modal.add_profile.automatic_sub">Off = only reachable by a manual switch, never picked automatically</div>
-              </div>
-              <div class="toggle" id="f_automatic_toggle"><div class="toggle-knob"></div></div>
-            </div>
+            <div class="field-sub" data-i18n="settings.pools.add_after">Will be added to the end of its tool's rotation pool.</div><button class="btn" id="fPoolsLink" data-i18n="settings.pools.manage">Manage pools</button>
             <div class="toggle-row">
               <div class="toggle-row-text">
                 <div class="toggle-row-title" data-i18n="modal.add_profile.forced_subagents_label">Always use this profile for subagents</div>
@@ -2894,7 +2885,7 @@
             </div>
             <div class="forced-subagents-warning" id="f_forced_subagents_warning" hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>
-              <div data-i18n="modal.add_profile.forced_subagents_warning">Heads up: every subagent in every Claude Code session will be routed to this profile, ignoring priority and rotation. Your main agent keeps rotating normally — that's the point (a Claude orchestrator with GPT subagents, for example). If this profile runs out or becomes unavailable, subagents fall back to alternating across your other accounts. Only one profile can hold this, and you can turn it off any time.</div>
+              <div data-i18n="modal.add_profile.forced_subagents_warning">Heads up: every subagent in every Claude Code session will be routed to this profile, overriding the Claude Code pool. The main agent continues using its pool. If this profile runs out or becomes unavailable, subagents fall back to other available Claude Code pool accounts. Only one profile can hold this, and you can turn it off any time.</div>
             </div>
             <div class="toggle-row" id="f_leave_fable_wrap">
               <div class="toggle-row-text">
@@ -3199,24 +3190,7 @@
         </div>
         <input class="text-input" id="pd_token_threshold_input" type="number" min="0" step="1000" style="max-width:140px;text-align:right;" data-i18n-placeholder="modal.detail.token_threshold_placeholder" placeholder="No limit">
       </div>
-      <div class="field-row">
-        <div class="field-text">
-          <div class="field-title" data-i18n="modal.add_profile.priority_label">Priority</div>
-          <div class="field-sub" data-i18n="modal.detail.priority_sub">Lower number is preferred when multiple profiles are eligible</div>
-        </div>
-        <div class="stepper">
-          <div class="stepper-btn" data-pd-step="priority" data-delta="-1">–</div>
-          <div class="stepper-val"><span id="pd_priority_val">1</span></div>
-          <div class="stepper-btn" data-pd-step="priority" data-delta="1">+</div>
-        </div>
-      </div>
-      <div class="field-row">
-        <div class="field-text">
-          <div class="field-title" data-i18n="modal.add_profile.automatic_label">Eligible for automatic rotation</div>
-          <div class="field-sub" id="pd_automatic_sub"></div>
-        </div>
-        <div class="toggle" id="pd_automatic_toggle"><div class="toggle-knob"></div></div>
-      </div>
+      <div class="field-row" id="pdPoolMembership"><div class="field-text"><div class="field-title" data-i18n="settings.pools.membership">Rotation pool membership</div><div class="field-sub" id="pdPoolChips"></div><button class="btn" id="pdPoolsLink" data-i18n="settings.pools.manage">Manage pools</button></div></div>
       <div class="field-row">
         <div class="field-text">
           <div class="field-title" data-i18n="modal.add_profile.forced_subagents_label">Always use this profile for subagents</div>
@@ -3226,7 +3200,7 @@
       </div>
       <div class="forced-subagents-warning" id="pd_forced_subagents_warning" hidden>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>
-        <div data-i18n="modal.add_profile.forced_subagents_warning">Heads up: every subagent in every Claude Code session will be routed to this profile, ignoring priority and rotation. Your main agent keeps rotating normally — that's the point (a Claude orchestrator with GPT subagents, for example). If this profile runs out or becomes unavailable, subagents fall back to alternating across your other accounts. Only one profile can hold this, and you can turn it off any time.</div>
+        <div data-i18n="modal.add_profile.forced_subagents_warning">Heads up: every subagent in every Claude Code session will be routed to this profile, overriding the Claude Code pool. The main agent continues using its pool. If this profile runs out or becomes unavailable, subagents fall back to other available Claude Code pool accounts. Only one profile can hold this, and you can turn it off any time.</div>
       </div>
       <div class="field-row" id="pd_leave_fable_row">
         <div class="field-text">

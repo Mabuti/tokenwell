@@ -628,10 +628,7 @@ def create_profile(
     auth_mode: str = "api_key",
     priority: Optional[int] = None,
     switch_threshold: float = 98.0,
-    # Defaults to True because no add-profile flow exposes a way to turn it
-    # on, so a False default would leave a new Profile permanently invisible
-    # to Rotation. Pass False only for a deliberate manual-pin-only account.
-    automatic: bool = True,
+    automatic: bool = False,  # Legacy import input only; pool membership is authoritative.
     default_model: Optional[str] = None,
     force_model: Optional[str] = None,
     monthly_budget_cap: Optional[float] = None,
@@ -655,8 +652,7 @@ def create_profile(
     _validate(name, kind, base_url, auth_mode, tag_color)
     codex_reasoning_effort = upgrade_reasoning_effort(codex_reasoning_effort)
     # Same reachable-from-HTTP surface as update_profile: POST /api/profiles
-    # hands this a decoded JSON body. `priority` is excluded because None is
-    # legitimate here and means "compute the next free slot" just below.
+    # hands this a decoded JSON body. Pool order is assigned below by tool.
     _validate_field_types(
         switch_threshold=switch_threshold, token_threshold=token_threshold,
         monthly_budget_cap=monthly_budget_cap, automatic=automatic,
@@ -671,12 +667,7 @@ def create_profile(
     if not credential or len(credential.strip()) < 8:
         raise ValidationError("Credential looks too short — paste the complete token/key.")
     if priority is None:
-        # Slot a new Profile in after the existing ones. Without this, a
-        # caller that computes no priority would tie with whatever already
-        # held the top slot. The Dashboard's Add-Profile form computes the
-        # same next-free-slot value client-side.
-        existing = load_pool().profiles
-        priority = max((p.priority for p in existing), default=0) + 1
+        priority = 1  # legacy migration/import input; never used for pool order
     if kind == "oauth" and not account_uuid:
         raise ValidationError(
             "OAuth profiles need account_uuid — it's what lets the proxy rewrite "
@@ -744,6 +735,8 @@ def create_profile(
                 secret_store.delete_token(profile.id)
                 raise
         pool.profiles.append(profile)
+        target_pool = "codex" if profile.kind == "codex" else "claude"
+        pool.settings.rotation_pools[target_pool]["order"].append(profile.id)
         try:
             save_pool(pool)
         except Exception as exc:
@@ -904,7 +897,7 @@ def _record_released_forced_subagents(released: list[Profile], claimant: Profile
 
 def update_profile(profile_id: str, **changes) -> Profile:
     allowed = {
-        "name", "priority", "switch_threshold", "enabled", "automatic",
+        "name", "switch_threshold", "enabled",
         "default_model", "force_model", "monthly_budget_cap", "token_threshold", "tag_color", "base_url", "auth_mode", "plan",
         # account_uuid alongside org_uuid/organization_type: needed so
         # cli.reauth() can backfill identity onto a target Profile whose
@@ -917,6 +910,8 @@ def update_profile(profile_id: str, **changes) -> Profile:
         "claude_config_dir", "codex_home", "codex_model", "codex_reasoning_effort", "codex_user_id",
         "forced_for_subagents", "leave_on_fable_limit",
     }
+    if {"priority", "automatic"} & set(changes):
+        raise ValidationError("priority and automatic are retired; change settings.rotation_pools instead")
     unknown = set(changes) - allowed
     if unknown:
         raise ValidationError(f"Cannot change fields: {sorted(unknown)}")
@@ -968,8 +963,9 @@ def delete_profile(profile_id: str) -> None:
         existing = pool.get(profile_id)
         if existing is None:
             raise ProfileRepositoryError(f"No profile with id {profile_id!r}.")
-        pool.profiles = _renumber_priorities_sequentially(
-            [p for p in pool.profiles if p.id != profile_id])
+        pool.profiles = [p for p in pool.profiles if p.id != profile_id]
+        for item in pool.settings.rotation_pools.values():
+            item["order"] = [pid for pid in item["order"] if pid != profile_id]
         save_pool(pool)
     # Credential deleted last: if the process dies right after save_pool,
     # an orphaned Keychain entry is harmless, whereas a config row

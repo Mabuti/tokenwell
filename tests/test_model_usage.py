@@ -62,7 +62,7 @@ def test_the_anthropic_read_carries_model_windows_beside_its_headers(monkeypatch
 # ---- the router keeps them across real traffic ------------------------------
 
 def _rt(**kw):
-    return ProfileRuntime(profile_id="a", priority=1, switch_threshold=98, automatic=True, **kw)
+    return ProfileRuntime(profile_id="a", pool_positions={"claude": 0}, switch_threshold=98, **kw)
 
 
 def test_a_real_response_never_erases_the_windows_a_usage_read_found():

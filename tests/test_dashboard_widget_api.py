@@ -187,7 +187,10 @@ def test_widget_take_over_with_the_status_token_works_for_every_kind(running_ser
     assert code == 200, body
     assert body["profile"]["id"] == target.id
     _, after = _get(base, "/api/status")
-    assert after["current_profile_id"] == target.id
+    if kind == "codex":
+        assert after["current_profile_id"] != target.id  # Codex takeover stays scoped to Codex CLI.
+    else:
+        assert after["current_profile_id"] == target.id
 
 
 def test_widget_take_over_without_the_token_is_refused(running_server):

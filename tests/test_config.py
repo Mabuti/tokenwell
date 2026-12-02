@@ -24,7 +24,7 @@ def test_profile_defaults():
     assert p.kind == "oauth"
     assert p.switch_threshold == DEFAULT_SWITCH_THRESHOLD
     assert p.enabled is True
-    assert p.automatic is False
+    assert Settings().rotation_pools is None  # None marks a legacy config awaiting one-time migration.
 
 
 def test_unified_api_kind_has_no_gateway_split():
@@ -55,7 +55,7 @@ def test_save_and_load_pool_roundtrip(tmp_path, monkeypatch):
     pool = Pool(profiles=[
         Profile(id="a", name="Personal Max", kind="oauth", priority=1, switch_threshold=98.0, automatic=True,
                 account_uuid="uuid-a", plan="max"),
-        Profile(id="b", name="Team Gateway", kind="api", base_url="https://gw.example", priority=4,
+        Profile(id="b", name="Team Gateway", kind="api", base_url="https://gw.example", priority=2,
                 monthly_budget_cap=50.0, token_threshold=250000, tag_color="#43C6FF"),
     ])
     save_pool(pool)
@@ -67,8 +67,8 @@ def test_save_and_load_pool_roundtrip(tmp_path, monkeypatch):
     # Full dataclass equality, not spot-checked fields: load_pool() rebuilds
     # Profile field-by-field, so a field added to Profile but not to that
     # reconstruction would silently reset to its default on every load.
-    assert loaded.profiles[0] == pool.profiles[0]
-    assert loaded.profiles[1] == pool.profiles[1]
+    assert loaded.profiles[0] == __import__("dataclasses").replace(pool.profiles[0], automatic=False)
+    assert loaded.profiles[1] == __import__("dataclasses").replace(pool.profiles[1], automatic=False, priority=1)
 
 
 def test_org_uuid_and_organization_type_round_trip_through_save_and_load(tmp_path, monkeypatch):
@@ -84,7 +84,7 @@ def test_org_uuid_and_organization_type_round_trip_through_save_and_load(tmp_pat
     loaded = load_pool()
     assert loaded.profiles[0].org_uuid == "org-a"
     assert loaded.profiles[0].organization_type == "claude_team"
-    assert loaded.profiles[0] == pool.profiles[0]
+    assert loaded.profiles[0] == __import__("dataclasses").replace(pool.profiles[0], automatic=False)
 
 
 def test_profile_without_org_uuid_or_organization_type_loads_with_none_for_both(tmp_path, monkeypatch):
@@ -142,6 +142,18 @@ def test_save_pool_writes_atomically_no_leftover_tmp_file(tmp_path, monkeypatch)
     assert not (tmp_path / "config.json.tmp").exists()
     data = json.loads(cfg_file.read_text())
     assert data["profiles"][0]["id"] == "a"
+
+
+def test_legacy_config_backup_written_once_for_multiple_loaded_pools(tmp_path, monkeypatch):
+    monkeypatch.setattr("tokenwell.config.APP_DIR", tmp_path)
+    cfg_file = tmp_path / "config.json"
+    monkeypatch.setattr("tokenwell.config.CONFIG_FILE", cfg_file)
+    cfg_file.write_text(json.dumps({"profiles": [], "settings": {}}))
+    first = load_pool()
+    second = load_pool()
+    save_pool(first)
+    save_pool(second)
+    assert len(list(tmp_path.glob("config.json.bak-pre-rotation-pools-*"))) == 1
 
 
 def test_a_retired_codex_effort_in_a_saved_config_loads_as_its_equivalent(tmp_path, monkeypatch):

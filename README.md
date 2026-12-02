@@ -104,7 +104,7 @@ Anthropic API keys, your own gateway — and treats them as one continuous suppl
 |  | |
 |---|---|
 | 🔄 | **Seamless rotation** — the handover happens between requests. Your session never breaks, never prompts, never restarts. |
-| <img src="docs/logos/claude.png" height="14" alt=""><img src="docs/logos/openai.png" height="14" alt=""> | **Mixed pools** — Claude subscriptions, ChatGPT/Codex, and API keys side by side, each with its own priority and threshold. |
+| <img src="docs/logos/claude.png" height="14" alt=""><img src="docs/logos/openai.png" height="14" alt=""> | **Mixed pools** — Claude subscriptions, ChatGPT/Codex, and API keys side by side, each with its own rotation pool and threshold. |
 | <img src="docs/logos/openai.png" height="14" alt=""> | **Claude Code, powered by GPT** — a Codex account is translated to and from the Anthropic API shape, with real token-level streaming. Claude Code can't tell. |
 | 🎚️ | **[Models parity](#which-gpt-model-runs-your-claude-model)** — you decide which GPT model and reasoning effort each Claude model maps to, and what it costs your Codex quota. |
 | 🧠 | **[The 1M context window, through the pool](#the-1m-context-window)** — Claude Code normally drops to 200K behind a proxy; `cu code` gets the million back, and a ChatGPT account in the pool is guarded turn by turn instead of costing you the window. |
@@ -384,9 +384,9 @@ your machine is never touched. Run it again for each additional account.
 tokenwell add-codex-account
 ```
 
-Same flow, for a ChatGPT/Codex account. Once added, it joins the same rotation — Claude
-Code keeps speaking the Anthropic API, and requests routed to this account are translated
-to and from OpenAI's transparently, streaming included.
+Same flow, for a ChatGPT/Codex account. Once added, it joins the Codex CLI pool only; it does
+not serve Claude Code unless you add it to the Claude Code pool. Codex CLI requests are routed
+through this account with OpenAI's protocol, streaming included.
 
 Also isolated: your existing `codex` login is left alone.
 
@@ -517,8 +517,8 @@ API keys are added **in the dashboard**, not the CLI — open
 
 That's deliberate. Anything with a form (base URL, auth mode, default model, force model,
 budget cap, token threshold) belongs somewhere you can see and edit it, not behind flags you
-have to remember. The same goes for everything else about an account: priority, thresholds,
-enabling, disabling, and removal are all dashboard-managed.
+have to remember. The same goes for everything else about an account: rotation-pool membership and order,
+thresholds, enabling, disabling, and removal are managed in the dashboard.
 
 Works with Anthropic API keys and any Anthropic-compatible gateway — including a **local
 model server** that speaks the Anthropic Messages API (an MLX server, LM Studio, and others):
@@ -549,15 +549,20 @@ tokenwell code
 ```
 
 Starts the daemon if it isn't running and launches `claude` routed through your pool. With
-more than one account it asks which to use — or pick **Rotated accounts** to let it manage
-itself.
+more than one usable pool account it offers a picker, unless the Claude pool strategy is Rotate,
+which skips the picker and assigns new branches in pool order. The `cu code` picker counts pool
+members plus enabled accounts outside the pool; `cu codex` counts pool members only. If the live
+pool check says no account can serve, the launcher prints per-account reasons and exits 1. If the
+one-second live-status read fails, launch proceeds and the gateway applies pool rules. A `--profile`/`--account` pin and an `--accounts` list are checked before
+launch only for account existence, enabled state, and kind. Live usability and cooldown are
+handled after launch by the gateway. Both override forms can use accounts outside the pool.
 
 > **Tip:** `cu` and `claude-unlimited` already exist as aliases. The new command names are
 > `tokenwell` and `tw`; every command works under all four names (`tw code`, `cu status`, …).
 
 ```bash
 tokenwell code --profile "Personal Max"   # pin this session to one account
-tokenwell code --distribute               # balance agents across accounts
+tokenwell code --distribute               # use Rotate for this session
 tokenwell code --model opus               # any extra args pass through to claude
 ```
 
@@ -565,23 +570,34 @@ The dashboard URL stays in Claude Code's status line while you work.
 
 ### What rotation actually does
 
-1. Requests go to the enabled account with the **lowest priority number**.
-2. It stays on that account — *sticky* — until it crosses its **switch threshold**
-   (default 98%) or hits a real quota limit.
-3. The next account takes over **on the next request**. Your session continues
-   uninterrupted; nothing is lost and nothing is restarted.
-4. When a quota window resets, that account rejoins the rotation automatically.
+In **Settings → Routing → Rotation pools**, choose accounts separately for each tool and drag them into
+priority order. **Fill first** uses the first available account until it is used up, then moves
+to the next. **Rotate** assigns each new branch or Codex CLI session to the next available account in pool order, continuing after the last assignment and wrapping. Claude Code subagents are separate branches, so their assignments advance the same cursor too. Each account stays in
+use until its switch threshold or quota requires a move. A brief rate-limit blip never causes
+a switch. `tokenwell code --accounts <name1,name2>` and `tokenwell codex --accounts
+<name1,name2>` select an explicit comma-separated ordered set for one launch. When a live pool check finds no usable account, the launcher exits 1 unless pinned or using `--accounts`; if the one-second live-status read fails, launch proceeds and the gateway applies pool rules. Take over may select any enabled account of a kind the tool can use, in the pool or not, and is per tool. The automatic idle return does not end Take over.
 
-A brief rate-limit blip never causes a switch — only a real threshold crossing or genuine
-exhaustion does.
+New OAuth and API accounts join the end of the Claude Code pool; new Codex accounts join the
+end of the Codex CLI pool only, and do not serve Claude Code unless added to its pool. An `--accounts` session uses that tool pool's strategy over only its
+own ordered account list.
 
-**Coming back.** Once it has switched, the pool stays on the new account for as long as that
+When every account in a pool is used up, the response says, for example, *Every account in the
+Codex CLI rotation pool is used up. The first one is available again at 14:05.* The response
+includes `Retry-After` with the seconds until the soonest reset when that deadline is known. An
+empty pool names the tool and explains why each enabled account cannot serve. Disabling or re-enabling an account does not change its pool
+membership. Upgrading backs up the existing configuration as
+`config.json.bak-pre-rotation-pools-*` before saving the migration. Every previously automatic
+Codex account is copied into both the Claude Code pool (for Claude Code through the bridge) and
+the Codex CLI pool. Previously automatic OAuth and API accounts enter the Claude Code pool;
+manual accounts enter neither pool. The old distribute setting migrates to Rotate, which assigns
+new branches round-robin in pool order rather than by least-loaded selection; Claude Code
+subagents advance that cursor too, while Codex advances once per new CLI session. Codex starts
+with Fill first.
+
+**Coming back.** Once it has switched, Claude Code stays on the new account for as long as that
 account works — even after your first-choice one refills. That is on purpose: moving back
 throws away a warm prompt cache, and with session pinning it would move agents that are
-mid-task. If you would rather it came back, **Settings → Session routing → "Go back to your
-first-choice account when it's free"** does exactly that, and only while the pool has been
-idle for ten minutes, so no session is ever moved out from under you. **Take over** still
-wins over it, and a pinned branch keeps its own account until that account stops serving it.
+mid-task. If you would rather it came back, **Settings → Routing → "Go back for Claude Code when your first-choice account is free"** does exactly that only after its pool has been idle for ten minutes, so no session is moved mid-task. Take over remains active until explicitly ended, replaced with another Take over, or its account stops being usable. A pinned branch keeps its own account until that account stops serving it.
 
 ### Keeping usage numbers fresh
 
@@ -729,11 +745,8 @@ A Claude Code session isn't one caller: the main agent and every subagent it spa
 their own requests, and Claude Code labels each one. Tokenwell can route them
 separately.
 
-**`code --distribute`** balances the session across your pool. Each new agent — the main
-agent when the session starts, and each subagent when it's spawned — goes to the account
-with the **fewest agents active in the last 5 minutes**, counted across all your sessions
-(ties go to your priority order, then to the least-used account). It keeps that account while
-it can serve, preserving its own prompt cache instead of paying a cache miss on every rotation.
+**Rotate** assigns each new Claude Code branch (including subagents) or Codex CLI session the next available account in saved pool order, continuing after the last assignment and wrapping at the end. Existing branches keep their account while it can serve, preserving its prompt cache. **`code --distribute`** enables Rotate for that Claude Code session.
+The Rotate position lives in daemon memory, so a daemon restart starts again at the first account.
 
 > **Balancing happens when an agent starts.** A branch keeps its account while it can serve. It
 > moves when its account reaches its switch threshold or a usage limit, becomes unavailable
@@ -745,26 +758,24 @@ it can serve, preserving its own prompt cache instead of paying a cache miss on 
 > may move the branch while the response is still open, and that response keeps counting on its
 > original account until it closes. While an old response is still open after a move, both the
 > old and new pins count, so the sum of **Agents: N** can briefly exceed the number of branches.
-> It balances by how many agents have
-> been active on each account in the last 5 minutes, not by usage percentage, so usage
-> evens out roughly over many sessions rather than exactly.
+> Rotate follows the saved pool order, not usage or agent counts.
 
 While agents are spread out, each profile on the dashboard shows how many Claude Code
 main agents and subagents, plus any app session that sends `x-tokenwell-session`,
 were active in the last 5 minutes (**Agents: N**), and every agent moved off an unavailable
 account is logged in Activity. Codex CLI sessions are outside this count.
 
-**Settings → Session routing → "Balance sessions and subagents across accounts"** makes that
-the default for every session, with no flag to remember. **Off by default**, because it changes how your
-accounts are consumed. The flag still works while it's off, and turning it on never
-overrides a `--profile` pin.
+**Settings → Routing → Rotation pools → Rotate** makes ordered rotation the default for each new
+Claude Code branch or Codex CLI session in that tool. `tokenwell code --distribute` enables the same Rotate strategy for one Claude Code
+session. Existing branches keep their assigned account while it can serve.
 
 **Forced in subagents** is a per-account switch — on the Profiles list, in each profile's
 ⋮ menu or its edit modal. Turn it on for one account and every subagent, in every session,
 goes to it — while the main agent keeps rotating normally. That's how you run, say, a
 Claude model as the orchestrator with all its subagents on a Codex/GPT account, or on a
 local model. Only one account can hold it at a time, and if that account is exhausted or
-disabled, subagents fall back to spreading across the pool rather than failing.
+disabled, subagents fall back to available pool members rather than failing. The forced
+account works even when it is not in the Claude Code rotation pool.
 
 It also works **inside a pinned session**: `cu code --profile "Second account"` keeps the main
 agent on that account, and its subagents go to the account marked Forced in subagents. There,
@@ -779,10 +790,11 @@ Which one wins, in order:
 | How | What happens |
 |---|---|
 | `cu code --profile <name>` | That terminal's main agent uses that account, never rotated. Its subagents do too — unless a profile is marked "Force in subagents", in which case they go there, just as strictly. |
+| `cu code --accounts <name1,name2>` | Restricts that launch to this ordered list; existence, enabled state, and kind are checked before launch, while live usability is handled after launch. |
 | "Force in subagents" on a profile | Every subagent goes there; the main agent rotates normally (or stays pinned, with `--profile`). |
-| `cu code --distribute` | Main agent and each subagent start on the account with fewest agents active in the last 5 minutes (an open response or recent activity). Each branch keeps that account while it can serve, and moves when the account reaches its switch threshold or a usage limit, becomes unavailable, has no new request for an hour, or returns a transient 429 another account can take; the pin is retained for up to one hour. |
-| Settings → "Balance sessions and subagents across accounts" | Same as above, for every session, no flag needed. |
-| *nothing set (default)* | Normal rotation — everyone shares one account until it's spent. |
+| `cu code --distribute` | Enables Rotate for that Claude Code session. Each new branch, including subagents, takes the next available account in saved pool order, continuing after the last assignment and wrapping. Existing branches keep their account while it can serve. |
+| Settings → Routing → Rotation pools → Rotate | Applies ordered assignment to each new Claude Code branch (including subagents) or Codex CLI session for the selected tool. |
+| *nothing set (default)* | Normal routing follows the tool's pool strategy: Fill first stays on the first available account; Rotate assigns each new Claude Code branch (including subagents) or Codex CLI session to the next available account in pool order. |
 
 ### Using the Claude desktop app
 
@@ -824,7 +836,7 @@ Three things worth knowing:
 - The app's **own chat still talks to claude.ai** and is not routed through the
   pool. Only Claude Code sessions inside the app are.
 - **Enable at least one account first.** Otherwise the app's "Test connection"
-  fails with *No eligible Profile available*, which looks like a configuration
+  fails with *No account in the Claude Code rotation pool can serve right now*, which looks like a configuration
   error but isn't.
 
 This is the only command that writes outside `~/.tokenwell/` and
@@ -861,7 +873,7 @@ tokenwell codex exec "list the files in this repo"  # codex's own `exec`, unmodi
 With more than one enabled Codex account, it asks which to use, the same way `cu code` does —
 `--account <name-or-id>` skips the prompt.
 
-**`--port`, `--account`, and `-h`/`--help` are cu's own, and only right after `codex`.** They're
+**`--port`, `--account`, `--accounts`, and `-h`/`--help` are cu's own, and only right after `codex`.** They're
 read only in the run of tokens immediately following `codex`, before any other argument — so
 `cu codex -h` or `cu codex --help` shows cu's own help for the `codex` command, not the real
 Codex CLI's; use `cu codex -- --help` to reach Codex's own `--help` instead. From the first
@@ -878,7 +890,7 @@ model_providers.*` overrides on the command line only — it never writes to
 configuration; the overrides last only for that one `codex` process.
 
 **Account choice.** Each Codex session stays on the account that served it until that account
-runs out, needs re-auth, is disabled, or is cooling down. A Codex session never moves Claude
+runs out, needs re-authentication, is disabled, or is cooling down. A Codex session never moves Claude
 Code's own rotation — the two are routed independently, even when they draw from the same
 pool — and a Claude account can never serve a Codex session: only your codex-kind (ChatGPT/
 Codex) accounts do.
@@ -949,8 +961,8 @@ it deliberately stays true for 15 minutes after the last request so the dashboar
 **http://127.0.0.1:4317/** — everything is managed here.
 
 <div align="center">
-<img src="docs/screenshots/profiles.png" alt="Profiles — search, filter, drag to reorder priority, edit thresholds inline">
-<br><em>Profiles — drag to reorder priority, edit thresholds inline, enable or disable in one click</em>
+<img src="docs/screenshots/profiles.png" alt="Profiles — search, filter, edit thresholds inline">
+<br><em>Profiles — edit thresholds inline, enable or disable in one click</em>
 </div>
 
 <br>
@@ -959,7 +971,7 @@ it deliberately stays true for 15 minutes after the last request so the dashboar
   breakdown, per-project attribution, and recent activity. The cards widen to fill the
   window, a fixed right-hand column keeps usage, model split, busiest hours and the activity
   log together, and on a narrow window everything stacks into one column.
-- **Profiles** — the full table: search, filter, sort, drag to reorder priority, and a
+- **Profiles** — the full table: search, filter, sort, and a
   menu to edit, test, disable, or remove.
 - **Stats** — cost and tokens over time, by model, project and account, over ranges
   from today to all time. Also shows which model each request asked for against the one
@@ -1234,7 +1246,7 @@ push access, is honest. That's a deliberate, documented limit.
 ## Command reference
 
 Every command is daemon lifecycle or account authentication. **Everything else — accounts,
-thresholds, priority, budget caps, export/import, launch commands, the listen port — lives
+thresholds, rotation pools, budget caps, export/import, launch commands, the listen port — lives
 in the dashboard.** The same list
 is in the dashboard under **Help**.
 
@@ -1261,10 +1273,10 @@ Every command below also works under the short alias **`cu`** — e.g. `cu code`
 
 | Command | What it's for |
 |---|---|
-| `tokenwell code` | **The one you'll use.** Launches `claude` routed through your pool — or whatever **Settings → Launch commands** has in its place. Also repairs the `cu` shortcut if an update dropped it. |
-| `tokenwell code --profile <name>` | Pin the session to one account instead of rotating. |
-| `tokenwell code --distribute` | Balance the session across accounts — the main agent and each subagent start on the account with fewest agents active in the last 5 minutes (an open response or recent activity), keep that account while it can serve, and move when the account reaches its switch threshold or a usage limit, becomes unavailable, has no new request for an hour, or returns a transient 429 another account can take; the pin is retained for up to one hour. |
-| `tokenwell codex [--port <n>] [--account <name>] [--] [codex args…]` | Launches the real **Codex CLI**, routed through your pool's enabled Codex/ChatGPT accounts — needs at least one (add-codex-account). Routes with `-c` overrides on the command line only; it never edits `~/.codex/config.toml`. A Codex session never moves the Claude Code rotation, and each Codex session stays on the account that served it until that account runs out, needs re-auth or is cooling down. With more than one enabled Codex account, prompts you to pick one — default is rotated accounts, the same as `cu code` — and `--account <name>` skips the prompt. `--port`, `--account` and `-h`/`--help` are read only right after `codex`, before any other argument (use `cu codex -- --help` for Codex's own help): from the first other argument on, everything goes to `codex` verbatim and in order — including Codex's own `-p`/`--profile`, and a `--port` or `--account` meant for Codex (`cu codex exec --port 9` hands `--port 9` to Codex) — and a `--` right after these options is dropped. |
+| `tokenwell code [--profile <name> | --accounts <name1,name2>]` | **The one you'll use.** Launches `claude` through the Claude Code rotation pool. A pin or list is checked for existence, enabled state, and kind; live usability and cooldown are handled after launch by the gateway. The picker is skipped when the Claude pool strategy is Rotate. Without a pin or `--accounts`, a live check that finds no usable pool account exits 1 before launch; if the one-second live-status read fails, launch proceeds and the gateway applies pool rules. |
+| `tokenwell code --profile <name>` | Pin the session to one account instead of rotating; pool usability checks are skipped for pinned launches. |
+| `tokenwell code --distribute` | Enables Rotate for this Claude Code session: each new branch, including subagents, takes the next available account in saved pool order, wrapping after the last assignment. Existing branches keep their account while it can serve. |
+| `tokenwell codex [--port <n>] [--account <name> | --accounts <name1,name2>] [--] [codex args…]` | Launches the real **Codex CLI**, routed through your pool's enabled Codex/ChatGPT accounts — needs at least one (add-codex-account). Routes with `-c` overrides on the command line only; it never edits `~/.codex/config.toml`. A Codex session never moves the Claude Code rotation, and each Codex session stays on the account that served it until that account runs out, needs re-authentication or is cooling down. With more than one Codex pool member, prompts you to pick one; enabled Codex accounts outside that pool do not count toward the picker. `--account <name>` pins one account; `--accounts <name1,name2>` restricts the launch to an ordered comma-separated list. Pins and lists are checked only for account existence, enabled state, and kind; live usability and cooldown are handled after launch by the gateway. Without a pin or `--accounts`, a live check that finds no usable pool account exits 1 before launch and prints enabled accounts and why they cannot serve; if the one-second live-status read fails, launch proceeds and the gateway applies pool rules. `--port`, `--account`, `--accounts` and `-h`/`--help` are read only right after `codex`, before any other argument (use `cu codex -- --help` for Codex's own help): from the first other argument on, everything goes to `codex` verbatim and in order — including Codex's own `-p`/`--profile`, and a `--port` or `--account` meant for Codex (`cu codex exec --port 9` hands `--port 9` to Codex) — and a `--` right after these options is dropped. |
 | `tokenwell desktop` | Route the Claude **desktop app** through your pool, then launch it. `--revert` undoes it. |
 | `tokenwell status` | Reports whether the service manager says the daemon is running and whether it answers the local `/health` probe, including its version and pid when available. |
 | `tokenwell start` | Run the daemon in this terminal (Ctrl-C to stop). `--port` overrides for this run only; otherwise `TOKENWELL_PORT` if set, then the port saved in Settings. |
@@ -1321,11 +1333,12 @@ many requests get rejected in the meantime. When an account comes back, Activity
 
 Nothing to fix if you are simply out of quota — add or enable another account to keep
 working. A pool whose accounts are all *disabled* or *need re-auth* reports the different
-message *No eligible Profile is available*, because that one is a configuration problem.
+message *No account in the Claude Code rotation pool can serve right now*, because that one is
+a configuration problem.
 </details>
 
 <details>
-<summary><b>An account says "needs re-auth"</b></summary>
+<summary><b>An account needs re-authentication</b></summary>
 <br>
 
 The **Reauth** button and command appear on **Overview** cards of Claude OAuth (subscription)
@@ -1391,8 +1404,8 @@ Credential-store checks have three outcomes: available, locked, or unreachable. 
 <summary><b>Rotation isn't happening</b></summary>
 <br>
 
-Check the next account is **enabled**, not already exhausted, and has a higher priority
-number than the current one. The activity log records every rotation and every reason one
+Check Settings → Routing → Rotation pools: the next account must be in the relevant tool pool, enabled,
+and available. The list order determines which account is tried next. The activity log records every rotation and every reason one
 was skipped.
 </details>
 
@@ -1447,12 +1460,13 @@ starting anything, so nothing is launched. Install it from
 </details>
 
 <details>
-<summary><b><code>cu codex</code> says "No enabled Codex/ChatGPT account in the pool"</b></summary>
+<summary><b><code>cu codex</code> says "No account in the Codex CLI rotation pool can serve"</b></summary>
 <br>
 
 `cu codex` only routes through codex-kind Profiles — an Anthropic/Claude account can never
 serve it, enabled or not. Add a Codex/ChatGPT account with `tokenwell add-codex-account`,
-or enable one you already added, in the dashboard.
+or add an existing enabled account to Settings → Routing → Rotation pools → Codex CLI. A new account joins the Codex CLI pool only;
+it does not serve Claude Code unless you add it to that pool.
 </details>
 
 <details>
@@ -1471,9 +1485,9 @@ name or id of an enabled Codex account (the dashboard shows both).
 <summary><b>Every Codex account is out of quota, or briefly rate-limited</b></summary>
 <br>
 
-When every enabled Codex account is out of quota, the Codex CLI gets a **429** (the account's
-own, or a local one once all are marked exhausted), with `Retry-After` when known, and stops —
-it doesn't keep retrying a 429 on its own. Add or enable another Codex account, or wait for the
+When every account in the Codex CLI pool is used up, the gateway refuses the request with **429**
+and `Retry-After` when known. The response names when an account is next available; the Codex CLI
+does not retry a 429 on its own. Add or enable another Codex account, or wait for the
 reset, then run the command again.
 
 If nothing else can take the request and any account it tried was only briefly rate-limited
@@ -1578,10 +1592,6 @@ Adding a language is one file: copy `tokenwell/locales/en.json` and translate it
 
 ## Roadmap
 
-- **Rotation pools** — an ordered pool of accounts per tool (Claude Code, Codex CLI), arranged by
-  drag and drop in Settings, with a per-pool strategy: use the first available account until it is
-  used up, or spread work across the pool in order. A launch can also be limited to chosen accounts.
-  In progress.
 - **Release notes after every update** — on the first launch after an update, a short notice lists
   the models added and retired for each service, and every setting on that machine that was moved to
   a new model because its old model is no longer available (where it was set, old model, new model).

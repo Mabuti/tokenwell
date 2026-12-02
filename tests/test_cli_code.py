@@ -9,6 +9,14 @@ from tokenwell.config import Pool, Profile, Settings, save_pool
 
 @pytest.fixture
 def code_launch_env(monkeypatch, tmp_path):
+    import tokenwell.config as config
+    original_save_pool = save_pool
+    def save_with_claude_pool(pool):
+        if pool.settings.rotation_pools is None:
+            pool.settings.rotation_pools = {"claude": {"order": [p.id for p in pool.profiles if p.kind in {"oauth", "api", "codex"}], "strategy": "fill_first"},
+                                            "codex": {"order": [p.id for p in pool.profiles if p.kind == "codex"], "strategy": "fill_first"}}
+        return original_save_pool(pool)
+    monkeypatch.setattr(__import__(__name__), "save_pool", save_with_claude_pool)
     monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(cli, "_ensure_daemon", lambda port: True)
     monkeypatch.setattr(cli, "_request_models_refresh", lambda *a, **kw: None)
@@ -20,6 +28,7 @@ def code_launch_env(monkeypatch, tmp_path):
     monkeypatch.setattr("tokenwell.config.CONFIG_FILE", tmp_path / "config.json")
     monkeypatch.setattr(cli, "_fetch_session_token",
                         lambda host, port, profile_id, timeout=2.0: f"session-tok-for-{profile_id}")
+    monkeypatch.setattr(cli, "_fetch_placeholder_token", lambda *a, **k: "placeholder-token")
 
     execs = []
     monkeypatch.setattr(cli.os, "execvp", lambda file, args: execs.append((file, args)))
@@ -35,7 +44,9 @@ def code_launch_env(monkeypatch, tmp_path):
 def _configured_claude_pool():
     return Pool(
         profiles=[Profile(id="a", name="Alice", kind="oauth", enabled=True)],
-        settings=Settings(launchers={"claude": "claude --dangerously-skip-permissions"}),
+        settings=Settings(launchers={"claude": "claude --dangerously-skip-permissions"},
+                          rotation_pools={"claude": {"order": ["a"], "strategy": "fill_first"},
+                                          "codex": {"order": [], "strategy": "fill_first"}}),
     )
 
 
@@ -472,3 +483,96 @@ def test_1m_tiers_are_labelled_1m_context_and_haiku_is_not(monkeypatch):
         Profile(id="c", name="Codex", kind="codex", priority=1, automatic=True, enabled=True),
         [], host="127.0.0.1", port=4317, token="tok")
     _assert_prefixes(no_prefix_tiers={"FABLE", "HAIKU"})
+
+
+def test_code_empty_rotation_pool_refuses_with_stable_first_line(code_launch_env, capsys, monkeypatch):
+    save_pool(Pool(profiles=[Profile(id="a", name="Alice", kind="oauth", enabled=True)],
+                   settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
+                                                     "codex": {"order": [], "strategy": "fill_first"}})))
+    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **kw: None)
+    assert cli.code(4317, [], profile_arg=None) == 1
+    assert capsys.readouterr().err.splitlines()[0] == "No account in the Claude Code rotation pool can serve right now:"
+    assert not code_launch_env
+
+
+def test_code_rotation_pool_refusal_is_skipped_when_pinned(code_launch_env, capsys, monkeypatch):
+    save_pool(Pool(profiles=[Profile(id="a", name="Alice", kind="oauth", enabled=True)],
+                   settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
+                                                     "codex": {"order": [], "strategy": "fill_first"}})))
+    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **kw: [{"id": "a", "state": "auth_invalid"}])
+    assert cli.code(4317, [], profile_arg="Alice") == 0
+    assert "No account in" not in capsys.readouterr().err
+
+
+def test_codex_empty_rotation_pool_refuses_with_stable_first_line(code_launch_env, capsys, monkeypatch):
+    save_pool(Pool(profiles=[Profile(id="c", name="ChatGPT", kind="codex", enabled=True)],
+                   settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
+                                                     "codex": {"order": [], "strategy": "fill_first"}})))
+    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **kw: None)
+    assert cli.codex(4317, [], profile_arg=None) == 1
+    assert capsys.readouterr().err.splitlines()[0] == "No account in the Codex CLI rotation pool can serve right now:"
+    assert not code_launch_env
+
+
+def test_codex_rotation_pool_refusal_is_skipped_when_pinned(code_launch_env, capsys, monkeypatch):
+    monkeypatch.setattr(cli.os, "execvpe", lambda file, argv, env: code_launch_env.append((file, argv)))
+    save_pool(Pool(profiles=[Profile(id="c", name="ChatGPT", kind="codex", enabled=True)],
+                   settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
+                                                     "codex": {"order": [], "strategy": "fill_first"}})))
+    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **kw: [{"id": "c", "state": "auth_invalid"}])
+    assert cli.codex(4317, [], profile_arg="ChatGPT") == 0
+    assert "No account in" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("tool", ["claude", "codex"])
+def test_accounts_launch_with_needs_reauth_account_is_allowed(tool, code_launch_env, monkeypatch):
+    kind = "oauth" if tool == "claude" else "codex"
+    save_pool(Pool(profiles=[Profile(id="a", name="Alice", kind=kind, enabled=True)],
+                   settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
+                                                     "codex": {"order": [], "strategy": "fill_first"}})))
+    monkeypatch.setattr(cli.os, "execvpe", lambda file, argv, env: code_launch_env.append((file, argv)))
+    monkeypatch.setattr(cli, "_fetch_accounts_token", lambda *a, **k: "token")
+    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **k: [{"id": "a", "state": "auth_invalid"}])
+    launch = cli.code if tool == "claude" else cli.codex
+    assert launch(4317, [], accounts_arg="Alice") == 0
+    assert code_launch_env
+
+
+@pytest.mark.parametrize("profile", [
+    Profile(id="disabled", name="Disabled", kind="oauth", enabled=False),
+    Profile(id="wrong", name="Wrong", kind="api", enabled=True),
+])
+def test_accounts_launch_rejects_disabled_or_wrong_kind(profile, code_launch_env, capsys):
+    save_pool(Pool(profiles=[profile], settings=Settings(rotation_pools={
+        "claude": {"order": [], "strategy": "fill_first"},
+        "codex": {"order": [], "strategy": "fill_first"}})))
+    launch = cli.codex if profile.kind == "api" else cli.code
+    assert launch(4317, [], accounts_arg=profile.name) == 1
+    assert profile.name in capsys.readouterr().err
+    assert not code_launch_env
+
+
+def test_accounts_wrong_kind_error_names_account_kind_and_launcher():
+    profile = Profile(id="local", name="Local", kind="api", base_url="http://127.0.0.1:1234")
+    _, error = cli._resolve_accounts([profile], "Local", {"codex"}, "--accounts", "codex")
+    assert error == "'Local' is a local model server and cannot serve Codex CLI."
+
+
+@pytest.mark.parametrize("tool", ["claude", "codex"])
+def test_tty_with_unusable_pool_refuses_without_picker(tool, code_launch_env, capsys, monkeypatch):
+    members = [Profile(id="claude", name="Claude", kind="oauth", enabled=True),
+               Profile(id="codex", name="Codex", kind="codex", enabled=True)]
+    save_pool(Pool(profiles=members,
+                   settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
+                                                     "codex": {"order": [], "strategy": "fill_first"}})))
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "_prompt_profile_choice", lambda *a, **k: pytest.fail("empty pool must not prompt"))
+    monkeypatch.setattr(cli.os, "execvpe", lambda file, argv, env: code_launch_env.append((file, argv)))
+    result = cli.code(4317, []) if tool == "claude" else cli.codex(4317, [])
+    assert result == 1
+    err = capsys.readouterr().err
+    label = "Claude Code" if tool == "claude" else "Codex CLI"
+    assert err.splitlines()[0] == f"No account in the {label} rotation pool can serve right now:"
+    assert ("Claude — not in the pool" if tool == "claude" else "Codex — not in the pool") in err
+    assert not code_launch_env

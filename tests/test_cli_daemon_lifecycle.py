@@ -6,7 +6,21 @@ import pytest
 
 import tokenwell.cli as cli
 import tokenwell.daemon_installer as daemon_installer
+from tokenwell.config import Pool, Profile, Settings
 from tokenwell import __version__
+
+
+@pytest.fixture(autouse=True)
+def claude_pool_for_launch_checks(monkeypatch):
+    # These tests exercise daemon/launcher mechanics. Under the pool model a
+    # launch also needs an enabled Claude pool member to pass the preflight.
+    monkeypatch.setattr(cli, "load_pool", lambda: Pool(
+        profiles=[Profile(id="oauth", name="OAuth", kind="oauth")],
+        settings=Settings(rotation_pools={
+            "claude": {"order": ["oauth"], "strategy": "fill_first"},
+            "codex": {"order": [], "strategy": "fill_first"},
+        }),
+    ))
 
 
 def _stub_launch(monkeypatch, sink=None):

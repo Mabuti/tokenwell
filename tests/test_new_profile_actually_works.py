@@ -54,11 +54,13 @@ def test_a_freshly_created_profile_is_immediately_usable(monkeypatch, tmp_path):
     monkeypatch.setattr("tokenwell.activity.ACTIVITY_FILE", tmp_path / "activity.jsonl")
     monkeypatch.setattr("tokenwell.gateway.runtime_state.RUNTIME_STATE_FILE", tmp_path / "runtime_state.json")
 
-    # Exactly what every add-profile flow does: no `automatic=` argument.
+    # Exactly what every add-profile flow does: no legacy eligibility fields.
     profile = profile_repo.create_profile(
         name="Personal Max", kind="oauth", credential="real-looking-token-123", account_uuid="acct-1",
     )
-    assert profile.automatic is True, "a freshly created Profile must default to automatic=True"
+    from tokenwell.config import load_pool
+    assert profile.automatic is False, "legacy automatic flag is not used for new accounts"
+    assert profile.id in load_pool().settings.rotation_pools["claude"]["order"]
 
     gw = Gateway(transport=lambda req: fake_response(200))
     result = gw.handle("POST", "/v1/messages", {}, b"{}")

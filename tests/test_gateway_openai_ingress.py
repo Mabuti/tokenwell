@@ -107,6 +107,15 @@ def _codex_cred(token, account="acct-1"):
 
 @pytest.fixture
 def pool_env(monkeypatch, tmp_path):
+    original_save_pool = save_pool
+    def save_with_test_pools(pool):
+        if pool.settings.rotation_pools is None:
+            pool.settings.rotation_pools = {
+                "claude": {"order": [p.id for p in pool.profiles if p.kind in {"oauth", "api", "codex"}], "strategy": "fill_first"},
+                "codex": {"order": [p.id for p in pool.profiles if p.kind == "codex"], "strategy": "fill_first"},
+            }
+        return original_save_pool(pool)
+    monkeypatch.setattr(__import__(__name__), "save_pool", save_with_test_pools)
     monkeypatch.setattr("tokenwell.activity.APP_DIR", tmp_path)
     monkeypatch.setattr("tokenwell.activity.ACTIVITY_FILE", tmp_path / "activity.jsonl")
     monkeypatch.setattr("tokenwell.gateway.runtime_state.RUNTIME_STATE_FILE", tmp_path / "runtime_state.json")
@@ -242,13 +251,79 @@ def test_request_is_relayed_verbatim_both_ways(pool_env, monkeypatch):
     assert sent_headers["accept-encoding"] == "identity"   # set by the daemon, never the client's
     assert len([k for k in sent["headers"] if k.lower() == "authorization"]) == 1
     assert conn.closed
-
     client = {k.lower(): v for k, v in result.headers.items()}
     assert client["x-codex-primary-used-percent"] == "12"
     assert client["x-codex-plan-type"] == "plus"
     assert client["content-type"] == "text/event-stream"
     for dropped in ("cf-ray", "cf-cache-status", "set-cookie", "server", "alt-svc", "transfer-encoding"):
         assert dropped not in client, dropped
+
+
+def test_accounts_grant_keeps_unlisted_runtime_state_and_list_order(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[_codex("c1"), _codex("c2", priority=2)]))
+    up = Upstream(monkeypatch, {"tok-c2": [_ok()]})
+    gw = Gateway(transport=_no_transport)
+    result = gw.handle("POST", "/v1/responses", dict(CODEX_HEADERS), BODY,
+                       allowed_profile_ids=("c2",))
+    assert result.status == 200
+    assert result.profile_id == "c2"
+    assert set(gw._runtime) == {"c1", "c2"}
+    assert len(up.requests) == 1
+
+
+def test_accounts_codex_request_never_moves_ingress_pointer(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[_codex("c1"), _codex("c2", priority=2)]))
+    up = Upstream(monkeypatch, {"tok-c2": [_ok()]})
+    gw = Gateway(transport=_no_transport)
+    gw._openai_ingress_profile_id = "c1"
+    result = gw.handle("POST", "/v1/responses", dict(CODEX_HEADERS), BODY,
+                       allowed_profile_ids=("c2",), allowed_tool="codex")
+    assert result.status == 200
+    assert result.profile_id == "c2"
+    assert gw._openai_ingress_profile_id == "c1"
+
+
+def test_codex_accounts_failover_keeps_allowlisted_out_of_pool_member(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[_codex("c1"), _codex("c2", priority=2)], settings=Settings(rotation_pools={
+        "claude": {"order": [], "strategy": "fill_first"},
+        "codex": {"order": ["c1"], "strategy": "fill_first"}})))
+    up = Upstream(monkeypatch, {"tok-c1": [_quota_429()], "tok-c2": [_ok()]})
+    gw = Gateway(transport=_no_transport)
+    result = gw.handle("POST", "/v1/responses", dict(CODEX_HEADERS), BODY,
+                       allowed_profile_ids=("c1", "c2"), allowed_tool="codex")
+    assert result.status == 200
+    assert result.profile_id == "c2"
+    assert [request["headers"].get("Authorization") for request in up.requests] == [
+        "Bearer tok-c1", "Bearer tok-c2"]
+
+
+def test_codex_pool_failover_uses_codex_order_when_claude_pool_is_empty(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[_codex("c1"), _codex("c2", priority=2)], settings=Settings(rotation_pools={
+        "claude": {"order": [], "strategy": "fill_first"},
+        "codex": {"order": ["c1", "c2"], "strategy": "fill_first"}})))
+    up = Upstream(monkeypatch, {"tok-c1": [_quota_429()], "tok-c2": [_ok()]})
+    gw = Gateway(transport=_no_transport)
+
+    result = gw.handle("POST", "/v1/responses", dict(CODEX_HEADERS), BODY)
+
+    assert result.status == 200
+    assert result.profile_id == "c2"
+    assert [request["headers"].get("Authorization") for request in up.requests] == [
+        "Bearer tok-c1", "Bearer tok-c2"]
+
+
+def test_codex_accounts_grant_never_selects_a_non_codex_profile(pool_env, monkeypatch):
+    oauth = Profile(id="oauth", name="OAuth", kind="oauth", enabled=True)
+    codex = _codex("codex")
+    save_pool(Pool(profiles=[oauth, codex], settings=Settings(rotation_pools={
+        "claude": {"order": ["oauth"], "strategy": "fill_first"},
+        "codex": {"order": ["codex"], "strategy": "fill_first"}})))
+    up = Upstream(monkeypatch, {"tok-oauth": [_ok()]})
+    gw = Gateway(transport=_no_transport)
+    result = gw.handle("POST", "/v1/responses", dict(CODEX_HEADERS), BODY,
+                       allowed_profile_ids=("oauth",), allowed_tool="codex")
+    assert result.profile_id is None
+    assert not up.requests
 
 
 def test_compact_suffix_routes_to_the_backend_compact_endpoint(pool_env, monkeypatch):
@@ -392,11 +467,28 @@ def test_pinned_codex_profile_that_needs_reauth_is_refused_not_substituted(pool_
     gw.runtime_snapshot()
     assert gw.wait_for_credential_checks()
     gw._runtime["c1"] = gateway_module._replace_runtime(gw._runtime["c1"], state=ProfileState.AUTH_INVALID)
+    gw._runtime["c2"] = gateway_module._replace_runtime(
+        gw._runtime["c2"], state=ProfileState.COOLDOWN, cooldown_until=_in(1))
 
     result = gw.handle("POST", "/v1/responses", dict(CODEX_HEADERS), BODY, forced_profile_id="c1")
 
     _assert_refused_without_attempt(result, up)
     assert "re-authentication" in result.error_detail
+
+
+def test_pinned_disabled_codex_profile_is_not_substituted_by_cooling_account(pool_env, monkeypatch):
+    disabled = _codex("c1")
+    disabled.enabled = False
+    save_pool(Pool(profiles=[disabled, _codex("c2", priority=2)]))
+    up = Upstream(monkeypatch, {"tok-c2": [_ok()]})
+    gw = Gateway(transport=_no_transport)
+    gw.runtime_snapshot()
+    gw._runtime["c2"] = gateway_module._replace_runtime(
+        gw._runtime["c2"], state=ProfileState.COOLDOWN, cooldown_until=_in(1))
+
+    result = gw.handle("POST", "/v1/responses", dict(CODEX_HEADERS), BODY, forced_profile_id="c1")
+
+    _assert_refused_without_attempt(result, up)
 
 
 def test_pinned_codex_profile_out_of_quota_relays_the_real_429(pool_env, monkeypatch):
@@ -806,6 +898,21 @@ def test_a_session_moves_when_its_account_is_disabled_or_removed(pool_env, monke
 
     gw._openai_sessions["s1"] = "gone"
     assert gw.handle("POST", "/v1/responses", _session("s1"), BODY).profile_id == "c2"
+
+
+def test_codex_session_moves_off_account_removed_from_codex_pool(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[_codex("c1"), _codex("c2", priority=2)],
+                   settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
+                                                     "codex": {"order": ["c1", "c2"], "strategy": "fill_first"}})))
+    Upstream(monkeypatch, {"tok-c1": [_ok()], "tok-c2": [_ok()]})
+    gw = Gateway(transport=_no_transport)
+    _drain(gw.handle("POST", "/v1/responses", _session("s1"), BODY))
+    save_pool(Pool(profiles=[_codex("c1"), _codex("c2", priority=2)],
+                   settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
+                                                     "codex": {"order": ["c2"], "strategy": "fill_first"}})))
+    moved = gw.handle("POST", "/v1/responses", _session("s1"), BODY)
+    assert moved.profile_id == "c2"
+    _drain(moved)
 
 
 def test_a_session_keeps_its_account_even_when_another_is_preferred(pool_env, monkeypatch):
