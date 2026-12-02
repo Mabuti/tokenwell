@@ -297,6 +297,21 @@ def test_codex_accounts_failover_keeps_allowlisted_out_of_pool_member(pool_env, 
         "Bearer tok-c1", "Bearer tok-c2"]
 
 
+def test_codex_pool_failover_uses_codex_order_when_claude_pool_is_empty(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[_codex("c1"), _codex("c2", priority=2)], settings=Settings(rotation_pools={
+        "claude": {"order": [], "strategy": "fill_first"},
+        "codex": {"order": ["c1", "c2"], "strategy": "fill_first"}})))
+    up = Upstream(monkeypatch, {"tok-c1": [_quota_429()], "tok-c2": [_ok()]})
+    gw = Gateway(transport=_no_transport)
+
+    result = gw.handle("POST", "/v1/responses", dict(CODEX_HEADERS), BODY)
+
+    assert result.status == 200
+    assert result.profile_id == "c2"
+    assert [request["headers"].get("Authorization") for request in up.requests] == [
+        "Bearer tok-c1", "Bearer tok-c2"]
+
+
 def test_codex_accounts_grant_never_selects_a_non_codex_profile(pool_env, monkeypatch):
     oauth = Profile(id="oauth", name="OAuth", kind="oauth", enabled=True)
     codex = _codex("codex")

@@ -491,7 +491,7 @@ def test_code_empty_rotation_pool_refuses_with_stable_first_line(code_launch_env
                                                      "codex": {"order": [], "strategy": "fill_first"}})))
     monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **kw: None)
     assert cli.code(4317, [], profile_arg=None) == 1
-    assert capsys.readouterr().err.splitlines()[0] == "No account in the Claude Code rotation pool can serve"
+    assert capsys.readouterr().err.splitlines()[0] == "No account in the Claude Code rotation pool can serve right now:"
     assert not code_launch_env
 
 
@@ -509,7 +509,7 @@ def test_codex_empty_rotation_pool_refuses_with_stable_first_line(code_launch_en
                                                      "codex": {"order": [], "strategy": "fill_first"}})))
     monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **kw: None)
     assert cli.codex(4317, [], profile_arg=None) == 1
-    assert capsys.readouterr().err.splitlines()[0] == "No account in the Codex CLI rotation pool can serve"
+    assert capsys.readouterr().err.splitlines()[0] == "No account in the Codex CLI rotation pool can serve right now:"
     assert not code_launch_env
 
 
@@ -537,6 +537,6 @@ def test_tty_with_unusable_pool_refuses_without_picker(tool, code_launch_env, ca
     assert result == 1
     err = capsys.readouterr().err
     label = "Claude Code" if tool == "claude" else "Codex CLI"
-    assert err.splitlines()[0] == f"No account in the {label} rotation pool can serve"
+    assert err.splitlines()[0] == f"No account in the {label} rotation pool can serve right now:"
     assert ("Claude — not in the pool" if tool == "claude" else "Codex — not in the pool") in err
     assert not code_launch_env

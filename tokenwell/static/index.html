@@ -2397,7 +2397,7 @@
     <div class="section">
       <div class="section-head">
         <div class="section-title" data-i18n="help.routing.title">Which account a session uses</div>
-        <div class="section-sub" data-i18n="help.routing.sub">Four ways to decide, in order of precedence</div>
+        <div class="section-sub" data-i18n="help.routing.sub">Six ways to decide, in order of precedence</div>
       </div>
       <div class="section-body">
         <table class="model-map-table">
@@ -2407,11 +2407,15 @@
           </tr></thead>
           <tr>
             <td class="mono">cu code --profile &lt;name&gt;</td>
-            <td data-i18n="help.routing.r_profile">Everything in that terminal — main agent and subagents — goes to that one account. Beats every other rule.</td>
+            <td data-i18n="help.routing.r_profile">The main agent uses this account. Subagents use the enabled Force in subagents account when set; otherwise they use this pinned account. A forced account that cannot serve makes the subagent request fail without rerouting.</td>
           </tr>
           <tr>
             <td data-i18n="help.routing.r_forced_how">Profile menu → "Force in subagents"</td>
-            <td data-i18n="help.routing.r_forced">Every subagent uses this profile whether or not it belongs to the Claude Code pool. The main agent follows normal routing. If this account is unavailable, subagents use other available pool members. In a tokenwell code --profile session, they stay pinned to the selected account.</td>
+            <td data-i18n="help.routing.r_forced">Outside a --profile session, this account is tried for every subagent whether or not it belongs to the Claude Code pool; if it cannot serve, routing can use another pool account. In a --profile session, this enabled account takes precedence for subagents; if it cannot serve, the request fails without rerouting. If no enabled forced account is set, subagents use the pinned account.</td>
+          </tr>
+          <tr>
+            <td class="mono">cu code --accounts &lt;names&gt; / cu codex --accounts &lt;names&gt;</td>
+            <td data-i18n="help.routing.r_accounts">`--accounts` restricts one launch to this ordered list; pool membership is not required. Routing follows the tool strategy within the list and never uses accounts outside it.</td>
           </tr>
           <tr>
             <td class="mono">cu code --distribute</td>

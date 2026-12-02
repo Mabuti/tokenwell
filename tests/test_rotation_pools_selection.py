@@ -97,6 +97,52 @@ def test_claude_take_over_beats_rotate_for_branch_traffic():
     assert decision.reason == "manual_override"
 
 
+def test_claude_take_over_over_capacity_refuses_in_rotate_and_fill_first():
+    from collections import OrderedDict
+    from tokenwell.config import Pool, Profile, Settings
+    from tokenwell.gateway import Gateway
+    from tokenwell.router import RequestFit
+
+    for strategy in ("rotate", "fill_first"):
+        pool = Pool(profiles=[Profile(id="takeover", name="Takeover", kind="oauth"),
+                              Profile(id="member", name="Member", kind="oauth")],
+                    settings=Settings(rotation_pools={"claude": {"order": ["member", "takeover"],
+                                                                   "strategy": strategy},
+                                                     "codex": {"order": [], "strategy": "fill_first"}}))
+        gw = object.__new__(Gateway)
+        gw._manual_profile_id = "takeover"
+        gw._branch_pins = {}
+        gw._rotation_cursors = OrderedDict()
+        gw._runtime = {"takeover": runtime("takeover", 1), "member": runtime("member", 0)}
+        gw._branch_counts = lambda: {}
+
+        decision = gw._branch_decision(pool, PoolSnapshot(list(gw._runtime.values())), NOW,
+                                       ("session", "agent"), False, None, set(), False, False,
+                                       fit=RequestFit(over_capacity=frozenset({"takeover"})))
+
+        assert decision.profile_id is None
+        assert decision.reason == "no_profile_fits_request"
+        assert not gw._branch_pins
+
+
+def test_launcher_and_gateway_pool_refusal_share_exact_wording():
+    from tokenwell.config import Pool, Profile, Settings
+    from tokenwell.gateway import _pool_refusal_detail
+    from tokenwell.cli import _pool_launch_refusal
+
+    pool = Pool(profiles=[Profile(id="c1", name="C1", kind="codex"),
+                          Profile(id="c2", name="C2", kind="codex")],
+                settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"},
+                                                  "codex": {"order": ["c1"], "strategy": "fill_first"}}))
+    runtimes = [runtime("c1", 0, ProfileState.AUTH_INVALID)]
+    gateway_text = _pool_refusal_detail("Codex CLI", pool, runtimes, "codex")
+    launcher_text = _pool_launch_refusal(
+        pool, "codex", "Codex CLI", 4317,
+        [{"id": "c1", "state": "auth_invalid"}])
+
+    assert launcher_text == gateway_text
+
+
 def test_accounts_routing_does_not_clear_or_apply_take_over():
     from tokenwell.config import Pool, Profile, Settings
     from tokenwell.gateway import Gateway

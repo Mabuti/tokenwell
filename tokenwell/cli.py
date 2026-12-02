@@ -2665,46 +2665,28 @@ def _pool_launch_refusal(pool, tool: str, label: str, port: int,
                          live_profiles=_LIVE_PROFILES_UNSET) -> Optional[str]:
     """Build the stable launcher refusal from config and best-effort live state."""
     from .config import ROTATION_POOL_ALLOWED_KINDS
+    from .pool_refusal import has_available_pool_account, pool_refusal_detail
     order = (pool.settings.rotation_pools or {}).get(tool, {}).get("order", [])
     enabled = [p for p in pool.profiles if p.enabled and p.kind in ROTATION_POOL_ALLOWED_KINDS[tool]]
-    by_id = {p.id: p for p in enabled}
-    members = [by_id[pid] for pid in order if pid in by_id]
     live = (_fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
             if live_profiles is _LIVE_PROFILES_UNSET else live_profiles)
     states = {entry.get("id"): entry for entry in (live or []) if isinstance(entry, dict)}
-    available = any(states.get(p.id, {}).get("state", "eligible") in ("eligible", "draining")
-                    for p in members)
-    if available:
-        return None
-    lines = [f"No account in the {label} rotation pool can serve"]
+    accounts = []
     for profile in enabled:
-        state = states.get(profile.id, {}).get("state")
-        if profile.id not in order:
-            reason = "not in the pool"
-        elif state == "auth_invalid":
-            reason = "needs re-authentication"
-        elif state in ("cooldown", "exhausted", "draining"):
-            live_entry = states.get(profile.id, {})
-            weekly = (state in ("exhausted", "draining") and
-                      (live_entry.get("usage_7d_percent") or 0) >= 100)
-            raw = live_entry.get("usage_7d_resets_at") if weekly else live_entry.get("usage_5h_resets_at")
+        entry = states.get(profile.id)
+        state = ("eligible" if live is None else entry.get("state") if entry is not None else None)
+        reset_at = None
+        if entry is not None:
+            weekly = state in ("exhausted", "draining") and (entry.get("usage_7d_percent") or 0) >= 100
+            raw = entry.get("usage_7d_resets_at") if weekly else entry.get("usage_5h_resets_at")
             try:
-                until = datetime.fromisoformat(raw.replace("Z", "+00:00")).astimezone().strftime("%H:%M")
+                reset_at = datetime.fromisoformat(raw.replace("Z", "+00:00"))
             except (AttributeError, ValueError):
-                until = ""
-            reason = ((f"used up until {until}" if state in ("exhausted", "draining") else f"cooling down until {until}")
-                      if until else ("used up" if state in ("exhausted", "draining") else "cooling down"))
-        elif state == "disabled":
-            reason = "disabled"
-        elif state is None:
-            reason = "not available (unknown)"
-        elif state == "eligible":
-            reason = "available"
-        else:
-            reason = f"not available ({state})"
-        lines.append(f"{profile.name} — {reason}")
-    lines.append("Add accounts in Settings → Rotation pools.")
-    return "\n".join(lines)
+                pass
+        accounts.append({"id": profile.id, "name": profile.name, "state": state, "reset_at": reset_at})
+    if has_available_pool_account(accounts, order):
+        return None
+    return pool_refusal_detail(label, accounts, order)
 
 
 def reauth(port: int, profile_id: Optional[str] = None) -> int:

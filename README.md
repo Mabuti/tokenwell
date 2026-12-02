@@ -550,9 +550,9 @@ tokenwell code
 
 Starts the daemon if it isn't running and launches `claude` routed through your pool. With
 more than one account it asks which to use — or pick **Rotation pool (default)** to let it manage
-itself. If the pool cannot serve, an interactive terminal offers enabled accounts of the
-appropriate kind as explicit pins; without a terminal the command prints the pool explanation
-and exits with status 1.
+itself. If the pool cannot serve, either launcher prints the per-account reasons and exits with
+status 1, whether or not it has an interactive terminal. To use an account outside the pool,
+pass `--profile`/`--account` or select an ordered list with `--accounts`.
 
 > **Tip:** `cu` and `claude-unlimited` already exist as aliases. The new command names are
 > `tokenwell` and `tw`; every command works under all four names (`tw code`, `cu status`, …).

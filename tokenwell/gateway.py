@@ -130,35 +130,19 @@ def _pool_retry_after_seconds(pool: PoolSnapshot, now: datetime) -> Optional[int
 
 def _pool_refusal_detail(label: str, pool: Pool, runtimes: list, tool: str) -> str:
     from .config import ROTATION_POOL_ALLOWED_KINDS
+    from .pool_refusal import pool_refusal_detail
     allowed = ROTATION_POOL_ALLOWED_KINDS[tool]
     order = (pool.settings.rotation_pools or {}).get(tool, {}).get("order", [])
     by_id = {rt.profile_id: rt for rt in runtimes}
-    lines = [f"No account in the {label} rotation pool can serve right now:"]
+    accounts = []
     for profile in pool.profiles:
         if not profile.enabled or profile.kind not in allowed:
             continue
         rt = by_id.get(profile.id)
-        if profile.id not in order:
-            reason = "not in the pool"
-        elif rt is None:
-            reason = "not available (unknown)"
-        elif rt.state == ProfileState.AUTH_INVALID:
-            reason = "needs re-authentication"
-        elif rt.state == ProfileState.COOLDOWN:
-            until = rt.cooldown_until
-            reason = f"cooling down until {until.astimezone():%H:%M}" if until else "cooling down"
-        elif rt.state in (ProfileState.EXHAUSTED, ProfileState.DRAINING):
-            until = _profile_return_time(rt)
-            reason = f"used up until {until.astimezone():%H:%M}" if until else "used up"
-        elif rt.state == ProfileState.DISABLED:
-            reason = "turned off"
-        elif rt.state in (ProfileState.ELIGIBLE,):
-            reason = "can serve"
-        else:
-            reason = f"not available ({rt.state.value})"
-        lines.append(f"{profile.name} — {reason}")
-    lines.append("Add accounts in Settings → Rotation pools.")
-    return "\n".join(lines)
+        accounts.append({"id": profile.id, "name": profile.name,
+                         "state": rt.state.value if rt is not None else None,
+                         "reset_at": _profile_return_time(rt) if rt is not None else None})
+    return pool_refusal_detail(label, accounts, order)
 
 
 def _ordered_rotate_target(snapshot: PoolSnapshot, cursor, excluded: set,
@@ -3477,10 +3461,11 @@ class Gateway:
                 if why is not None and not pinned and not final_attempt:
                     with self._lock:
                         failover_profiles = list(self._runtime.values())
-                        if allowed_profile_ids is not None:
-                            failover_rank = {pid: i for i, pid in enumerate(allowed_profile_ids)}
-                            failover_profiles = [replace(rt, pool_position=failover_rank[rt.profile_id])
-                                                 for rt in failover_profiles if rt.profile_id in failover_rank]
+                        codex_order = (allowed_profile_ids if allowed_profile_ids is not None else
+                                       (pool.settings.rotation_pools or {}).get("codex", {}).get("order", []))
+                        failover_rank = {pid: i for i, pid in enumerate(codex_order)}
+                        failover_profiles = [replace(rt, pool_position=failover_rank[rt.profile_id])
+                                             for rt in failover_profiles if rt.profile_id in failover_rank]
                         alternative = choose(
                             PoolSnapshot(profiles=failover_profiles,
                                          current_profile_id=self._openai_ingress_profile_id),
@@ -4949,7 +4934,7 @@ class Gateway:
         # identifiable branch/subagent traffic.
         if getattr(self, "_manual_profile_id", None) is not None:
             decision = self._manual_choice(pool, snapshot, now, fit, preserve_take_over)
-            if decision.reason == "manual_override":
+            if decision.reason in ("manual_override", "no_profile_fits_request"):
                 return decision
         forced_profile = self._forced_subagent_profile(pool) if is_subagent else None
         if key is None or not (distribute or app_pinned or forced_profile is not None):
