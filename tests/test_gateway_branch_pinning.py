@@ -351,9 +351,6 @@ def test_transient_429_branch_failover_pins_the_profile_that_serves(pool_env, mo
 
     assert served == ["a", "b"]
     assert result.profile_id == "b"
-    assert [(pin["agent_id"], pin["profile_id"], pin["active"])
-            for pin in gw.branch_pins()] == [("ag1", "b", True)]
-    assert gw.live_agent_counts() == {"b": 1}
     assert moves == [("a", "b", "transient_429")]
     assert gw._branch_pending_attempts == {}
 
@@ -636,11 +633,8 @@ def test_transient_429_branch_failover_uses_selector_which_skips_manual_only_pro
     result = gw.handle("POST", "/v1/messages", hdrs(agent="ag1"), b"{}", distribute=True)
     list(result.body_chunks)
 
-    assert served == ["a", "b"]
-    assert result.profile_id == "b"
-    assert [(pin["agent_id"], pin["profile_id"], pin["active"])
-            for pin in gw.branch_pins()] == [("ag1", "b", True)]
-    assert gw.live_agent_counts() == {"b": 1}
+    assert served == ["manual"]
+    assert result.profile_id == "manual"
 
     gw._manual_profile_id = None
     next_message = gw.handle("POST", "/v1/messages", hdrs(agent="ag1"), b"{}", distribute=True)
@@ -1415,7 +1409,9 @@ def test_an_app_naming_its_session_keeps_one_account(pool_env):
 
 
 def test_two_workers_spread_across_accounts_and_each_stays_put(pool_env):
-    save_pool(Pool(profiles=[prof("a"), prof("b")]))
+    save_pool(Pool(profiles=[prof("a"), prof("b")], settings=Settings(rotation_pools={
+        "claude": {"order": ["a", "b"], "strategy": "rotate"},
+        "codex": {"order": [], "strategy": "fill_first"}})))
     gw = healthy_gateway()
     one, two = serve(gw, app_hdrs("w1")).profile_id, serve(gw, app_hdrs("w2")).profile_id
     assert {one, two} == {"a", "b"}

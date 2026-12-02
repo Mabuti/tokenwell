@@ -733,6 +733,15 @@ def _threshold_notice(implementation, monkeypatch, kind, primary, weekly, path="
     with monkeypatch.context() as patch:
         patch.setattr(implementation, "datetime", gateway.datetime)
         patch.setattr(implementation, "secret_store", gateway.secret_store)
+        if implementation is not gateway:
+            original_load_pool = implementation.load_pool
+            def load_legacy_reference_pool():
+                legacy = original_load_pool()
+                members = {pid for config in (legacy.settings.rotation_pools or {}).values()
+                           for pid in config.get("order", [])}
+                return replace(legacy, profiles=[replace(profile, automatic=profile.id in members)
+                                                 for profile in legacy.profiles])
+            patch.setattr(implementation, "load_pool", load_legacy_reference_pool)
         patch.setattr(implementation.Gateway, "_schedule_credential_checks", lambda *args: None)
         patch.setattr(implementation.notifications, "send_macos_notification",
                       lambda title, message: notices.append(message))

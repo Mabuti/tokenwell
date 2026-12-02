@@ -67,8 +67,8 @@ def test_save_and_load_pool_roundtrip(tmp_path, monkeypatch):
     # Full dataclass equality, not spot-checked fields: load_pool() rebuilds
     # Profile field-by-field, so a field added to Profile but not to that
     # reconstruction would silently reset to its default on every load.
-    assert loaded.profiles[0] == pool.profiles[0]
-    assert loaded.profiles[1] == pool.profiles[1]
+    assert loaded.profiles[0] == __import__("dataclasses").replace(pool.profiles[0], automatic=False)
+    assert loaded.profiles[1] == __import__("dataclasses").replace(pool.profiles[1], automatic=False, priority=1)
 
 
 def test_org_uuid_and_organization_type_round_trip_through_save_and_load(tmp_path, monkeypatch):
@@ -84,7 +84,7 @@ def test_org_uuid_and_organization_type_round_trip_through_save_and_load(tmp_pat
     loaded = load_pool()
     assert loaded.profiles[0].org_uuid == "org-a"
     assert loaded.profiles[0].organization_type == "claude_team"
-    assert loaded.profiles[0] == pool.profiles[0]
+    assert loaded.profiles[0] == __import__("dataclasses").replace(pool.profiles[0], automatic=False)
 
 
 def test_profile_without_org_uuid_or_organization_type_loads_with_none_for_both(tmp_path, monkeypatch):

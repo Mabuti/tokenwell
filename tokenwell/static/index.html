@@ -2349,25 +2349,25 @@
         <div class="cmd-row">
           <div class="code-row">
             <code id="cmd-code">cu code</code>
-            <span class="cmd-optional">[--profile &lt;name&gt; | --distribute] [-- claude args]</span>
+            <span class="cmd-optional">[--profile &lt;name&gt; | --accounts &lt;names&gt; | --distribute] [-- claude args]</span>
             <div class="copy-btn" data-copy-target="cmd-code">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
               <span data-i18n="settings.network.copy">Copy</span>
             </div>
           </div>
-          <div class="field-sub" data-i18n="help.cmd.code">Starts the daemon if needed, then launches claude through your pool. With multiple enabled accounts, an interactive launch offers a picker; otherwise it follows the Claude Code pool. `--profile` pins one account, `--accounts` restricts this session to a chosen list, and `--distribute` rotates new branches through the pool for this session while each branch keeps its account while it can serve. Other arguments pass through to claude. If the pool cannot serve, a terminal offers enabled accounts to pin; without a terminal the command prints the pool explanation and exits 1.</div>
+          <div class="field-sub" data-i18n="help.cmd.code">Starts the daemon if needed, then launches claude through the Claude Code rotation pool. With multiple usable pool accounts, an interactive launch offers the normal picker. `--profile` pins one account, `--accounts` restricts this session to an ordered list, and `--distribute` rotates new branches through the pool in saved order. Other arguments pass through to claude. If the pool cannot serve, the command prints which accounts cannot serve and why, then exits 1.</div>
         </div>
         <div class="divider"></div>
         <div class="cmd-row">
           <div class="code-row">
             <code id="cmd-codex">cu codex</code>
-            <span class="cmd-optional">[--account &lt;name&gt;] [-- codex args]</span>
+            <span class="cmd-optional">[--account &lt;name&gt; | --accounts &lt;names&gt;] [-- codex args]</span>
             <div class="copy-btn" data-copy-target="cmd-codex">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
               <span data-i18n="settings.network.copy">Copy</span>
             </div>
           </div>
-          <div class="field-sub" data-i18n="help.cmd.codex">Starts the daemon if it is not running, then launches Codex CLI through the Codex CLI rotation pool. Rotate assigns new sessions in saved pool order; Fill first uses the first available account. With an unusable pool, a terminal picker lets you pin an enabled Codex account. Use --account to pin one account or --accounts to restrict this launch to an ordered list. Settings → Routing → Rotation pools manages membership and strategy. It routes with command-line -c overrides and never edits CODEX_HOME. --port and account options must come before Codex arguments.</div>
+          <div class="field-sub" data-i18n="help.cmd.codex">Starts the daemon if needed, then launches Codex CLI through the Codex CLI rotation pool. Rotate assigns new sessions in saved pool order; Fill first uses the first available account. With multiple usable pool accounts, an interactive launch offers the normal picker. `--account` pins one account; `--accounts` restricts this launch to an ordered list. If the pool cannot serve, the command prints which accounts cannot serve and why, then exits 1. Settings → Routing → Rotation pools manages membership and strategy. It routes with command-line -c overrides and never edits CODEX_HOME. --port and account options must come before Codex arguments.</div>
         </div>
         <div class="divider"></div>
         <div class="cmd-row">
@@ -2598,7 +2598,7 @@
 
         <div class="divider"></div>
         <div class="field-sub" data-i18n="help.desktop.note_signin"><b>Note:</b> third-party mode runs from a separate app profile with its own session, so you may be asked to sign in again. Your normal Claude setup is not affected.</div>
-        <div class="field-sub" data-i18n="help.desktop.note_profile"><b>Note:</b> enable at least one profile here first, or the app's "Test connection" fails with "No eligible Profile available" — which looks like a configuration error but is not.</div>
+        <div class="field-sub" data-i18n="help.desktop.note_profile">Note: enable at least one account in the Claude Code rotation pool first, or the app’s “Test connection” fails with “No account in the Claude Code rotation pool can serve right now”.</div>
         <div class="field-sub" data-i18n="help.desktop.note_revert">To undo everything and put the app back as it was, run <span class="mono">cu desktop --revert</span>.</div>
       </div>
     </div>
@@ -2609,7 +2609,7 @@
         <div class="section-sub" data-i18n="help.exhausted.sub">What your client is told, and what gets logged</div>
       </div>
       <div class="section-body">
-        <div class="field-sub" data-i18n="help.exhausted.body">When every account in the selected tool's rotation pool is used up, requests are refused with a message naming the pool and the earliest return time. Accounts outside that pool are not used automatically.</div>
+        <div class="field-sub" data-i18n="help.exhausted.body">When every account in the selected tool rotation pool is used up, requests are refused with the pool name, soonest reset time, and a Retry-After header when known. Accounts outside that pool are not used automatically.</div>
         <div class="field-sub" data-i18n="help.exhausted.difference">An empty or unusable pool reports “No account in the Claude Code rotation pool can serve right now” or “No account in the Codex CLI rotation pool can serve right now” and explains which enabled accounts are outside the pool, disabled, or need re-authentication.</div>
       </div>
     </div>

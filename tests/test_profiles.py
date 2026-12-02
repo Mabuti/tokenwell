@@ -63,14 +63,13 @@ def fake_store(monkeypatch, tmp_path):
     return store
 
 
-def test_create_profile_with_no_explicit_priority_appends_after_existing_ones(fake_store):
-    # The CLI flows (add_account, add_codex_account) pass no priority, so a
-    # new Profile must slot in after the existing ones rather than tying with
-    # whatever already holds top priority.
-    profiles.create_profile(name="First", kind="oauth", credential="sk-ant-12345678", account_uuid="u1")
+def test_create_profile_appends_to_its_tool_pool(fake_store):
+    from tokenwell.config import load_pool
+    first = profiles.create_profile(name="First", kind="oauth", credential="sk-ant-12345678", account_uuid="u1")
     profiles.create_profile(name="Second", kind="oauth", credential="sk-ant-87654321", account_uuid="u2")
     third = profiles.create_profile(name="Third", kind="api", credential="sk-ant-abcdefgh")
-    assert third.priority == 3
+    assert load_pool().settings.rotation_pools["claude"]["order"] == [first.id, profiles.list_profiles()[1].id, third.id]
+    assert third.priority == 1
 
 
 def test_create_profile_explicit_priority_is_still_honored(fake_store):
@@ -507,10 +506,7 @@ def test_delete_missing_profile_raises(fake_store):
         profiles.delete_profile("nonexistent")
 
 
-def test_deleting_a_non_last_profile_renumbers_priorities_with_no_gap(fake_store):
-    # Deleting priority 4 out of {1,2,3,4,5} must compact to {1,2,3,4}. Left as
-    # {1,2,3,5}, the next add-profile flow's max+1 slot builds on the gap
-    # forever and never reclaims it.
+def test_deleting_a_profile_removes_it_from_tool_pool_order(fake_store):
     p1 = profiles.create_profile(name="A", kind="api", credential="sk-ant-11111111", priority=1)
     p2 = profiles.create_profile(name="B", kind="api", credential="sk-ant-22222222", priority=2)
     p3 = profiles.create_profile(name="C", kind="api", credential="sk-ant-33333333", priority=3)
@@ -519,20 +515,20 @@ def test_deleting_a_non_last_profile_renumbers_priorities_with_no_gap(fake_store
 
     profiles.delete_profile(p4.id)
 
-    remaining = {p.name: p.priority for p in profiles.list_profiles()}
-    assert remaining == {"A": 1, "B": 2, "C": 3, "E": 4}
+    from tokenwell.config import load_pool
+    pool = load_pool()
+    assert pool.settings.rotation_pools["claude"]["order"] == [p1.id, p2.id, p3.id, p5.id]
 
-    # And the next Profile reclaims the compacted slot instead of continuing
-    # from the old high-water mark.
     next_one = profiles.create_profile(name="F", kind="api", credential="sk-ant-66666666")
-    assert next_one.priority == 5
+    assert load_pool().settings.rotation_pools["claude"]["order"][-1] == next_one.id
 
 
-def test_deleting_the_last_profile_by_priority_needs_no_renumbering(fake_store):
+def test_deleting_the_last_profile_keeps_pool_order_consistent(fake_store):
     p1 = profiles.create_profile(name="A", kind="api", credential="sk-ant-11111111", priority=1)
     p2 = profiles.create_profile(name="B", kind="api", credential="sk-ant-22222222", priority=2)
     profiles.delete_profile(p2.id)
-    assert [p.priority for p in profiles.list_profiles()] == [1]
+    from tokenwell.config import load_pool
+    assert load_pool().settings.rotation_pools["claude"]["order"] == [p1.id]
 
 
 # --- input validation: a bad value must never reach config.json -------------

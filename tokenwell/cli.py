@@ -526,7 +526,7 @@ def _fetch_accounts_token(host: str, port: int, profile_ids: list[str], tool: st
 
 
 def _resolve_accounts(profiles: list, raw: str, allowed_kinds: set, option: str):
-    """Resolve a comma-separated launch list with exact --profile matching."""
+    """Resolve list entries like --profile: exact match, then unique substring."""
     all_profiles = profiles
     if not raw.strip() or any(not part.strip() for part in raw.split(",")):
         return None, f"{option} requires a comma-separated list of account names or ids."
@@ -546,8 +546,9 @@ def _resolve_accounts(profiles: list, raw: str, allowed_kinds: set, option: str)
         if not profile.enabled:
             return None, f"{entry!r} is disabled; enable it before using {option}."
         if profile.kind not in allowed_kinds:
-            message = (f"{profile.name!r} is a Claude account and cannot serve the Codex CLI."
-                       if "codex" in allowed_kinds else f"{profile.name!r} cannot serve Claude Code.")
+            actual = "Claude account" if profile.kind in {"oauth", "api"} else "API key account"
+            message = (f"{profile.name!r} is a {actual} and cannot serve the Codex CLI."
+                       if "codex" in allowed_kinds else f"{profile.name!r} is a {actual} and cannot serve Claude Code.")
             return None, message
         if profile.id not in {p.id for p in resolved}:
             resolved.append(profile)
@@ -1881,7 +1882,7 @@ def desktop(port: int) -> int:
     enabled = [p for p in load_pool().profiles if p.enabled]
     if not enabled:
         print("WARNING: no Profile is enabled, so every request will be refused with")
-        print("         \"No eligible Profile available\". Enable one in the Dashboard.")
+        print("         \"No account in the Claude Code rotation pool can serve right now\".")
         print("")
 
     token = _fetch_placeholder_token(LOOPBACK_HOST, port)
@@ -2107,19 +2108,8 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
         pass
     elif pool is None or (refusal := _pool_launch_refusal(pool, "codex", "Codex CLI", port)):
         refusal = refusal if pool is not None else "No account in the Codex CLI rotation pool can serve\nAdd accounts in Settings → Rotation pools."
-        if sys.stdin.isatty() and pool is not None and all_codex_profiles:
-            print(refusal, file=sys.stderr)
-            live_profiles = _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
-            try:
-                forced_profile = _prompt_profile_choice(all_codex_profiles, live_profiles)
-            except (KeyboardInterrupt, EOFError):
-                print("\nCancelled.", file=sys.stderr)
-                return 1
-            if forced_profile is None:
-                return 1
-        else:
-            print(refusal, file=sys.stderr)
-            return 1
+        print(refusal, file=sys.stderr)
+        return 1
     elif len(codex_profiles) > 1 and sys.stdin.isatty():
         # Short timeout deliberately, same reasoning as code(): the picker
         # must never stall on an unreachable daemon.
@@ -2250,18 +2240,8 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
             pool, "claude", "Claude Code", port,
             live_profiles := _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0))):
         refusal = refusal if pool is not None else "No account in the Claude Code rotation pool can serve\nAdd accounts in Settings → Rotation pools."
-        if sys.stdin.isatty() and pool is not None and picker_profiles:
-            print(refusal, file=sys.stderr)
-            try:
-                forced_profile = _prompt_profile_choice(picker_profiles, live_profiles)
-            except (KeyboardInterrupt, EOFError):
-                print("\nCancelled.", file=sys.stderr)
-                return 1
-            if forced_profile is None:
-                return 1
-        else:
-            print(refusal, file=sys.stderr)
-            return 1
+        print(refusal, file=sys.stderr)
+        return 1
     elif distribute:
         # --distribute already answered "which account?" — with "all of them,
         # one per branch". Prompting would pin the session and silently undo

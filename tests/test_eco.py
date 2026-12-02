@@ -814,7 +814,9 @@ def test_an_eco_compacted_request_records_its_saving(eco_gateway_env, monkeypatc
     from tokenwell import usage_history
 
     save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True, enabled=True)],
-                   settings=Settings(eco_tier="light")))
+                       settings=Settings(eco_tier="light", rotation_pools={
+                           "claude": {"order": ["a"], "strategy": "fill_first"},
+                           "codex": {"order": [], "strategy": "fill_first"}})))
 
     class FakeConnection:
         def close(self):
@@ -889,7 +891,9 @@ def test_a_codex_request_records_its_saving_too(eco_gateway_env, monkeypatch):
     save_pool(Pool(profiles=[Profile(id="c", name="C", kind="codex",
                                       auth_mode="chatgpt_subscription",
                                       automatic=True, enabled=True)],
-                   settings=Settings(eco_tier="light")))
+                   settings=Settings(eco_tier="light", rotation_pools={
+                       "claude": {"order": ["c"], "strategy": "fill_first"},
+                       "codex": {"order": ["c"], "strategy": "fill_first"}})))
 
     seen = {}
 

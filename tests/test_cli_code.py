@@ -9,6 +9,14 @@ from tokenwell.config import Pool, Profile, Settings, save_pool
 
 @pytest.fixture
 def code_launch_env(monkeypatch, tmp_path):
+    import tokenwell.config as config
+    original_save_pool = save_pool
+    def save_with_claude_pool(pool):
+        if pool.settings.rotation_pools is None:
+            pool.settings.rotation_pools = {"claude": {"order": [p.id for p in pool.profiles if p.kind in {"oauth", "api", "codex"}], "strategy": "fill_first"},
+                                            "codex": {"order": [p.id for p in pool.profiles if p.kind == "codex"], "strategy": "fill_first"}}
+        return original_save_pool(pool)
+    monkeypatch.setattr(__import__(__name__), "save_pool", save_with_claude_pool)
     monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(cli, "_ensure_daemon", lambda port: True)
     monkeypatch.setattr(cli, "_request_models_refresh", lambda *a, **kw: None)
@@ -36,7 +44,9 @@ def code_launch_env(monkeypatch, tmp_path):
 def _configured_claude_pool():
     return Pool(
         profiles=[Profile(id="a", name="Alice", kind="oauth", enabled=True)],
-        settings=Settings(launchers={"claude": "claude --dangerously-skip-permissions"}),
+        settings=Settings(launchers={"claude": "claude --dangerously-skip-permissions"},
+                          rotation_pools={"claude": {"order": ["a"], "strategy": "fill_first"},
+                                          "codex": {"order": [], "strategy": "fill_first"}}),
     )
 
 
@@ -513,7 +523,7 @@ def test_codex_rotation_pool_refusal_is_skipped_when_pinned(code_launch_env, cap
 
 
 @pytest.mark.parametrize("tool", ["claude", "codex"])
-def test_tty_with_unusable_pool_offers_enabled_account_picker(tool, code_launch_env, capsys, monkeypatch):
+def test_tty_with_unusable_pool_refuses_without_picker(tool, code_launch_env, capsys, monkeypatch):
     members = [Profile(id="claude", name="Claude", kind="oauth", enabled=True),
                Profile(id="codex", name="Codex", kind="codex", enabled=True)]
     save_pool(Pool(profiles=members,
@@ -521,10 +531,12 @@ def test_tty_with_unusable_pool_offers_enabled_account_picker(tool, code_launch_
                                                      "codex": {"order": [], "strategy": "fill_first"}})))
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **k: None)
-    monkeypatch.setattr(cli, "_prompt_profile_choice", lambda choices, live: choices[0])
+    monkeypatch.setattr(cli, "_prompt_profile_choice", lambda *a, **k: pytest.fail("empty pool must not prompt"))
     monkeypatch.setattr(cli.os, "execvpe", lambda file, argv, env: code_launch_env.append((file, argv)))
     result = cli.code(4317, []) if tool == "claude" else cli.codex(4317, [])
-    assert result == 0
+    assert result == 1
     err = capsys.readouterr().err
     label = "Claude Code" if tool == "claude" else "Codex CLI"
     assert err.splitlines()[0] == f"No account in the {label} rotation pool can serve"
+    assert ("Claude — not in the pool" if tool == "claude" else "Codex — not in the pool") in err
+    assert not code_launch_env

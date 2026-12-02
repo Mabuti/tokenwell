@@ -117,7 +117,7 @@ def build_export_bundle(
         raise ExportImportError("A passphrase is required to export Profiles (credentials never leave in the clear).")
 
     pool = load_pool()
-    payload: dict = {"product": "tokenwell", "bundle_version": BUNDLE_VERSION,
+    payload: dict = {"product": "tokenwell", "bundle_version": BUNDLE_VERSION, "pool_format": 1,
                      "exported_at": datetime.now(timezone.utc).isoformat()}
 
     if include_profiles:
@@ -181,6 +181,7 @@ class ParsedBundle:
     profiles: list  # list[ExportedProfile]-shaped dicts, or [] if not included
     settings: Optional[dict]
     activity: Optional[list]
+    pool_format: Optional[int] = None
 
 
 def import_bundle(data: bytes, passphrase: Optional[str] = None) -> ParsedBundle:
@@ -221,6 +222,7 @@ def import_bundle(data: bytes, passphrase: Optional[str] = None) -> ParsedBundle
         profiles=payload.get("profiles", []),
         settings=payload.get("settings"),
         activity=payload.get("activity"),
+        pool_format=payload.get("pool_format"),
     )
 
 
@@ -308,9 +310,24 @@ def apply_import(
     parity_changed = False
     imported_id_map = {}
     legacy_import_profiles = []
+    current_import_new_ids = set()
 
     def apply_legacy_import_pools(pool):
         if imported_rotation_pools is not None or not legacy_import_profiles:
+            return
+        if parsed.pool_format == 1:
+            # Current-format profiles-only imports behave like account creation:
+            # add new accounts to their own tool, while updates retain placement.
+            for profile in legacy_import_profiles:
+                if profile.id not in current_import_new_ids:
+                    continue
+                target = "codex" if profile.kind == "codex" else "claude"
+                order = pool.settings.rotation_pools[target]["order"]
+                if profile.id not in order:
+                    order.append(profile.id)
+            return
+        if not any("automatic" in item or "priority" in item
+                   for item in parsed.profiles if isinstance(item, dict)):
             return
         from .config import _migrate_rotation_pools
         migrated = _migrate_rotation_pools(legacy_import_profiles)
@@ -531,6 +548,8 @@ def apply_import(
             )
             if source_id:
                 imported_id_map[source_id] = new_profile.id
+            if parsed.pool_format == 1:
+                current_import_new_ids.add(new_profile.id)
             secret_store.set_token(new_profile.id, item["credential"])
             with CONFIG_LOCK:
                 pool = load_import_pool()

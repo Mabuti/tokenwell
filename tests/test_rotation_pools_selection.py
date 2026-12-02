@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from tokenwell.router import PoolSnapshot, ProfileRuntime, ProfileState, choose, choose_for_new_branch
+from tokenwell.router import NOT_IN_TOOL_POOL, PoolSnapshot, ProfileRuntime, ProfileState, choose, choose_for_new_branch
 
 NOW = datetime.now(timezone.utc)
 
@@ -15,7 +15,7 @@ def test_choose_uses_pool_position_not_profile_priority():
 
 
 def test_sticky_pointer_cannot_route_to_removed_pool_member():
-    result = choose(PoolSnapshot([runtime("outside", 1_000_000), runtime("member", 0)], "outside"), NOW)
+    result = choose(PoolSnapshot([runtime("outside", NOT_IN_TOOL_POOL), runtime("member", 0)], "outside"), NOW)
     assert result.profile_id == "member"
 
 
@@ -26,7 +26,7 @@ def test_choose_for_new_branch_uses_pool_position_for_ties():
 
 
 def test_nonmember_codex_profile_is_not_a_claude_candidate():
-    result = choose(PoolSnapshot([runtime("codex-only", 1_000_000)]), NOW)
+    result = choose(PoolSnapshot([runtime("codex-only", NOT_IN_TOOL_POOL)]), NOW)
     assert result.profile_id is None
     assert result.reason == "no_eligible_profile"
 
@@ -35,18 +35,26 @@ def test_codex_rotate_spreads_new_sessions_and_fill_first_keeps_pool_order():
     from tokenwell.gateway import _openai_rotate_target
 
     snapshot = PoolSnapshot([runtime("a", 0), runtime("b", 1), runtime("c", 2)])
-    assert _openai_rotate_target(snapshot, {}, set()) == "a"
+    assert _openai_rotate_target(snapshot, set()) == "a"
     cursor = "a"
     picks = []
     for _ in range(4):
-        cursor = _openai_rotate_target(snapshot, {}, set(), cursor)
+        cursor = _openai_rotate_target(snapshot, set(), cursor)
         picks.append(cursor)
     assert picks == ["b", "c", "a", "b"]
     unavailable = PoolSnapshot([runtime("a", 0), runtime("b", 1, ProfileState.EXHAUSTED), runtime("c", 2)])
-    assert _openai_rotate_target(unavailable, {}, set(), "a") == "c"
-    assert _openai_rotate_target(unavailable, {}, set(), "b") == "c"
+    assert _openai_rotate_target(unavailable, set(), "a") == "c"
+    assert _openai_rotate_target(unavailable, set(), "b") == "c"
     # fill_first continues to use the first member regardless of session counts.
     assert choose(snapshot, NOW).profile_id == "a"
+
+
+def test_codex_rotate_skips_must_leave_profile():
+    from tokenwell.gateway import _openai_rotate_target
+    spent = runtime("spent", 0)
+    spent.leave_on_fable_limit = True
+    spent.blocked_models = frozenset({"claude-fable-5"})
+    assert _openai_rotate_target(PoolSnapshot([spent, runtime("available", 1)]), set(), now=NOW) == "available"
 
 
 def test_claude_branch_rotate_continues_after_unavailable_cursor():
@@ -68,6 +76,25 @@ def test_claude_branch_rotate_continues_after_unavailable_cursor():
     decision = gw._branch_decision(pool, PoolSnapshot(list(gw._runtime.values())), NOW,
                                    ("session", "agent"), False, None, set(), True, False)
     assert decision.profile_id == "c"
+
+
+def test_claude_take_over_beats_rotate_for_branch_traffic():
+    from tokenwell.config import Pool, Profile, Settings
+    from tokenwell.gateway import Gateway
+    pool = Pool(profiles=[Profile(id="a", name="A", kind="oauth"),
+                          Profile(id="b", name="B", kind="oauth")],
+                settings=Settings(rotation_pools={"claude": {"order": ["b", "a"], "strategy": "rotate"},
+                                                  "codex": {"order": [], "strategy": "fill_first"}}))
+    gw = object.__new__(Gateway)
+    gw._manual_profile_id = "a"
+    gw._branch_pins = {}
+    gw._rotation_cursors = __import__("collections").OrderedDict()
+    gw._runtime = {"a": runtime("a", 1), "b": runtime("b", 0)}
+    gw._branch_counts = lambda: {}
+    decision = gw._branch_decision(pool, PoolSnapshot(list(gw._runtime.values())), NOW,
+                                   ("session", "agent"), False, None, set(), True, False)
+    assert decision.profile_id == "a"
+    assert decision.reason == "manual_override"
 
 
 def test_accounts_routing_does_not_clear_or_apply_take_over():
@@ -119,7 +146,7 @@ def test_retry_after_uses_pool_members_only():
 
     member = runtime("member", 0, ProfileState.EXHAUSTED)
     member.resets_at = NOW + timedelta(minutes=8)
-    outsider = runtime("outsider", 1_000_000, ProfileState.EXHAUSTED)
+    outsider = runtime("outsider", NOT_IN_TOOL_POOL, ProfileState.EXHAUSTED)
     outsider.resets_at = NOW + timedelta(minutes=1)
     pool = Pool(profiles=[Profile(id="member", name="Member", kind="codex"),
                           Profile(id="outsider", name="Outsider", kind="codex")],

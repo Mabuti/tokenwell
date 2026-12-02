@@ -208,6 +208,39 @@ def test_legacy_settings_import_preserves_distribute_as_claude_rotate(env):
     assert load_pool().settings.rotation_pools["claude"]["strategy"] == "rotate"
 
 
+def test_current_profiles_only_import_places_codex_account_in_codex_pool_only(env):
+    parsed = ei.ParsedBundle(profiles=[
+        {"id": "source-codex", "name": "ChatGPT", "kind": "codex", "enabled": True,
+         "account_uuid": "acct-current", "codex_user_id": "user-current",
+         "credential": _codex_encoded("acct-current", user_id="user-current")},
+    ], settings=None, activity=None, pool_format=1)
+    ei.apply_import(parsed, import_profiles=True, import_settings=False)
+    pool = load_pool()
+    codex = next(p for p in pool.profiles if p.kind == "codex")
+    assert pool.settings.rotation_pools["codex"]["order"] == [codex.id]
+    assert codex.id not in pool.settings.rotation_pools["claude"]["order"]
+
+
+def test_current_profiles_only_update_preserves_existing_pool_position(env):
+    first = profile_repo.create_profile(name="First", kind="oauth", credential="first-token-long",
+                                        account_uuid="first-current")
+    updated = profile_repo.create_profile(name="Updated", kind="oauth", credential="updated-token-long",
+                                          account_uuid="updated-current")
+    from tokenwell.config import load_pool, save_pool
+    pool = load_pool()
+    order = [updated.id, first.id]
+    pools = dict(pool.settings.rotation_pools)
+    pools["claude"] = {**pools["claude"], "order": order}
+    pool.settings = __import__("dataclasses").replace(pool.settings, rotation_pools=pools)
+    save_pool(pool)
+    parsed = ei.ParsedBundle(profiles=[
+        {"id": "source-updated", "name": "Updated renamed", "kind": "oauth", "enabled": True,
+         "account_uuid": "updated-current", "credential": "new-updated-token-long"},
+    ], settings=None, activity=None, pool_format=1)
+    ei.apply_import(parsed, import_profiles=True, import_settings=False)
+    assert load_pool().settings.rotation_pools["claude"]["order"] == order
+
+
 def test_settings_only_import_preserves_existing_rotation_members(env):
     profile = profile_repo.create_profile(name="Member", kind="oauth", credential="member-token-long", account_uuid="member-uuid")
     before = load_pool().settings.rotation_pools["claude"]["order"]

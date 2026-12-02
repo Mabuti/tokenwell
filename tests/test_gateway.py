@@ -38,6 +38,15 @@ def fake_response(status, headers=None, body=b"ok"):
 
 @pytest.fixture
 def pool_env(monkeypatch, tmp_path):
+    original_save_pool = save_pool
+    def save_with_legacy_test_pools(pool):
+        if pool.settings.rotation_pools is None:
+            pool.settings.rotation_pools = {
+                "claude": {"order": [p.id for p in pool.profiles if p.kind in {"oauth", "api", "codex"}], "strategy": "fill_first"},
+                "codex": {"order": [p.id for p in pool.profiles if p.kind == "codex"], "strategy": "fill_first"},
+            }
+        return original_save_pool(pool)
+    monkeypatch.setattr(__import__(__name__), "save_pool", save_with_legacy_test_pools)
     monkeypatch.setattr("tokenwell.config.APP_DIR", tmp_path)
     monkeypatch.setattr("tokenwell.config.CONFIG_FILE", tmp_path / "config.json")
     monkeypatch.setattr("tokenwell.activity.APP_DIR", tmp_path)
@@ -65,6 +74,17 @@ def test_session_accounts_restrict_claude_routing_and_keep_list_order(pool_env):
     result = gw.handle("POST", "/v1/messages", {}, b"{}", allowed_profile_ids=("b", "a"))
     assert result.status == 200
     assert result.profile_id == "b"
+
+
+def test_accounts_request_never_moves_shared_claude_pointer(pool_env):
+    save_pool(Pool(profiles=[Profile(id=pid, name=pid, kind="oauth", enabled=True)
+                             for pid in ("a", "b")]))
+    gw = Gateway(transport=lambda req: fake_response(200))
+    assert gw.handle("POST", "/v1/messages", {}, b"{}").profile_id == "a"
+    before = gw._current_profile_id
+    result = gw.handle("POST", "/v1/messages", {}, b"{}", allowed_profile_ids=("b",))
+    assert result.profile_id == "b"
+    assert gw._current_profile_id == before
 
 
 def test_disabled_account_in_session_list_is_skipped_after_launch(pool_env):
@@ -450,7 +470,10 @@ def test_disabled_profile_never_selected(pool_env):
 
 
 def test_non_automatic_profile_not_auto_selected_when_no_current(pool_env):
-    save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=False, enabled=True)]))
+    save_pool(Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=False, enabled=True)],
+                   settings=__import__("tokenwell.config", fromlist=["Settings"]).Settings(rotation_pools={
+                       "claude": {"order": [], "strategy": "fill_first"},
+                       "codex": {"order": [], "strategy": "fill_first"}})))
     gw = Gateway(transport=lambda req: fake_response(200))
     result = gw.handle("POST", "/v1/messages", {}, b"{}")
     assert result.status == 503  # not automatic is not a quota problem

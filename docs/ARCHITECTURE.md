@@ -360,8 +360,8 @@ Precedence for one request, first match wins:
 3. **Forced-for-subagents Profile** — if a subagent sent this and some Profile carries
    `forced_for_subagents`, and it is eligible. (`subagent_forced`)
 4. **New branch assignment** — Rotate picks the next eligible Profile in Claude pool order,
-   continuing after the last assignment and wrapping; otherwise Fill first uses normal pool
-   selection. The choice becomes this branch's one-hour pin. Assignment applies in Rotate mode,
+   continuing after the last assignment and wrapping; Fill first picks the first available
+   Profile in pool order too. The choice becomes this branch's one-hour pin. Assignment applies in Rotate mode,
    `--distribute`, or for a subagent when a forced Profile exists but is not currently eligible.
    (`branch_assigned`)
 5. **Normal rotation** — `router.choose()`, sticky-until-threshold.

@@ -430,10 +430,10 @@ class Profile:
     kind: str = "oauth"  # oauth | api | codex
     base_url: Optional[str] = None  # api kind only; None/"" means api.anthropic.com
     auth_mode: str = "api_key"  # api_key | bearer; api kind only
-    priority: int = 1
+    priority: int = 1  # legacy migration/import input only; pool order is authoritative
     switch_threshold: float = DEFAULT_SWITCH_THRESHOLD
     enabled: bool = True
-    automatic: bool = True  # compatibility input only; persisted eligibility lives in rotation_pools
+    automatic: bool = True  # legacy migration/import input only; never saved as eligibility
     default_model: Optional[str] = None  # api kind only, optional: the FALLBACK model, used when the endpoint refuses the one a request asked for (or the forced one)
     # api kind only, optional: send this model on EVERY request, whatever the
     # client asked for. default_model then becomes its fallback — used only
@@ -677,14 +677,9 @@ def load_pool() -> Pool:
         rotation_pools = {"claude": {"order": [], "strategy": "fill_first"}, "codex": {"order": [], "strategy": "fill_first"}}
     for tool in (lk.kind for lk in LAUNCHER_KINDS):
         rotation_pools.setdefault(tool, {"order": [], "strategy": "fill_first"})
-    # Legacy attributes remain an internal compatibility detail for unrelated
-    # consumers; membership is authoritative for routing and serialization.
-    for rank, pid in enumerate(rotation_pools["claude"].get("order", []), 1):
-        match = next((p for p in profiles if p.id == pid), None)
-        if match:
-            match.priority = rank
-    member_ids = set(rotation_pools["claude"].get("order", []))
-    profiles = [replace(p, automatic=p.id in member_ids) for p in profiles]
+    # Legacy fields are input-only; pool membership and order live solely in
+    # settings.rotation_pools.
+    profiles = [replace(p, automatic=False) for p in profiles]
     settings = Settings(
         update_mode=settings_data.get("update_mode", "auto_download"),
         language=settings_data.get("language", "en"),
@@ -779,13 +774,12 @@ def save_pool(pool: Pool) -> None:
     _refuse_to_write_the_users_real_config()
     ensure_app_dir()
     if pool.settings.rotation_pools is None:
-        # Compatibility for internal callers constructing a Pool directly;
-        # persisted configurations always carry explicit pools.
-        ordered = sorted(enumerate(pool.profiles), key=lambda row: (row[1].priority, row[0]))
+        # A directly constructed, unsaved Pool represents newly supplied
+        # accounts: place each in its own tool's pool. Legacy fields are
+        # interpreted only while loading/migrating config.
         pool.settings.rotation_pools = {
-            "claude": {"order": [p.id for _, p in ordered if p.automatic and p.kind in ROTATION_POOL_ALLOWED_KINDS["claude"]],
-                       "strategy": "rotate" if pool.settings.distribute_sessions_default else "fill_first"},
-            "codex": {"order": [p.id for _, p in ordered if p.automatic and p.kind == "codex"], "strategy": "fill_first"},
+            "claude": {"order": [p.id for p in pool.profiles if p.kind in {"oauth", "api"}], "strategy": "fill_first"},
+            "codex": {"order": [p.id for p in pool.profiles if p.kind == "codex"], "strategy": "fill_first"},
         }
     # Multiple Pool instances can be loaded before the first migrated save.
     # The disk state, checked while the caller holds CONFIG_LOCK, is the

@@ -107,6 +107,15 @@ def _codex_cred(token, account="acct-1"):
 
 @pytest.fixture
 def pool_env(monkeypatch, tmp_path):
+    original_save_pool = save_pool
+    def save_with_test_pools(pool):
+        if pool.settings.rotation_pools is None:
+            pool.settings.rotation_pools = {
+                "claude": {"order": [p.id for p in pool.profiles if p.kind in {"oauth", "api", "codex"}], "strategy": "fill_first"},
+                "codex": {"order": [p.id for p in pool.profiles if p.kind == "codex"], "strategy": "fill_first"},
+            }
+        return original_save_pool(pool)
+    monkeypatch.setattr(__import__(__name__), "save_pool", save_with_test_pools)
     monkeypatch.setattr("tokenwell.activity.APP_DIR", tmp_path)
     monkeypatch.setattr("tokenwell.activity.ACTIVITY_FILE", tmp_path / "activity.jsonl")
     monkeypatch.setattr("tokenwell.gateway.runtime_state.RUNTIME_STATE_FILE", tmp_path / "runtime_state.json")
@@ -260,6 +269,32 @@ def test_accounts_grant_keeps_unlisted_runtime_state_and_list_order(pool_env, mo
     assert result.profile_id == "c2"
     assert set(gw._runtime) == {"c1", "c2"}
     assert len(up.requests) == 1
+
+
+def test_accounts_codex_request_never_moves_ingress_pointer(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[_codex("c1"), _codex("c2", priority=2)]))
+    up = Upstream(monkeypatch, {"tok-c2": [_ok()]})
+    gw = Gateway(transport=_no_transport)
+    gw._openai_ingress_profile_id = "c1"
+    result = gw.handle("POST", "/v1/responses", dict(CODEX_HEADERS), BODY,
+                       allowed_profile_ids=("c2",), allowed_tool="codex")
+    assert result.status == 200
+    assert result.profile_id == "c2"
+    assert gw._openai_ingress_profile_id == "c1"
+
+
+def test_codex_accounts_failover_keeps_allowlisted_out_of_pool_member(pool_env, monkeypatch):
+    save_pool(Pool(profiles=[_codex("c1"), _codex("c2", priority=2)], settings=Settings(rotation_pools={
+        "claude": {"order": [], "strategy": "fill_first"},
+        "codex": {"order": ["c1"], "strategy": "fill_first"}})))
+    up = Upstream(monkeypatch, {"tok-c1": [_quota_429()], "tok-c2": [_ok()]})
+    gw = Gateway(transport=_no_transport)
+    result = gw.handle("POST", "/v1/responses", dict(CODEX_HEADERS), BODY,
+                       allowed_profile_ids=("c1", "c2"), allowed_tool="codex")
+    assert result.status == 200
+    assert result.profile_id == "c2"
+    assert [request["headers"].get("Authorization") for request in up.requests] == [
+        "Bearer tok-c1", "Bearer tok-c2"]
 
 
 def test_codex_accounts_grant_never_selects_a_non_codex_profile(pool_env, monkeypatch):

@@ -245,7 +245,8 @@ def test_the_global_setting_makes_plain_code_distribute(monkeypatch, code_env):
     from tokenwell.config import Pool, Profile, Settings, save_pool
     save_pool(Pool(profiles=[Profile(id="a", name="Alice", kind="oauth", enabled=True),
                              Profile(id="b", name="Bob", kind="oauth", enabled=True)],
-                   settings=Settings(distribute_sessions_default=True)))
+                   settings=Settings(rotation_pools={"claude": {"order": ["a", "b"], "strategy": "rotate"},
+                                                     "codex": {"order": [], "strategy": "fill_first"}})))
     monkeypatch.setattr(cli, "_fetch_distribute_token", lambda host, port, timeout=2.0: "distribute-tok")
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
 

@@ -25,6 +25,13 @@ def _oauth_profile(pid="a", name="Alice", **kw):
 
 @pytest.fixture
 def codex_env(monkeypatch, tmp_path):
+    original_save_pool = save_pool
+    def save_with_tool_pools(pool):
+        if pool.settings.rotation_pools is None:
+            pool.settings.rotation_pools = {"claude": {"order": [p.id for p in pool.profiles if p.kind in {"oauth", "api", "codex"}], "strategy": "fill_first"},
+                                            "codex": {"order": [p.id for p in pool.profiles if p.kind == "codex"], "strategy": "fill_first"}}
+        return original_save_pool(pool)
+    monkeypatch.setattr(__import__(__name__), "save_pool", save_with_tool_pools)
     monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(cli, "_ensure_daemon", lambda port: True)
     # Isolate load_pool()/save_pool() (used by both cli.py and config.launch_argv)

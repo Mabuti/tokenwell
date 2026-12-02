@@ -628,10 +628,7 @@ def create_profile(
     auth_mode: str = "api_key",
     priority: Optional[int] = None,
     switch_threshold: float = 98.0,
-    # Defaults to True because no add-profile flow exposes a way to turn it
-    # on, so a False default would leave a new Profile permanently invisible
-    # to Rotation. Pass False only for a deliberate manual-pin-only account.
-    automatic: bool = True,
+    automatic: bool = False,
     default_model: Optional[str] = None,
     force_model: Optional[str] = None,
     monthly_budget_cap: Optional[float] = None,
@@ -655,8 +652,7 @@ def create_profile(
     _validate(name, kind, base_url, auth_mode, tag_color)
     codex_reasoning_effort = upgrade_reasoning_effort(codex_reasoning_effort)
     # Same reachable-from-HTTP surface as update_profile: POST /api/profiles
-    # hands this a decoded JSON body. `priority` is excluded because None is
-    # legitimate here and means "compute the next free slot" just below.
+    # hands this a decoded JSON body. Pool order is assigned below by tool.
     _validate_field_types(
         switch_threshold=switch_threshold, token_threshold=token_threshold,
         monthly_budget_cap=monthly_budget_cap, automatic=automatic,
@@ -671,12 +667,7 @@ def create_profile(
     if not credential or len(credential.strip()) < 8:
         raise ValidationError("Credential looks too short — paste the complete token/key.")
     if priority is None:
-        # Slot a new Profile in after the existing ones. Without this, a
-        # caller that computes no priority would tie with whatever already
-        # held the top slot. The Dashboard's Add-Profile form computes the
-        # same next-free-slot value client-side.
-        existing = load_pool().profiles
-        priority = max((p.priority for p in existing), default=0) + 1
+        priority = 1  # legacy migration/import input; never used for pool order
     if kind == "oauth" and not account_uuid:
         raise ValidationError(
             "OAuth profiles need account_uuid — it's what lets the proxy rewrite "

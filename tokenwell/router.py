@@ -45,6 +45,7 @@ from .observation import (
 # gateway.py, so a lightweight caller (cli.py) doesn't have to pull in the
 # Gateway's full set of heavy imports just to read one constant.
 APPROACHING_THRESHOLD_BAND = 5.0
+NOT_IN_TOOL_POOL = 1_000_000
 
 
 class ProfileState(str, Enum):
@@ -63,7 +64,7 @@ class ProfileRuntime:
 
     profile_id: str
     switch_threshold: float
-    pool_position: int = 1_000_000
+    pool_position: int = NOT_IN_TOOL_POOL
     state: ProfileState = ProfileState.ELIGIBLE
     last_usage_percent: Optional[float] = None
     # True only when the provider reported a 7d figure without a 5h figure.
@@ -258,14 +259,14 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
     exclude = exclude or set()
     current = _find(pool, pool.current_profile_id)
     if (current is not None and current.state == ProfileState.ELIGIBLE
-            and current.pool_position < 1_000_000 and current.profile_id not in exclude
+            and current.pool_position < NOT_IN_TOOL_POOL and current.profile_id not in exclude
             and not must_leave(current, now) and fits(current, fit)):
         return RoutingDecision(profile_id=current.profile_id, reason="sticky")
 
     eligible = [
         p
         for p in pool.profiles
-        if p.state == ProfileState.ELIGIBLE and p.pool_position < 1_000_000
+        if p.state == ProfileState.ELIGIBLE and p.pool_position < NOT_IN_TOOL_POOL
         and p.profile_id not in exclude
     ]
     # Over capacity is treated like not-ELIGIBLE, NOT like must_leave: a
@@ -295,7 +296,7 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
     # the provider's own error, which is the truth; refusing locally invents
     # one. The reason is distinct so the Dashboard can say which happened.
     if (current is not None and current.state == ProfileState.ELIGIBLE
-            and current.pool_position < 1_000_000 and current.profile_id not in exclude and fits(current, fit)):
+            and current.pool_position < NOT_IN_TOOL_POOL and current.profile_id not in exclude and fits(current, fit)):
         return RoutingDecision(profile_id=current.profile_id, reason="fable_limit_no_alternative")
     if candidates:
         candidates.sort(key=lambda p: (p.pool_position, _reset_sort_key(p)))
@@ -321,7 +322,7 @@ def choose(pool: PoolSnapshot, now: datetime, fit: Optional[RequestFit] = None,
     draining_candidates = [
         p
         for p in pool.profiles
-        if p.state == ProfileState.DRAINING and p.pool_position < 1_000_000
+        if p.state == ProfileState.DRAINING and p.pool_position < NOT_IN_TOOL_POOL
         and p.profile_id not in exclude and fits(p, fit)
         and not _weekly_limit_blocks_drained_fallback(p, now)
     ]
@@ -336,35 +337,14 @@ def choose_for_new_branch(pool: PoolSnapshot, now: datetime,
                           branch_counts: Optional[dict] = None,
                           exclude: frozenset = frozenset(),
                           fit: Optional[RequestFit] = None) -> RoutingDecision:
-    """Pick the account for a NEW conversation branch (a session's main agent
-    or one of its subagents) — used only by distribute-mode routing.
-
-    Unlike choose(), this is deliberately NOT sticky and NOT "first by
-    priority": its job is to spread branches so one account isn't drained
-    while another sits idle. Ordering, in force:
-
-      1. fewest agents active on it in the last five minutes (`branch_counts`;
-         an open response or recent activity) — the spreading rule, and it
-         has to come FIRST. Any other leading key
-         (priority, utilization) is the same for every branch of a session,
-         so every branch would pick the same winner and "each subagent gets
-         its own account" would quietly become "all of them share one".
-         Count-first makes the assignment round-robin while accounts differ in
-         five-minute activity; when all tie at 0 (e.g. after a quiet spell),
-         it falls through to pool position.
-      2. pool position — decides the order WITHIN a round.
-      3. least-utilized first, using routing_percent() for the profile's
-         window policy — accounts are limited by usage windows, not request
-         count. A profile with no observation yet sorts as 0.0, so a fresh
-         account is preferred over a part-spent one at the same priority.
-      4. `_reset_sort_key` — the same last resort choose() uses.
+    """Pick the first available account in pool order for a NEW conversation
+    branch (a session's main agent or one of its subagents). Unlike choose(),
+    this is deliberately NOT sticky: an unavailable branch pin can move to
+    the first account that can serve. `branch_counts` remains accepted for
+    compatibility but does not affect selection.
 
     A depleted account can't be pulled in by this: candidates are ELIGIBLE
     only, so exhausted, draining and cooling-down accounts are already out.
-
-    `branch_counts` is passed IN (derived by Gateway from its pin map) rather
-    than read here: this module stays pure — no I/O, no clock, no mutable
-    cross-request state — so it remains deterministically testable.
 
     Candidates must be ELIGIBLE pool members: an account outside this tool's
     pool is never auto-assigned to a branch, which is
@@ -373,11 +353,10 @@ def choose_for_new_branch(pool: PoolSnapshot, now: datetime,
     failover picks a genuinely different account. `fit` (see RequestFit)
     rules out the accounts whose backend cannot hold this conversation, the
     same way choose() does."""
-    counts = branch_counts or {}
     eligible = [
         p
         for p in pool.profiles
-        if p.state == ProfileState.ELIGIBLE and p.pool_position < 1_000_000 and p.profile_id not in exclude
+        if p.state == ProfileState.ELIGIBLE and p.pool_position < NOT_IN_TOOL_POOL and p.profile_id not in exclude
     ]
     if not eligible:
         return RoutingDecision(profile_id=None, reason="no_eligible_profile")
@@ -392,10 +371,7 @@ def choose_for_new_branch(pool: PoolSnapshot, now: datetime,
     if staying:
         candidates = staying
     candidates.sort(key=lambda p: (
-        counts.get(p.profile_id, 0),
         p.pool_position,
-        routing_percent(p) if routing_percent(p) is not None else 0.0,
-        _reset_sort_key(p),
         p.profile_id,
     ))
     return RoutingDecision(profile_id=candidates[0].profile_id, reason="branch_assigned")

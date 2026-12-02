@@ -574,8 +574,10 @@ use until its switch threshold or quota requires a move. A brief rate-limit blip
 a switch. `tokenwell code --accounts <names-or-ids>` and `tokenwell codex --accounts
 <names-or-ids>` select an explicit ordered set for one launch. Take over is also per tool.
 
-When every account in a pool is used up, the request is refused with that status until an
-account becomes available; an empty pool refuses requests for that tool. Disabling or re-enabling an account does not change its pool
+When every account in a pool is used up, the response says, for example, *Every account in the
+Codex CLI rotation pool is used up. The first one is available again at 14:05.* The response
+includes `Retry-After` with the seconds until the soonest reset when that deadline is known. An
+empty pool names the tool and explains why each enabled account cannot serve. Disabling or re-enabling an account does not change its pool
 membership. Upgrading backs up the existing configuration as
 `config.json.bak-pre-rotation-pools-*` before saving the migration. Every previously automatic
 Codex account is copied into both the Claude Code pool (for Claude Code through the bridge) and
@@ -829,7 +831,7 @@ Three things worth knowing:
 - The app's **own chat still talks to claude.ai** and is not routed through the
   pool. Only Claude Code sessions inside the app are.
 - **Enable at least one account first.** Otherwise the app's "Test connection"
-  fails with *No eligible Profile available*, which looks like a configuration
+  fails with *No account in the Claude Code rotation pool can serve right now*, which looks like a configuration
   error but isn't.
 
 This is the only command that writes outside `~/.tokenwell/` and
@@ -1266,10 +1268,10 @@ Every command below also works under the short alias **`cu`** — e.g. `cu code`
 
 | Command | What it's for |
 |---|---|
-| `tokenwell code` | **The one you'll use.** Launches `claude` routed through your pool — or whatever **Settings → Launch commands** has in its place. Also repairs the `cu` shortcut if an update dropped it. |
+| `tokenwell code [--profile <name> | --accounts <names>]` | **The one you'll use.** Launches `claude` through the Claude Code rotation pool. `--accounts` restricts this session to an ordered list; if the pool cannot serve, the command explains why and exits 1. |
 | `tokenwell code --profile <name>` | Pin the session to one account instead of rotating. |
 | `tokenwell code --distribute` | Enables Rotate for this Claude Code session: each new branch takes the next available account in saved pool order, wrapping after the last assignment. Existing branches keep their account while it can serve. |
-| `tokenwell codex [--port <n>] [--account <name>] [--] [codex args…]` | Launches the real **Codex CLI**, routed through your pool's enabled Codex/ChatGPT accounts — needs at least one (add-codex-account). Routes with `-c` overrides on the command line only; it never edits `~/.codex/config.toml`. A Codex session never moves the Claude Code rotation, and each Codex session stays on the account that served it until that account runs out, needs re-auth or is cooling down. With more than one enabled Codex account, prompts you to pick one — default is Rotation pool (default), the same as `cu code` — and `--account <name>` skips the prompt. `--port`, `--account` and `-h`/`--help` are read only right after `codex`, before any other argument (use `cu codex -- --help` for Codex's own help): from the first other argument on, everything goes to `codex` verbatim and in order — including Codex's own `-p`/`--profile`, and a `--port` or `--account` meant for Codex (`cu codex exec --port 9` hands `--port 9` to Codex) — and a `--` right after these options is dropped. |
+| `tokenwell codex [--port <n>] [--account <name> | --accounts <names>] [--] [codex args…]` | Launches the real **Codex CLI**, routed through your pool's enabled Codex/ChatGPT accounts — needs at least one (add-codex-account). Routes with `-c` overrides on the command line only; it never edits `~/.codex/config.toml`. A Codex session never moves the Claude Code rotation, and each Codex session stays on the account that served it until that account runs out, needs re-auth or is cooling down. With more than one Codex pool member, prompts you to pick one. `--account <name>` pins one account; `--accounts <names>` restricts the launch to an ordered list. If the pool cannot serve, it prints each enabled account and why, then exits 1. `--port`, `--account` and `-h`/`--help` are read only right after `codex`, before any other argument (use `cu codex -- --help` for Codex's own help): from the first other argument on, everything goes to `codex` verbatim and in order — including Codex's own `-p`/`--profile`, and a `--port` or `--account` meant for Codex (`cu codex exec --port 9` hands `--port 9` to Codex) — and a `--` right after these options is dropped. |
 | `tokenwell desktop` | Route the Claude **desktop app** through your pool, then launch it. `--revert` undoes it. |
 | `tokenwell status` | Reports whether the service manager says the daemon is running and whether it answers the local `/health` probe, including its version and pid when available. |
 | `tokenwell start` | Run the daemon in this terminal (Ctrl-C to stop). `--port` overrides for this run only; otherwise `TOKENWELL_PORT` if set, then the port saved in Settings. |
@@ -1326,7 +1328,8 @@ many requests get rejected in the meantime. When an account comes back, Activity
 
 Nothing to fix if you are simply out of quota — add or enable another account to keep
 working. A pool whose accounts are all *disabled* or *need re-auth* reports the different
-message *No eligible Profile is available*, because that one is a configuration problem.
+message *No account in the Claude Code rotation pool can serve right now*, because that one is
+a configuration problem.
 </details>
 
 <details>
