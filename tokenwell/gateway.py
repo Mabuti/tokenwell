@@ -3275,16 +3275,18 @@ class Gateway:
                                     chosen_id, reason = rotated, "rotated"
                                 else:
                                     chosen_id, reason = None, "no_eligible_profile"
-                    if chosen_id is None and not last_resort_used:
-                        # Nothing can serve it normally, but an account that is
-                        # only cooling down may well answer by now: one try,
-                        # rather than a local 503 for every one of the Codex
-                        # CLI's retries (~30 over ~24 s, Retry-After ignored)
-                        # while a single account's cooldown outlasts them all.
-                        last_resort = self._openai_last_resort_target(
-                            pool, attempted, session_home, allowed_profile_ids)
-                        if last_resort is not None:
-                            chosen_id, reason, last_resort_used = last_resort, "last_resort_cooldown", True
+                if chosen_id is None and not last_resort_used:
+                    # Nothing can serve it normally, but an account that is
+                    # only cooling down may well answer by now: one try,
+                    # rather than a local 503 for every one of the Codex
+                    # CLI's retries (~30 over ~24 s, Retry-After ignored)
+                    # while a single account's cooldown outlasts them all.
+                    # The shared helper receives the same candidate set as
+                    # normal routing, including the session's ordered list.
+                    last_resort = self._openai_last_resort_target(
+                        pool, attempted, session_home, allowed_profile_ids)
+                    if last_resort is not None:
+                        chosen_id, reason, last_resort_used = last_resort, "last_resort_cooldown", True
 
             # recover_expired_cooldowns() just folded any reset into the live
             # runtime, so the Anthropic path will never see this transition:
@@ -3491,7 +3493,8 @@ class Gateway:
                         # routing makes the attempt and spends last_resort_used.
                         last_resort_pending = (
                             alternative.profile_id is None and result.status == 429 and not last_resort_used
-                            and self._openai_last_resort_target(pool, attempted, session_home) is not None)
+                            and self._openai_last_resort_target(
+                                pool, attempted, session_home, allowed_profile_ids) is not None)
                     # With nothing else to serve it, the real answer is relayed below.
                     if alternative.profile_id is not None or last_resort_pending:
                         activity.record("rotation", f"{profile.name} {why}",

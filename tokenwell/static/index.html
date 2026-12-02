@@ -1824,7 +1824,7 @@
           <div class="toggle off" id="fableLimitAllToggle" data-field="fable_limit_all_profiles"><div class="toggle-knob"></div></div>
         </div>
         <div class="routing-explainer">
-          <div data-i18n="settings.routing.explainer">Fill first uses the first available account in the tool pool, then the next when it is used up. Rotate assigns each new session or branch to the next available account in pool order.</div>
+          <div data-i18n="settings.routing.explainer">Fill first uses the first available account in the tool pool, then the next when it is used up. Rotate assigns each new session or branch to the next available account in pool order, continuing after the last assignment and wrapping.</div>
           <div class="routing-when" data-i18n="settings.routing.when">Existing sessions and branches keep their account while it can serve. A branch moves when its account is used up or unavailable. Rotate wraps through the ordered pool and skips accounts that cannot serve.</div>
           <div class="routing-example">
             <div class="routing-example-title" data-i18n="settings.routing.example_off_title">Fill first — stay on first available account</div>
@@ -2355,7 +2355,7 @@
               <span data-i18n="settings.network.copy">Copy</span>
             </div>
           </div>
-          <div class="field-sub" data-i18n="help.cmd.code">Starts the daemon if needed, then launches claude through the Claude Code rotation pool. With multiple usable pool accounts, an interactive launch offers the normal picker. `--profile` pins one account, `--accounts` restricts this session to an ordered list, and `--distribute` rotates new branches through the pool in saved order. Other arguments pass through to claude. If the pool cannot serve, the command prints which accounts cannot serve and why, then exits 1.</div>
+          <div class="field-sub" data-i18n="help.cmd.code">Starts the daemon if needed, then launches claude through the Claude Code rotation pool. With multiple usable pool accounts, an interactive launch offers the normal picker. `--profile` pins one account, `--accounts` restricts this session to an ordered list, and `--distribute` rotates new branches through the pool in saved order. Other arguments pass through to claude. Without a pin or `--accounts`, if the pool cannot serve, the command prints which accounts cannot serve and why, then exits 1. With `--accounts`, it checks only the listed accounts and exits 1 before launch if all are unusable; with `--profile`, it checks only the pinned account and exits 1 before launch if unusable.</div>
         </div>
         <div class="divider"></div>
         <div class="cmd-row">
@@ -2367,7 +2367,7 @@
               <span data-i18n="settings.network.copy">Copy</span>
             </div>
           </div>
-          <div class="field-sub" data-i18n="help.cmd.codex">Starts the daemon if needed, then launches Codex CLI through the Codex CLI rotation pool. Rotate assigns new sessions in saved pool order; Fill first uses the first available account. With multiple usable pool accounts, an interactive launch offers the normal picker. `--account` pins one account; `--accounts` restricts this launch to an ordered list. If the pool cannot serve, the command prints which accounts cannot serve and why, then exits 1. Settings → Routing → Rotation pools manages membership and strategy. It routes with command-line -c overrides and never edits CODEX_HOME. --port and account options must come before Codex arguments.</div>
+          <div class="field-sub" data-i18n="help.cmd.codex">Starts the daemon if needed, then launches Codex CLI through the Codex CLI rotation pool. Rotate assigns new sessions in saved pool order; Fill first uses the first available account. With multiple usable pool accounts, an interactive launch offers the normal picker. `--account` pins one account; `--accounts` restricts this launch to an ordered list. Without a pin or `--accounts`, if the pool cannot serve, the command prints which accounts cannot serve and why, then exits 1. With `--accounts`, it checks only the listed accounts and exits 1 before launch if all are unusable; with `--account`, it checks only the pinned account and exits 1 before launch if unusable. Settings → Routing → Rotation pools manages membership and strategy. It routes with command-line -c overrides and never edits CODEX_HOME. --port and account options must come before Codex arguments.</div>
         </div>
         <div class="divider"></div>
         <div class="cmd-row">

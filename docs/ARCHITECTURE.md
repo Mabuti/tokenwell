@@ -302,7 +302,7 @@ translation path yet.
 
 ## Rotation rules
 
-- Requests use the first available enabled Profile in the selected tool rotation pool. Pool order and the fill-first/rotate strategy are configured in Settings → Rotation pools.
+- **Fill first** uses the first available enabled Profile in the selected tool rotation pool, then moves to the next when it is used up. **Rotate** assigns each new session or branch to the next available Profile in pool order, continuing after the last assignment and wrapping. Pool order and strategy are configured in Settings → Routing → Rotation pools.
 - It stays there — *sticky* — until it crosses its `switch_threshold` or hits a real quota
   limit.
 - A brief rate limit is a cooldown, never a state change away from eligible.

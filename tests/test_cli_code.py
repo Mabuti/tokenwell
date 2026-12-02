@@ -522,6 +522,34 @@ def test_codex_rotation_pool_refusal_is_skipped_when_pinned(code_launch_env, cap
     assert "No account in" not in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("tool,mode", [("claude", "accounts"), ("codex", "accounts"),
+                                        ("claude", "pin"), ("codex", "pin")])
+def test_launcher_checks_only_pinned_or_listed_accounts(tool, mode, code_launch_env, capsys, monkeypatch):
+    profiles = ([Profile(id="a", name="Alice", kind="oauth", enabled=True),
+                 Profile(id="b", name="Bob", kind="oauth", enabled=True)] if tool == "claude" else
+                [Profile(id="a", name="Alice", kind="codex", enabled=True),
+                 Profile(id="b", name="Bob", kind="codex", enabled=True)])
+    save_pool(Pool(profiles=profiles,
+                   settings=Settings(rotation_pools={
+                       "claude": {"order": ["a", "b"], "strategy": "fill_first"},
+                       "codex": {"order": ["a", "b"], "strategy": "fill_first"}})))
+    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **kw: [
+        {"id": pid, "state": "exhausted", "usage_5h_percent": 100}
+        for pid in ("a", "b")])
+    kwargs = ({"accounts_arg": "Alice,Bob"} if mode == "accounts" else
+              {"profile_arg": "Alice"})
+
+    result = (cli.code(4317, [], **kwargs) if tool == "claude" else
+              cli.codex(4317, [], **kwargs))
+
+    assert result == 1
+    err = capsys.readouterr().err
+    assert "Alice" in err.splitlines()[0]
+    if mode == "accounts":
+        assert "Bob" in err.splitlines()[0]
+    assert not code_launch_env
+
+
 @pytest.mark.parametrize("tool", ["claude", "codex"])
 def test_tty_with_unusable_pool_refuses_without_picker(tool, code_launch_env, capsys, monkeypatch):
     members = [Profile(id="claude", name="Claude", kind="oauth", enabled=True),

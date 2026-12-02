@@ -2105,8 +2105,17 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
                 if codex_profiles:
                     print("Available: " + ", ".join(p.name for p in codex_profiles), file=sys.stderr)
             return 1
+        refusal = _pool_launch_refusal(pool, "codex", "Codex CLI", port,
+                                       candidate_ids=[forced_profile.id])
+        if refusal:
+            print(refusal, file=sys.stderr)
+            return 1
     elif selected_accounts is not None:
-        pass
+        refusal = _pool_launch_refusal(pool, "codex", "Codex CLI", port,
+                                       candidate_ids=[p.id for p in selected_accounts])
+        if refusal:
+            print(refusal, file=sys.stderr)
+            return 1
     elif pool is None or (refusal := _pool_launch_refusal(pool, "codex", "Codex CLI", port)):
         refusal = refusal if pool is not None else "No account in the Codex CLI rotation pool can serve\nAdd accounts in Settings → Rotation pools."
         print(refusal, file=sys.stderr)
@@ -2236,8 +2245,19 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
             if all_enabled_profiles:
                 print("Available: " + ", ".join(p.name for p in all_enabled_profiles), file=sys.stderr)
             return 1
+        refusal = _pool_launch_refusal(pool, "claude", "Claude Code", port,
+                                       live_profiles=_fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0),
+                                       candidate_ids=[forced_profile.id])
+        if refusal:
+            print(refusal, file=sys.stderr)
+            return 1
     elif selected_accounts is not None:
-        pass
+        refusal = _pool_launch_refusal(pool, "claude", "Claude Code", port,
+                                       live_profiles=_fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0),
+                                       candidate_ids=[p.id for p in selected_accounts])
+        if refusal:
+            print(refusal, file=sys.stderr)
+            return 1
     elif pool is None or (refusal := _pool_launch_refusal(
             pool, "claude", "Claude Code", port,
             live_profiles := _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0))):
@@ -2544,7 +2564,7 @@ def add_account() -> int:
     # so printing from them made a Team login say "Plan: Max".
     tier = {"team": "Team", "max": "Max", "pro": "Pro"}.get(plan, "unknown tier")
     print(f"  Plan: {tier}")
-    print("\nManage priority, threshold, and everything else for it from the Dashboard.")
+    print("\nThis account joins the Claude Code pool at the end. Set pool order in Settings → Routing → Rotation pools.")
     return 0
 
 
@@ -2622,7 +2642,7 @@ def add_codex_account() -> int:
     print(f"\n{'Refreshed existing profile' if reused else 'Added profile'}: {profile.name}")
     if plan:
         print(f"  Plan: {plan}")
-    print("\nManage priority, threshold, and everything else for it from the Dashboard.")
+    print("\nThis account joins the Codex CLI pool at the end. Set pool order in Settings → Routing → Rotation pools.")
     return 0
 
 
@@ -2664,12 +2684,15 @@ _LIVE_PROFILES_UNSET = object()
 
 
 def _pool_launch_refusal(pool, tool: str, label: str, port: int,
-                         live_profiles=_LIVE_PROFILES_UNSET) -> Optional[str]:
+                         live_profiles=_LIVE_PROFILES_UNSET,
+                         candidate_ids: Optional[list[str]] = None) -> Optional[str]:
     """Build the stable launcher refusal from config and best-effort live state."""
     from .config import ROTATION_POOL_ALLOWED_KINDS
     from .pool_refusal import has_available_pool_account, pool_refusal_detail
-    order = (pool.settings.rotation_pools or {}).get(tool, {}).get("order", [])
-    enabled = [p for p in pool.profiles if p.enabled and p.kind in ROTATION_POOL_ALLOWED_KINDS[tool]]
+    order = (candidate_ids if candidate_ids is not None else
+             (pool.settings.rotation_pools or {}).get(tool, {}).get("order", []))
+    enabled = [p for p in pool.profiles if p.enabled and p.kind in ROTATION_POOL_ALLOWED_KINDS[tool]
+               and (candidate_ids is None or p.id in candidate_ids)]
     live = (_fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
             if live_profiles is _LIVE_PROFILES_UNSET else live_profiles)
     states = {entry.get("id"): entry for entry in (live or []) if isinstance(entry, dict)}
@@ -2688,7 +2711,13 @@ def _pool_launch_refusal(pool, tool: str, label: str, port: int,
         accounts.append({"id": profile.id, "name": profile.name, "state": state, "reset_at": reset_at})
     if has_available_pool_account(accounts, order):
         return None
-    return pool_refusal_detail(label, accounts, order)
+    refusal = pool_refusal_detail(label, accounts, order)
+    if candidate_ids is not None:
+        names = ", ".join(p.name for p in enabled if p.id in candidate_ids)
+        first_line = (f"Pinned account {names} cannot serve right now:" if len(candidate_ids) == 1
+                      else f"None of the listed accounts can serve right now ({names}):")
+        refusal = first_line + refusal.partition("\n")[2]
+    return refusal
 
 
 def reauth(port: int, profile_id: Optional[str] = None) -> int:
