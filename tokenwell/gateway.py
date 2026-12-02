@@ -4194,7 +4194,7 @@ class Gateway:
             profile = pool.get(profile_id)
             if profile is None or not profile.enabled:
                 return False
-            tool = tool or config.HOME_POOL_BY_PROFILE_KIND[profile.kind]
+            tool = tool or config.HOME_POOL_BY_PROFILE_KIND.get(profile.kind, "claude")
             if tool not in config.TOOL_KINDS:
                 return False
             snapshot = self._sync_snapshot(pool)
@@ -4874,7 +4874,9 @@ class Gateway:
         idle_for = self._seconds_since_last_activity_locked()
         if idle_for is not None and idle_for < self._RETURN_TO_PREFERRED_IDLE_SECONDS:
             return snapshot
-        if self._manual_profile_id is not None:
+        manual = self._manual_profile_id
+        manual_runtime = next((rt for rt in snapshot.profiles if rt.profile_id == manual), None)
+        if manual is not None and manual_runtime is not None and manual_runtime.state == ProfileState.ELIGIBLE:
             return snapshot
         self._current_profile_id = None
         name = self._profile_name(pool, preferred.profile_id)

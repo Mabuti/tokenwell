@@ -307,9 +307,8 @@ class LauncherKind:
     used_by: str  # the tokenwell command that shells out to it
 
 
-# The single registry of downstream CLIs (plan configurable-launchers-and-
-# port.plan.md §3.1). Adding a future one is one entry here plus one locale
-# key — never a new hardcoded name at a call site.
+# LAUNCHER_KINDS is derived from rotation_pools.TOOLS. Add new tools there,
+# plus one locale key — never hardcode a new tool at a call site.
 LAUNCHER_KINDS = tuple(LauncherKind(kind=tool.kind, label_key=tool.label_key,
                                     default_command=tool.default_command, used_by=tool.used_by)
                        for tool in TOOLS)
@@ -426,7 +425,8 @@ class Profile:
     kind: str = "oauth"  # oauth | api | codex
     base_url: Optional[str] = None  # api kind only; None/"" means api.anthropic.com
     auth_mode: str = "api_key"  # api_key | bearer; api kind only
-    # Legacy fields retained only for the one-time rotation-pool migration.
+    # Only priority and automatic are legacy migration fields; enabled and
+    # switch_threshold remain live settings.
     priority: int = 1
     switch_threshold: float = DEFAULT_SWITCH_THRESHOLD
     enabled: bool = True

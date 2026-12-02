@@ -1584,7 +1584,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 return
             try:
                 body = self._read_json_body()
-                tool = body.get("tool", config.HOME_POOL_BY_PROFILE_KIND[profile.kind])
+                tool = body.get("tool", config.HOME_POOL_BY_PROFILE_KIND.get(profile.kind, "claude"))
                 if tool not in config.ROTATION_POOL_ALLOWED_KINDS:
                     raise ValueError("tool must be claude or codex")
                 if profile.kind not in config.ROTATION_POOL_ALLOWED_KINDS[tool]:

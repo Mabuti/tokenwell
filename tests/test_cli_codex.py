@@ -401,7 +401,6 @@ def test_picker_with_multiple_codex_profiles_offers_only_codex_profiles(monkeypa
         _codex_profile(pid="c2", name="ChatGPT Two"),
     ]))
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
-    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda host, port, timeout=1.0: None)
     monkeypatch.setattr(cli, "_fetch_session_token",
                          lambda host, port, profile_id, timeout=2.0: f"tok-{profile_id}")
 
@@ -422,9 +421,30 @@ def test_single_codex_profile_never_prompts(monkeypatch, codex_env):
     save_pool(Pool(profiles=[_oauth_profile(), _codex_profile()]))
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr(cli, "_fetch_placeholder_token", lambda host, port, timeout=2.0: "placeholder-tok")
+    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda host, port, timeout=1.0: None)
 
     def boom(prompt):
         raise AssertionError("must not prompt with only one enabled codex profile")
+    monkeypatch.setattr("builtins.input", boom)
+
+    assert cli.codex(4317, [], profile_arg=None) == 0
+
+
+def test_outside_pool_codex_account_does_not_trigger_picker(monkeypatch, codex_env):
+    pool = Pool(profiles=[_codex_profile(pid="inside", name="In pool"),
+                          _codex_profile(pid="outside", name="Outside pool")])
+    pool.settings.rotation_pools = {
+        "claude": {"order": [], "strategy": "fill_first"},
+        "codex": {"order": ["inside"], "strategy": "fill_first"},
+    }
+    save_pool(pool)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(cli, "_fetch_placeholder_token", lambda host, port, timeout=2.0: "placeholder-tok")
+    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda host, port, timeout=1.0: None)
+
+    def boom(*args, **kwargs):
+        raise AssertionError("one pool member must not trigger the Codex picker")
+
     monkeypatch.setattr("builtins.input", boom)
 
     assert cli.codex(4317, [], profile_arg=None) == 0

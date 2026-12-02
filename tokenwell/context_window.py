@@ -145,8 +145,8 @@ def _reachable_by_rotation(profile, pool_order=None) -> bool:
     is an explicit subagent pin and remains reachable outside the pool.
 
     This is what lets a pool holding a Codex account still get 1M:
-    nothing will rotate a session onto it. It is deliberately NOT a claim that
-    the session can never reach it — a mid-session "Take over", or a second
+    pool routing can rotate a session onto that account. It is deliberately
+    NOT a claim that the session can never reach it — a mid-session "Take over", or a second
     terminal running `cu code --profile <that account>`, still can, and the
     window is already fixed by then. The line drawn here is "the pool will not
     do it on its own", which is the difference between a surprise and a

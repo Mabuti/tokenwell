@@ -322,7 +322,7 @@ def apply_import(
             for profile in legacy_import_profiles:
                 if profile.id not in current_import_new_ids:
                     continue
-                target = HOME_POOL_BY_PROFILE_KIND[profile.kind]
+                target = HOME_POOL_BY_PROFILE_KIND.get(profile.kind, "claude")
                 order = pool.settings.rotation_pools[target]["order"]
                 if profile.id not in order:
                     order.append(profile.id)

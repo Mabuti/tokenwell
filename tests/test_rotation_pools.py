@@ -1,6 +1,7 @@
 import json
 
 from tokenwell import config
+from tokenwell.connectors import CONNECTORS
 from tokenwell.rotation_pools import ALLOWED_PROFILE_KINDS, HOME_POOL_BY_PROFILE_KIND, TOOL_KINDS
 
 
@@ -10,6 +11,7 @@ def test_tool_registry_is_the_source_for_pool_eligibility_and_home_placement():
     assert HOME_POOL_BY_PROFILE_KIND == {"oauth": "claude", "api": "claude", "codex": "codex"}
     assert tuple(kind.kind for kind in config.LAUNCHER_KINDS) == TOOL_KINDS
     assert config.ROTATION_POOL_ALLOWED_KINDS is ALLOWED_PROFILE_KINDS
+    assert set(CONNECTORS) <= set(HOME_POOL_BY_PROFILE_KIND)
 
 
 def test_legacy_migration_orders_members_and_backs_up_once(tmp_path, monkeypatch):

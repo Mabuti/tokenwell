@@ -24,8 +24,13 @@ def test_desktop_pool_warning_condition_requires_enabled_claude_member():
         profiles=[Profile(id="b", name="B", kind="oauth", enabled=True)],
         settings=Settings(rotation_pools={"claude": {"order": [], "strategy": "fill_first"}}),
     )
+    enabled_member = Pool(
+        profiles=[Profile(id="c", name="C", kind="oauth", enabled=True)],
+        settings=Settings(rotation_pools={"claude": {"order": ["c"], "strategy": "fill_first"}}),
+    )
     assert not cli._has_enabled_claude_pool_account(not_enabled)
     assert not cli._has_enabled_claude_pool_account(outside_pool)
+    assert cli._has_enabled_claude_pool_account(enabled_member)
 
 
 def _dirs(monkeypatch, tmp_path):

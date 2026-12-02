@@ -28,5 +28,3 @@ HOME_POOL_BY_PROFILE_KIND = {
     for tool in TOOLS
     for profile_kind in tool.home_profile_kinds
 }
-
-STRATEGY_LABEL_KEYS = {"fill_first": "settings.pools.fill_first", "rotate": "settings.pools.rotate"}

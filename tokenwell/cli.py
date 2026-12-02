@@ -2130,7 +2130,7 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
         if refusal:
             print(refusal, file=sys.stderr)
             return 1
-        if len(codex_picker_profiles) > 1 and sys.stdin.isatty():
+        if len(codex_profiles) > 1 and sys.stdin.isatty():
             # Short timeout deliberately, same reasoning as code(): the picker
             # must never stall on an unreachable daemon.
             live_profiles = _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
