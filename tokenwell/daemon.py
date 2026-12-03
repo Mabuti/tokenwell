@@ -1152,7 +1152,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             # one per call, so this stays an idempotent lookup.
             qs = parse_qs(urlparse(self.path).query)
             tool = qs.get("tool", ["claude"])[0]
-            if tool not in ("claude", "codex"):
+            if tool not in config.TOOL_KINDS:
                 self._send_json(400, {"error": "bad_request", "message": "tool must be claude or codex."})
                 return
             # `mode=distribute` is the alternative to pinning: the session
@@ -1584,7 +1584,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 return
             try:
                 body = self._read_json_body()
-                tool = body.get("tool", "codex" if profile.kind == "codex" else "claude")
+                tool = body.get("tool", config.HOME_POOL_BY_PROFILE_KIND.get(profile.kind, "claude"))
                 if tool not in config.ROTATION_POOL_ALLOWED_KINDS:
                     raise ValueError("tool must be claude or codex")
                 if profile.kind not in config.ROTATION_POOL_ALLOWED_KINDS[tool]:
@@ -2486,12 +2486,9 @@ def _is_rotation_candidate(profile, pool=None) -> bool:
 def _should_prime_after_update(before, after, pool=None) -> bool:
     """Whether a Profile edit is one that should refresh its usage.
 
-    The transition INTO being a rotation candidate — which needs `enabled` and
-    `automatic` together, not either alone. Keying on `automatic` by itself
-    missed the common case: turning auto-rotation on for a Profile that was
-    switched off did nothing, because priming refuses to ping a disabled
-    Profile, and switching it on later did not re-trigger. The card then stayed
-    blank until the account happened to serve a request.
+    The transition INTO being a rotation candidate requires both enabled state
+    and pool membership. Priming a Profile already in a pool must not happen
+    again on every edit.
 
     Re-saving a Profile that was already a candidate must not spend a request."""
     return _is_rotation_candidate(after, pool) and not _is_rotation_candidate(before, pool)

@@ -295,8 +295,8 @@ def test_take_over_outranks_the_return(monkeypatch, tmp_path):
     gw._seconds_since_last_activity_locked = lambda: 601
     snapshot = PoolSnapshot([runtime("fallback", 1), runtime("preferred", 0)], "fallback")
     returned = gw._maybe_return_to_preferred(pool, snapshot)
-    assert returned.current_profile_id is None
-    assert gw._current_profile_id is None
+    assert returned.current_profile_id == "fallback"
+    assert gw._current_profile_id == "fallback"
     assert gw._manual_profile_id == "fallback"
 
 
@@ -320,6 +320,6 @@ def test_idle_return_preserves_claude_and_codex_take_over(monkeypatch):
 
     returned = gw._maybe_return_to_preferred(pool, snapshot)
 
-    assert returned.current_profile_id is None
+    assert returned.current_profile_id == "fallback"
     assert gw._manual_profile_id == "fallback"
     assert gw._manual_codex_profile_id == "codex-takeover"

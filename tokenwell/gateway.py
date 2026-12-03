@@ -32,7 +32,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable, Iterator, Optional
 from urllib.parse import unquote
 
-from . import activity, eco, gpt_windows, speech, connectors, notifications, oauth_credential, oauth_login, openai_bridge, openai_credential, openai_models, openai_observation, openai_translate, project_attribution, project_usage, runtime_state, secret_store, usage_history, usage_probe, usage_tracking, wire_formats
+from . import activity, config, eco, gpt_windows, speech, connectors, notifications, oauth_credential, oauth_login, openai_bridge, openai_credential, openai_models, openai_observation, openai_translate, project_attribution, project_usage, runtime_state, secret_store, usage_history, usage_probe, usage_tracking, wire_formats
 from . import profiles as profile_repo
 from .secret_store.errors import CredentialNotFoundError
 from .config import Pool, Profile, load_pool
@@ -1913,7 +1913,7 @@ class Gateway:
                     restored.pop("cooldown_until", None)
                 restored_state = restored.pop("state", state)
                 restored_runtime = ProfileRuntime(
-                    profile_id=p.id, pool_positions={tool: _pool_position(pool, tool, p.id) for tool in ("claude", "codex")}, switch_threshold=p.switch_threshold, kind=p.kind,
+                    profile_id=p.id, pool_positions={tool: _pool_position(pool, tool, p.id) for tool in config.TOOL_KINDS}, switch_threshold=p.switch_threshold, kind=p.kind,
                     state=restored_state,
                     credential_seen=p.credential_updated_at,
                     may_spend_credits=_may_spend_credits(p, pool.settings),
@@ -2013,7 +2013,7 @@ class Gateway:
                         self._notify_token_budget_exhausted(p, tokens_by_profile, pool)
                     new_state = ProfileState.EXHAUSTED
                 self._runtime[p.id] = ProfileRuntime(
-                    profile_id=p.id, pool_positions={tool: _pool_position(pool, tool, p.id) for tool in ("claude", "codex")}, switch_threshold=p.switch_threshold,
+                    profile_id=p.id, pool_positions={tool: _pool_position(pool, tool, p.id) for tool in config.TOOL_KINDS}, switch_threshold=p.switch_threshold,
                     state=new_state, kind=p.kind,
                     last_usage_percent=rt.last_usage_percent, cooldown_until=rt.cooldown_until,
                     resets_at=rt.resets_at,
@@ -4194,8 +4194,8 @@ class Gateway:
             profile = pool.get(profile_id)
             if profile is None or not profile.enabled:
                 return False
-            tool = tool or ("codex" if profile.kind == "codex" else "claude")
-            if tool not in ("claude", "codex"):
+            tool = tool or config.HOME_POOL_BY_PROFILE_KIND.get(profile.kind, "claude")
+            if tool not in config.TOOL_KINDS:
                 return False
             snapshot = self._sync_snapshot(pool)
             self._runtime = {rt.profile_id: rt for rt in snapshot.profiles}
@@ -4784,7 +4784,7 @@ class Gateway:
         """Agents active in the shared five-minute load window per Profile.
 
         An open response counts regardless of its last yielded byte or pin
-        age; otherwise the load-aware branch selector would drop a
+        age; otherwise the dashboard would undercount a
         silent stream. Upstream connect/read stalls raise through the socket
         timeouts; a downstream client that stops reading remains open and
         counted until disconnect, body close/finalization, or a transport
@@ -4846,10 +4846,10 @@ class Gateway:
         opt-in, off by default, and only ever happens on an idle pool.
 
         Caller holds self._lock. Returns the snapshot to route on; it resets the
-        rotation pointer. Take over and live branch pins remain unchanged: a
-        manual override remains in force until explicitly ended or replaced,
-        and a pinned branch keeps its own account until that account stops
-        serving it.
+        rotation pointer. A usable Take over leaves the pointer unchanged and
+        remains in force until replaced or its account stops being usable; an
+        unusable override does not block the idle return. Live branch pins
+        remain unchanged and keep their account until it stops serving them.
         """
         if not pool.settings.return_to_preferred:
             return snapshot
@@ -4874,6 +4874,10 @@ class Gateway:
         idle_for = self._seconds_since_last_activity_locked()
         if idle_for is not None and idle_for < self._RETURN_TO_PREFERRED_IDLE_SECONDS:
             return snapshot
+        manual = self._manual_profile_id
+        manual_runtime = next((rt for rt in snapshot.profiles if rt.profile_id == manual), None)
+        if manual is not None and manual_runtime is not None and manual_runtime.state == ProfileState.ELIGIBLE:
+            return snapshot
         self._current_profile_id = None
         name = self._profile_name(pool, preferred.profile_id)
         activity.record("rotation", f"returning to {name}",
@@ -4886,9 +4890,8 @@ class Gateway:
                        allowed_profile_ids: Optional[tuple[str, ...]] = None) -> RoutingDecision:
         """Global (non-branch) routing: a standing "Take over" wins over the
         rotation pointer while its Profile is still ELIGIBLE; otherwise this is
-        the unchanged sticky choose(). Cleared as soon as that Profile stops
-        being usable; only an explicit end-Take-over action or another Take
-        over clears it sooner."""
+        the unchanged sticky choose(). Cleared when that Profile stops being
+        usable or another Take over replaces it."""
         manual = self._manual_profile_id
         if manual is not None and (allowed_profile_ids is None or manual in allowed_profile_ids):
             chosen = next((rt for rt in snapshot.profiles if rt.profile_id == manual), None)
@@ -5013,7 +5016,7 @@ class Gateway:
                       if use_rotate else None)
         decision = (RoutingDecision(profile_id=rotated_id, reason="branch_assigned") if rotated_id is not None
                     else RoutingDecision(profile_id=None, reason="no_profile_fits_request") if use_rotate
-                    else choose_for_new_branch(snapshot, now, self._branch_counts(),
+                    else choose_for_new_branch(snapshot, now,
                                                exclude=frozenset(attempted), fit=fit, tool="claude"))
         _note_move(decision.profile_id)
         if decision.profile_id is not None and may_create_pin:
@@ -5430,7 +5433,7 @@ class Gateway:
                 # expiry), exactly as it did when this lived in _sync_snapshot.
                 # ELIGIBLE here only enables the preventive path, never the
                 # unconditional recovery one.
-                rt = ProfileRuntime(profile_id=p.id, pool_positions={tool: _pool_position(pool, tool, p.id) for tool in ("claude", "codex")},
+                rt = ProfileRuntime(profile_id=p.id, pool_positions={tool: _pool_position(pool, tool, p.id) for tool in config.TOOL_KINDS},
                                     switch_threshold=p.switch_threshold,
                                     state=ProfileState.ELIGIBLE, kind=p.kind)
             if rt.state == ProfileState.DISABLED or not p.enabled:

@@ -337,7 +337,7 @@ def test_with_the_switch_off_a_spent_fable_week_changes_nothing():
     assert choose(pool, NOW_) == choose(pool, NOW_)
     assert choose(pool, NOW_).profile_id == "a"
     assert choose(pool, NOW_).reason == "sticky"
-    assert choose_for_new_branch(PoolSnapshot(profiles=[a, b]), NOW_, {}).profile_id == "a"
+    assert choose_for_new_branch(PoolSnapshot(profiles=[a, b]), NOW_).profile_id == "a"
 
 
 def test_with_the_switch_on_the_whole_session_moves():
@@ -351,7 +351,7 @@ def test_with_the_switch_on_the_whole_session_moves():
     # Not "rotated": the account did not run out, its Fable week did.
     assert decision.reason == "fable_limit_handover"
     # And it is not a candidate for anything new either.
-    assert choose_for_new_branch(PoolSnapshot(profiles=pool.profiles), NOW_, {}).profile_id == "b"
+    assert choose_for_new_branch(PoolSnapshot(profiles=pool.profiles), NOW_).profile_id == "b"
 
 
 def test_the_global_override_turns_it_on_for_a_profile_whose_own_flag_is_off():
@@ -379,7 +379,7 @@ def test_with_no_alternative_the_session_stays_and_is_served_anyway():
     assert choose(fresh, NOW_).profile_id == "a"
     assert choose(fresh, NOW_).reason == "fable_limit_no_alternative"
     # ...and a new branch is still placed rather than refused.
-    assert choose_for_new_branch(fresh, NOW_, {}).profile_id is not None
+    assert choose_for_new_branch(fresh, NOW_).profile_id is not None
 
 
 def test_a_spent_account_becomes_a_candidate_again_when_its_bucket_shows_room():
@@ -471,11 +471,11 @@ def test_a_manual_only_current_over_capacity_hands_over_to_an_automatic_one():
 
 def test_a_new_branch_never_lands_on_an_over_capacity_account():
     pool = PoolSnapshot(profiles=[rt("c", priority=1), rt("a", priority=2)])
-    decision = choose_for_new_branch(pool, NOW, {}, fit=_over("c"))
+    decision = choose_for_new_branch(pool, NOW, fit=_over("c"))
     assert (decision.profile_id, decision.reason) == ("a", "branch_assigned")
-    nothing = choose_for_new_branch(pool, NOW, {}, fit=_over("c", "a"))
+    nothing = choose_for_new_branch(pool, NOW, fit=_over("c", "a"))
     assert (nothing.profile_id, nothing.reason) == (None, "no_profile_fits_request")
-    assert choose_for_new_branch(pool, NOW, {}, exclude=frozenset({"c", "a"}), fit=_over("c")).reason \
+    assert choose_for_new_branch(pool, NOW, exclude=frozenset({"c", "a"}), fit=_over("c")).reason \
         == "no_eligible_profile"
 
 
@@ -486,4 +486,4 @@ def test_a_new_branch_prefers_a_fitting_account_over_a_leaving_one_that_fits():
         rt("a", priority=2, leave_on_fable_limit=True, blocked_models=frozenset({"claude-fable-5"})),
         rt("b", priority=3),
     ])
-    assert choose_for_new_branch(pool, NOW, {}, fit=_over("c")).profile_id == "b"
+    assert choose_for_new_branch(pool, NOW, fit=_over("c")).profile_id == "b"

@@ -302,7 +302,7 @@ translation path yet.
 ## Rotation rules
 
 - A launch `--profile`/`--account` pin wins first. An `--accounts` session list comes next: it supplies the ordered candidates before Take over and pool routing, and the session never leaves its list.
-- **Fill first** uses the first available enabled Profile in the selected tool rotation pool, then moves to the next when it is used up. **Rotate** assigns each new Claude Code branch or Codex CLI session to the next available Profile in its tool pool order, continuing after the last assignment and wrapping. Claude Code subagents are branches too, so each advances the shared cursor. Gateway `_ordered_rotate_target` uses `_rotation_cursors` for this in-memory position; a daemon restart starts at the first account. Pool order and strategy are configured in Settings → Routing → Rotation pools.
+- **Fill first** uses the first available enabled Profile in the selected tool rotation pool, then moves to the next when it is used up. **Rotate** assigns each new Claude Code branch or Codex CLI session to the next available Profile in its tool pool order, continuing after the last assignment and wrapping. Claude Code subagents are branches too, so each advances the shared cursor. Gateway `_ordered_rotate_target` uses `_rotation_cursors`: plain launches share one cursor per tool, while an `--accounts` cursor is keyed by its session token, so identical ordered lists reuse one cursor. Cursors are in memory; a daemon restart starts each at the first account. Pool order and strategy are configured in Settings → Routing → Rotation pools.
 - It stays there — *sticky* — until it crosses its `switch_threshold` or hits a real quota
   limit.
 - A brief rate limit is a cooldown, never a state change away from eligible.
@@ -357,16 +357,18 @@ Precedence for one request, first match wins:
    alike, goes to that one Profile.
 2. **Session account list** (`code --accounts`) — candidates are restricted to the ordered list;
    pool membership is not required.
-3. **Live branch pin** — this branch already has a warm account; the pin is
+3. **Take over** (`manual_override`) — the Dashboard sets a standing override per tool; it wins
+   for all requests while its account remains usable.
+4. **Live branch pin** — this branch already has a warm account; the pin is
    retained for up to one hour of request inactivity. (`branch_pinned`)
-4. **Forced-for-subagents Profile** — if a subagent sent this and some Profile carries
+5. **Forced-for-subagents Profile** — if a subagent sent this and some Profile carries
    `forced_for_subagents`, and it is eligible. (`subagent_forced`)
-5. **New branch assignment** — Rotate picks the next eligible Profile in Claude pool order,
+6. **New branch assignment** — Rotate picks the next eligible Profile in Claude pool order,
    continuing after the last assignment and wrapping; Fill first picks the first available
    Profile in pool order too. The choice becomes this branch's one-hour pin. Assignment applies in Rotate mode,
    `--distribute`, or for a subagent when a forced Profile exists but is not currently eligible.
    (`branch_assigned`)
-6. **Normal rotation** — `router.choose()`, sticky-until-threshold.
+7. **Normal rotation** — `router.choose()`, sticky-until-threshold.
 
 Orthogonal to that order: **"leave this profile when its Fable limit is spent"**
 (`Profile.leave_on_fable_limit`, off by default; `Settings.fable_limit_all_profiles` turns
