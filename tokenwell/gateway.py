@@ -4846,10 +4846,10 @@ class Gateway:
         opt-in, off by default, and only ever happens on an idle pool.
 
         Caller holds self._lock. Returns the snapshot to route on; it resets the
-        rotation pointer. Take over and live branch pins remain unchanged: a
-        manual override remains in force until replaced or its account stops
-        being usable, and a pinned branch keeps its own account until that
-        account stops serving it.
+        rotation pointer. A usable Take over leaves the pointer unchanged and
+        remains in force until replaced or its account stops being usable; an
+        unusable override does not block the idle return. Live branch pins
+        remain unchanged and keep their account until it stops serving them.
         """
         if not pool.settings.return_to_preferred:
             return snapshot

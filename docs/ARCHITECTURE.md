@@ -357,8 +357,8 @@ Precedence for one request, first match wins:
    alike, goes to that one Profile.
 2. **Session account list** (`code --accounts`) — candidates are restricted to the ordered list;
    pool membership is not required.
-3. **Take over** — the standing tool-scoped override wins for all requests while its account
-   remains usable.
+3. **Take over** (`manual_override`) — the Dashboard sets a standing override per tool; it wins
+   for all requests while its account remains usable.
 4. **Live branch pin** — this branch already has a warm account; the pin is
    retained for up to one hour of request inactivity. (`branch_pinned`)
 5. **Forced-for-subagents Profile** — if a subagent sent this and some Profile carries

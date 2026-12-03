@@ -13,7 +13,8 @@ class ToolSpec:
     home_profile_kinds: tuple[str, ...]
 
 
-# Adding a launcher or changing pool eligibility/home placement happens here.
+# Allowed kinds define tool pool eligibility; home kinds define each kind's
+# home pool. Legacy pool migration uses allowed kinds when rebuilding pools.
 TOOLS = (
     ToolSpec("claude", "settings.launchers.claude", "claude", "tokenwell code",
              ("oauth", "api", "codex"), ("oauth", "api")),

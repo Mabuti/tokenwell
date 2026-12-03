@@ -2572,6 +2572,28 @@ def test_unusable_take_over_allows_idle_return_and_clears_override(pool_env, mon
     assert any(args[:2] == ("rotation", "returning to A") for args, _ in events)
 
 
+def test_exhausted_take_over_allows_idle_return_and_clears_override(pool_env, monkeypatch):
+    pool = _two_profiles(return_to_preferred=True)
+    pool.profiles.append(Profile(id="c", name="C", kind="oauth", priority=3,
+                                automatic=True, enabled=True))
+    save_pool(pool)
+    transport, calls = _transport_failing_a_once()
+    gw = Gateway(transport=transport)
+    _fail_over_to_b(gw, calls)
+    gw._manual_profile_id = "c"  # present in snapshot, but exhausted
+    gw._current_profile_id = "b"
+    gw._runtime["c"].state = gateway_module.ProfileState.EXHAUSTED
+    events = []
+    monkeypatch.setattr("tokenwell.gateway.activity.record", lambda *args, **kwargs: events.append((args, kwargs)))
+    for pid in list(gw._last_active):
+        gw._last_active[pid] -= gw._RETURN_TO_PREFERRED_IDLE_SECONDS + 1
+
+    assert gw.handle("POST", "/v1/messages", {}, b"{}").profile_id == "a"
+    assert gw._manual_profile_id is None
+    assert gw._current_profile_id == "a"
+    assert any(args[:2] == ("rotation", "returning to A") for args, _ in events)
+
+
 def test_the_return_never_moves_down_the_priority_order(pool_env):
     """It only ever goes UP. With the preferred account still spent, an idle
     pool must stay exactly where it is rather than churn."""

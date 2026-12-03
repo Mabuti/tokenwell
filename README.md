@@ -551,7 +551,9 @@ tokenwell code
 Starts the daemon if it isn't running and launches `claude` routed through your pool. With
 more than one enabled account Claude Code can use, it offers a picker unless the Claude pool
 strategy is Rotate, which skips the picker and assigns new branches in pool order. Both launchers
-display pool members first, then enabled accounts of a supported kind outside that tool's pool. If the live
+display pool members first, then enabled accounts of a supported kind outside that tool's pool;
+`cu code` counts those out-of-pool accounts when deciding whether to show its picker, while `cu codex`
+shows its picker only when more than one enabled Codex account is in its pool. If the live
 pool check says no account can serve, the launcher prints per-account reasons and exits 1. If the
 one-second live-status read fails, launch proceeds and the gateway applies pool rules. A `--profile`/`--account` pin and an `--accounts` list are checked before
 launch only for account existence, enabled state, and kind. Live usability and cooldown are

@@ -401,6 +401,7 @@ def test_picker_with_multiple_codex_profiles_offers_only_codex_profiles(monkeypa
         _codex_profile(pid="c2", name="ChatGPT Two"),
     ]))
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda host, port, timeout=1.0: None)
     monkeypatch.setattr(cli, "_fetch_session_token",
                          lambda host, port, profile_id, timeout=2.0: f"tok-{profile_id}")
 
