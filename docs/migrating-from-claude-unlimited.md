@@ -42,15 +42,7 @@ curl -fsSL https://raw.githubusercontent.com/Mabuti/tokenwell/main/install.sh | 
 irm https://raw.githubusercontent.com/Mabuti/tokenwell/main/install.ps1 | iex
 ```
 
-On Windows the installer sets the port to 4317 unless you tell it otherwise. If Claude Unlimited
-used a different port, set it first, in the same PowerShell window:
-
-```powershell
-$env:TOKENWELL_PORT = "4400"   # replace with your port
-irm https://raw.githubusercontent.com/Mabuti/tokenwell/main/install.ps1 | iex
-```
-
-On macOS, Linux and WSL the installer keeps your saved port.
+The installer keeps the port Claude Unlimited was using.
 
 **WSL:** the background service needs systemd. If Claude Unlimited ran as a service on WSL,
 systemd is already on. If not, see [Installing under WSL](../README.md#installing-under-wsl)
