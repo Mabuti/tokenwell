@@ -104,7 +104,7 @@ installs the HUD.
 
 This should not happen as part of the migration. Three different things can look like it.
 
-**The provider rejected a login.** The account's login had usually expired before you migrated;
+**The provider rejected a login.** Most often the login had already expired or been revoked;
 Claude Unlimited would have asked for it too.
 
 - **Claude subscription:** the Overview card shows a **Reauth** button. Run
@@ -116,12 +116,13 @@ Claude Unlimited would have asked for it too.
 
 **Every request fails until you unlock (Linux, WSL).** The login keyring is locked, most often on
 WSL after a restart. Tokenwell cannot read any stored login, so requests fail rather than moving
-to another account. Unlock the keyring (see [Linux keyring setup](linux-keyring.md)) and run
-`tokenwell restart`. Nothing needs signing in again.
+to another account. Unlock the keyring (see [Linux keyring setup](linux-keyring.md)) and try
+again; run `tokenwell restart` only if requests still fail. Nothing needs signing in again.
 
 **Some accounts stop serving, with no sign-in prompt.** Tokenwell could not read one account's
-stored login while the keystore itself looked available. It rests that account for a short time
-(at most 30 minutes) and moves on to the next one.
+stored login while the keystore itself looked available. Its card shows "cooldown": Tokenwell
+rests that account for a short time (at most 30 minutes) and moves on to the next one. With only
+one account, or a session pinned to that account, requests fail until the rest period ends.
 
 - **macOS:** the usual cause is a locked login keychain. Unlock it (for example in Keychain
   Access); the accounts return once their rest period ends.
