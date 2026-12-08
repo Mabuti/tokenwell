@@ -607,9 +607,10 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         Warn "Couldn't register the auto-start task - the legacy service was restored."
         throw
     }
+    # Save the chosen port, whatever its source, only after the service is installed.
     Invoke-Py -c "from tokenwell.config import persist_install_port; persist_install_port($Port)"
     if ($LASTEXITCODE -ne 0) {
-        Warn "The background service is running on port $Port, but that port could not be saved. Set it in the dashboard (Settings, Port) or with TOKENWELL_PORT=$Port."
+        Warn "The background service is running on port $Port, but that port could not be saved. Use Settings, Port, Apply in the dashboard to repair it, set settings.port in the data directory's config.json, or set TOKENWELL_PORT=$Port."
     }
 
     # --- 6. Wait for it to answer, then open the dashboard -------------------

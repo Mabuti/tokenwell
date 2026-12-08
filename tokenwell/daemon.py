@@ -1801,6 +1801,18 @@ class _DashboardHandler(BaseHTTPRequestHandler):
 
             running_port = self.server.server_address[1]
             if new_port == running_port:
+                # The installer may have failed to save the selected port.
+                # Since this daemon is already bound here, repair config
+                # without triggering the restart path.
+                saved_port = config.load_pool().settings.port
+                if saved_port != new_port:
+                    set_port(new_port)
+                    self._send_json(200, {
+                        "changed": False,
+                        "port": new_port,
+                        "saved_port_updated": True,
+                    })
+                    return
                 self._send_json(200, {"changed": False, "port": new_port})
                 return
 

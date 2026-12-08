@@ -199,6 +199,7 @@ def test_port_change_rejects_a_non_integer_naming_the_shared_range(running_serve
 
 def test_port_change_noop_when_equal_to_running_port(running_server, monkeypatch):
     base, token, tmp_path, port = running_server
+    config.set_port(port)
     install_calls = []
     monkeypatch.setattr(daemon_installer, "status", lambda: {"installed": False, "running": False, "pid": None})
     monkeypatch.setattr(daemon_installer, "install", lambda p: install_calls.append(p))
@@ -207,8 +208,24 @@ def test_port_change_noop_when_equal_to_running_port(running_server, monkeypatch
     assert status == 200
     assert body == {"changed": False, "port": port}
     assert install_calls == []
-    # nothing persisted either
-    assert not (tmp_path / "config.json").exists()
+    # matching saved state remains untouched
+    assert config.load_pool().settings.port == port
+
+
+def test_port_noop_repairs_stale_saved_port_without_restart(running_server, monkeypatch):
+    base, token, _, port = running_server
+    config.set_port(_free_port())
+    install_calls = []
+    monkeypatch.setattr(daemon_installer, "install", lambda p: install_calls.append(p))
+    monkeypatch.setattr(daemon_installer, "start", lambda: install_calls.append("start"))
+
+    status, body = _request(f"{base}/api/settings/port", "POST", {"port": port},
+                             headers={"X-CSRF-Token": token})
+
+    assert status == 200
+    assert body == {"changed": False, "port": port, "saved_port_updated": True}
+    assert config.load_pool().settings.port == port
+    assert install_calls == []
 
 
 def test_port_change_409_when_port_in_use_and_persists_nothing(running_server, monkeypatch):
