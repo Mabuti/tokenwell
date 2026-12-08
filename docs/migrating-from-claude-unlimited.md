@@ -102,21 +102,27 @@ installs the HUD.
 
 ## If an account asks you to sign in
 
-This should not happen as part of the migration. On macOS, Linux and WSL, if one account shows
-**Reauth** on its Overview card, it is almost always one of these:
+This should not happen as part of the migration. Two different things can look like it.
 
-- **The keystore is locked** (most often on WSL after a restart). Unlock it and run
-  `tokenwell restart`. The account comes back without signing in.
-- **The account's login had already expired** before you migrated. Claude Unlimited would have
-  asked for it too. Run `tokenwell reauth --profile <id>` for that one account only; the
-  command on its Overview card is the exact one to paste.
+**An account shows a Reauth badge.** The provider rejected that account's login, usually because
+it had already expired before you migrated; Claude Unlimited would have asked for it too. For a
+Claude subscription, run `tokenwell reauth --profile <id>` for that one account; the command on
+its Overview card is the exact one to paste. For a ChatGPT/Codex account, sign in again as
+described in the README's
+[Add a ChatGPT / Codex subscription](../README.md#add-a-chatgpt--codex-subscription) section.
 
-A **Reauth** badge always means the provider rejected that account's login, on Windows too. A
-credential that Tokenwell cannot read looks different: there is no **Reauth** badge, but requests
-on that account fail. If accounts that worked just before the migration fail like that, run
-`tokenwell doctor`, keep the installer's backup, and report it as an issue on this repository.
+**Accounts stop serving, with no Reauth badge.** This is what an unreadable credential looks
+like: Tokenwell cannot read the stored login, so it treats the account as unavailable for a while
+and moves on to the next one.
 
-Do not remove and re-add accounts to fix this. Reauth keeps the existing profile and its
+- **macOS, Linux, WSL:** the most common cause is a locked keystore, most often on WSL after a
+  restart. Unlock it (see [Linux keyring setup](linux-keyring.md)) and run `tokenwell restart`.
+  The accounts come back without signing in.
+- **Windows:** `tokenwell doctor` does not check that each credential file can be decrypted, so
+  it may report everything as healthy. If accounts that worked just before the migration stop
+  serving like this, keep the installer's backup and report it as an issue on this repository.
+
+Do not remove and re-add accounts to fix either case. Reauth keeps the existing profile and its
 settings; removing and re-adding does not.
 
 ## Going back
