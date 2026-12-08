@@ -110,8 +110,9 @@ This should not happen as part of the migration. On macOS, Linux and WSL, if one
   asked for it too. Run `tokenwell reauth --profile <id>` for that one account only; the
   command on its Overview card is the exact one to paste.
 
-On Windows, accounts that show **Reauth** right after the migration may mean Tokenwell could not
-read the stored credential files. Keep the installer's backup, report it as an issue on this
+On Windows, a single account showing **Reauth** is usually an expired login, as above. If several
+or all accounts show **Reauth** right after the migration, Tokenwell probably could not read the
+stored credential files. Keep the installer's backup, report it as an issue on this
 repository, and use `tokenwell reauth --profile <id>` to get going again.
 
 Do not remove and re-add accounts to fix this. Reauth keeps the existing profile and its
