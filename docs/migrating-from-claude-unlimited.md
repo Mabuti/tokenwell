@@ -102,28 +102,35 @@ installs the HUD.
 
 ## If an account asks you to sign in
 
-This should not happen as part of the migration. Two different things can look like it.
+This should not happen as part of the migration. Three different things can look like it.
 
-**An account shows a Reauth badge.** The provider rejected that account's login, usually because
-it had already expired before you migrated; Claude Unlimited would have asked for it too. For a
-Claude subscription, run `tokenwell reauth --profile <id>` for that one account; the command on
-its Overview card is the exact one to paste. For a ChatGPT/Codex account, sign in again as
-described in the README's
-[Add a ChatGPT / Codex subscription](../README.md#add-a-chatgpt--codex-subscription) section.
+**The provider rejected a login.** The account's login had usually expired before you migrated;
+Claude Unlimited would have asked for it too.
 
-**Accounts stop serving, with no Reauth badge.** This is what an unreadable credential looks
-like: Tokenwell cannot read the stored login, so it treats the account as unavailable for a while
-and moves on to the next one.
+- **Claude subscription:** the Overview card shows a **Reauth** button. Run
+  `tokenwell reauth --profile <id>` for that one account; the command on the card is the exact
+  one to paste.
+- **ChatGPT/Codex account:** the card says "needs re-authentication" and has no button. Run
+  `tokenwell add-codex-account` and sign in with the same ChatGPT account; Tokenwell refreshes the
+  existing account in place instead of adding a new one.
 
-- **macOS, Linux, WSL:** the most common cause is a locked keystore, most often on WSL after a
-  restart. Unlock it (see [Linux keyring setup](linux-keyring.md)) and run `tokenwell restart`.
-  The accounts come back without signing in.
+**Every request fails until you unlock (Linux, WSL).** The login keyring is locked, most often on
+WSL after a restart. Tokenwell cannot read any stored login, so requests fail rather than moving
+to another account. Unlock the keyring (see [Linux keyring setup](linux-keyring.md)) and run
+`tokenwell restart`. Nothing needs signing in again.
+
+**Some accounts stop serving, with no sign-in prompt.** Tokenwell could not read one account's
+stored login while the keystore itself looked available. It rests that account for a short time
+(at most 30 minutes) and moves on to the next one.
+
+- **macOS:** the usual cause is a locked login keychain. Unlock it (for example in Keychain
+  Access); the accounts return once their rest period ends.
 - **Windows:** `tokenwell doctor` does not check that each credential file can be decrypted, so
   it may report everything as healthy. If accounts that worked just before the migration stop
   serving like this, keep the installer's backup and report it as an issue on this repository.
 
-Do not remove and re-add accounts to fix either case. Reauth keeps the existing profile and its
-settings; removing and re-adding does not.
+Do not remove and re-add accounts to fix any of these. Signing in again as above keeps the
+existing profile and its settings; removing and re-adding does not.
 
 ## Going back
 
