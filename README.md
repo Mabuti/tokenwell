@@ -278,8 +278,9 @@ does not migrate that directory. When both directories exist, the new one wins o
 contains `config.json` or a database. An empty `~/.tokenwell` is removed and the legacy directory
 continues in use; Tokenwell does not merge populated directories. `cu` and `claude-unlimited`
 continue to work. Installs made with `install.sh` need one reinstall from the
-new URL. Editable installs should run `./install.sh` (or `install.ps1`) from a Tokenwell checkout
-rather than `pip install -e .` alone, so the old service is stopped and the backup is made.
+new URL. Editable installs on macOS and Linux should run `./install.sh` from a Tokenwell checkout
+rather than `pip install -e .` alone, so the old service is stopped and the backup is made. On
+Windows, use the `install.ps1` one-liner; it installs from GitHub, not from a local checkout.
 
 On macOS and Linux, secret-store credentials migrate on read: Tokenwell copies and verifies the
 new keystore entry, then deletes the old-name entry only after verification succeeds, so the

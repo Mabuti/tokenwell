@@ -3,8 +3,8 @@
 Claude Unlimited is no longer supported or maintained. It continues as **Tokenwell**, in this
 repository. This page moves an existing Claude Unlimited install to Tokenwell.
 
-**You do not need to sign in to your accounts again.** When you install with the Tokenwell
-installer, Tokenwell takes over your existing accounts (Claude subscriptions, ChatGPT/Codex
+**You should not need to sign in to your accounts again.** On Windows, read the note in step 2
+before you rely on that. When you install with the Tokenwell installer, Tokenwell takes over your existing accounts (Claude subscriptions, ChatGPT/Codex
 subscriptions and API keys), settings, rotation setup and usage history. How it does that
 depends on your platform:
 
@@ -82,8 +82,8 @@ Then open the dashboard (the installer prints its address). The **Overview** pag
 the same accounts you had in Claude Unlimited, with their usage.
 
 On Windows, open a new PowerShell window first if the `tokenwell` command is not found yet.
-Tokenwell's Windows credential storage has not yet been tested on real Windows machines the way
-the macOS and Linux storage has. On Windows, check every account on the Overview page before you
+Tokenwell's Windows credential storage has had little testing on real Windows machines. On
+Windows, check every account on the Overview page before you
 rely on it, and keep the installer's backup until you have.
 
 ## 3. Carry on working
