@@ -82,7 +82,8 @@ tokenwell doctor    # install, credential storage and config are healthy
 Then open the dashboard (the installer prints its address). The **Overview** page should list
 the same accounts you had in Claude Unlimited, with their usage.
 
-On Windows, open a new PowerShell window first if the `tokenwell` command is not found yet.
+If the `tokenwell` command is not found: on macOS, Linux and WSL, add `~/.local/bin` to your
+`PATH` as the installer's last lines say; on Windows, open a new PowerShell window.
 Tokenwell's Windows credential storage has not yet been confirmed on real Windows machines. On
 Windows, check every account on the Overview page before you
 rely on it, and keep the installer's backup until you have.
