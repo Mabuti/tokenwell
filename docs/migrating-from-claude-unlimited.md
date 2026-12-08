@@ -11,7 +11,7 @@ depends on your platform:
 | | macOS, Linux, WSL | Windows |
 |---|---|---|
 | Data directory | Moved from `~/.claude-unlimited` to `~/.tokenwell` on Tokenwell's first start. A link is left at `~/.claude-unlimited`. | Stays in `~/.claude-unlimited`. Nothing is moved. |
-| Stored credentials | Kept in the macOS Keychain or the Linux Secret Service. Tokenwell reads each one under its old Claude Unlimited name. The first time it uses one, it copies it to the new name, reads the copy back to confirm it, and only then removes the old entry. If the copy fails, Tokenwell keeps using the old entry. | Kept as encrypted files inside the data directory. They stay where they are and Tokenwell reads them as they are. |
+| Stored credentials | Kept in the macOS Keychain or the Linux Secret Service. Tokenwell reads each one under its old Claude Unlimited name. The first time it uses one, it copies it to the new name, reads the copy back to confirm it, and only then removes the old entry. If the copy fails, Tokenwell keeps using the old entry. | Kept as encrypted files inside the data directory. They stay where they are and Tokenwell reads them as they are. This path is less tested; see the Windows note in step 2. |
 
 Updating Claude Unlimited in place does not switch you to Tokenwell. Use the Tokenwell installer
 below.
@@ -42,15 +42,17 @@ curl -fsSL https://raw.githubusercontent.com/Mabuti/tokenwell/main/install.sh | 
 irm https://raw.githubusercontent.com/Mabuti/tokenwell/main/install.ps1 | iex
 ```
 
-The installer keeps the port Claude Unlimited was using.
+The installer keeps the port Claude Unlimited was using. A `TOKENWELL_PORT` or
+`CLAUDE_UNLIMITED_PORT` environment variable, if set, still takes priority.
 
 **WSL:** the background service needs systemd. If Claude Unlimited ran as a service on WSL,
 systemd is already on. If not, see [Installing under WSL](../README.md#installing-under-wsl)
 first.
 
-**Installed from a source checkout** (`pip install -e .`)? Clone Tokenwell and run `./install.sh`
-(or `install.ps1` on Windows) from the new checkout. Do not use `pip install -e .` on its own for
-the migration: it skips the steps below, including the backup.
+**Installed from a source checkout** (`pip install -e .`)? On macOS, Linux and WSL, clone
+Tokenwell and run `./install.sh` from the new checkout. On Windows, use the PowerShell command
+above; it installs Tokenwell from GitHub, not from a local checkout. Do not use `pip install -e .`
+on its own for the migration: it skips the steps below, including the backup.
 
 The installer:
 
@@ -80,9 +82,9 @@ Then open the dashboard (the installer prints its address). The **Overview** pag
 the same accounts you had in Claude Unlimited, with their usage.
 
 On Windows, open a new PowerShell window first if the `tokenwell` command is not found yet.
-Windows support for keeping credentials across the move has had less real-world testing than
-macOS and Linux, so check every account on the Overview page before you rely on it, and keep the
-installer's backup until you have.
+Tokenwell's Windows credential storage has not yet been tested on real Windows machines the way
+the macOS and Linux storage has. On Windows, check every account on the Overview page before you
+rely on it, and keep the installer's backup until you have.
 
 ## 3. Carry on working
 
@@ -96,14 +98,18 @@ installs the HUD.
 
 ## If an account asks you to sign in
 
-This should not happen as part of the migration. If one account shows **Reauth** on its Overview
-card, it is almost always one of these:
+This should not happen as part of the migration. On macOS, Linux and WSL, if one account shows
+**Reauth** on its Overview card, it is almost always one of these:
 
 - **The keystore is locked** (most often on WSL after a restart). Unlock it and run
   `tokenwell restart`. The account comes back without signing in.
 - **The account's login had already expired** before you migrated. Claude Unlimited would have
   asked for it too. Run `tokenwell reauth --profile <id>` for that one account only; the
   command on its Overview card is the exact one to paste.
+
+On Windows, accounts that show **Reauth** right after the migration may mean Tokenwell could not
+read the stored credential files. Keep the installer's backup, report it as an issue on this
+repository, and use `tokenwell reauth --profile <id>` to get going again.
 
 Do not remove and re-add accounts to fix this. Reauth keeps the existing profile and its
 settings; removing and re-adding does not.
@@ -121,7 +127,11 @@ To return to Claude Unlimited:
    ```bash
    rm ~/.claude-unlimited          # the link only; this does not delete ~/.tokenwell
    mv ~/.claude-unlimited.bak-<date>-<time> ~/.claude-unlimited
+   mv ~/.tokenwell ~/.tokenwell.old
    ```
+
+   Moving `~/.tokenwell` aside matters: if you install Tokenwell again later, a populated
+   `~/.tokenwell` is used instead of your Claude Unlimited data.
 
    **Windows:** rename the current `~/.claude-unlimited` out of the way (for example to
    `~/.claude-unlimited.tokenwell`), then rename the backup to `~/.claude-unlimited`.
