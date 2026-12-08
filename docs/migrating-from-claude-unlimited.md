@@ -1,0 +1,147 @@
+# Migrating from Claude Unlimited to Tokenwell
+
+Claude Unlimited is no longer supported or maintained. It continues as **Tokenwell**, in this
+repository. This page moves an existing Claude Unlimited install to Tokenwell.
+
+**You do not need to sign in to your accounts again.** When you install with the Tokenwell
+installer, Tokenwell takes over your existing accounts (Claude subscriptions, ChatGPT/Codex
+subscriptions and API keys), settings, rotation setup and usage history. How it does that
+depends on your platform:
+
+| | macOS, Linux, WSL | Windows |
+|---|---|---|
+| Data directory | Moved from `~/.claude-unlimited` to `~/.tokenwell` on Tokenwell's first start. A link is left at `~/.claude-unlimited`. | Stays in `~/.claude-unlimited`. Nothing is moved. |
+| Stored credentials | Kept in the macOS Keychain or the Linux Secret Service. Tokenwell reads each one under its old Claude Unlimited name. The first time it uses one, it copies it to the new name, reads the copy back to confirm it, and only then removes the old entry. If the copy fails, Tokenwell keeps using the old entry. | Kept as encrypted files inside the data directory. They stay where they are and Tokenwell reads them as they are. |
+
+Updating Claude Unlimited in place does not switch you to Tokenwell. Use the Tokenwell installer
+below.
+
+## Before you start
+
+- Close any `cu code` or `claude-unlimited code` sessions you have open. The installer stops the
+  Claude Unlimited background service, and those sessions lose their connection when it does.
+- **If you have tried Tokenwell before** and `~/.tokenwell` already holds a `config.json` or a
+  database, Tokenwell uses that directory and ignores `~/.claude-unlimited`. The two are not
+  merged. To migrate your Claude Unlimited data, rename the old `~/.tokenwell` out of the way
+  first (for example to `~/.tokenwell.old`).
+- **WSL users:** your login keyring must be unlocked, exactly as it had to be for Claude
+  Unlimited. If it is locked, Tokenwell cannot read your credentials and the accounts look
+  signed out. See [Linux keyring setup](linux-keyring.md).
+
+## 1. Run the Tokenwell installer
+
+**macOS, Linux and WSL:**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Mabuti/tokenwell/main/install.sh | bash
+```
+
+**Windows (PowerShell):**
+
+```powershell
+irm https://raw.githubusercontent.com/Mabuti/tokenwell/main/install.ps1 | iex
+```
+
+On Windows the installer sets the port to 4317 unless you tell it otherwise. If Claude Unlimited
+used a different port, set it first, in the same PowerShell window:
+
+```powershell
+$env:TOKENWELL_PORT = "4400"   # replace with your port
+irm https://raw.githubusercontent.com/Mabuti/tokenwell/main/install.ps1 | iex
+```
+
+On macOS, Linux and WSL the installer keeps your saved port.
+
+**WSL:** the background service needs systemd. If Claude Unlimited ran as a service on WSL,
+systemd is already on. If not, see [Installing under WSL](../README.md#installing-under-wsl)
+first.
+
+**Installed from a source checkout** (`pip install -e .`)? Clone Tokenwell and run `./install.sh`
+(or `install.ps1` on Windows) from the new checkout. Do not use `pip install -e .` on its own for
+the migration: it skips the steps below, including the backup.
+
+The installer:
+
+1. stops the Claude Unlimited background service (`claude-unlimited.service` on Linux,
+   `com.claude-unlimited.daemon` on macOS, the `ClaudeUnlimitedDaemon` scheduled task on
+   Windows);
+2. copies `~/.claude-unlimited` to a timestamped backup, `~/.claude-unlimited.bak-<date>-<time>`;
+3. installs Tokenwell, registers its own background service and starts it. On macOS, Linux and
+   WSL, that first start moves your data to `~/.tokenwell`.
+
+If the install fails before your data has moved, the installer tries to start Claude Unlimited
+again. If your data has already moved, it leaves Claude Unlimited stopped and tells you to run
+`tokenwell start`. If it cannot restart Claude Unlimited, it says so. Either way, read the last
+lines the installer prints.
+
+At the end the installer prints "Next steps" that suggest `tokenwell add-account`. **Skip
+those.** They are for new installs. Your accounts are already there.
+
+## 2. Check that everything came across
+
+```bash
+tokenwell status    # the daemon is running and answers
+tokenwell doctor    # install, credential storage and config are healthy
+```
+
+Then open the dashboard (the installer prints its address). The **Overview** page should list
+the same accounts you had in Claude Unlimited, with their usage.
+
+On Windows, open a new PowerShell window first if the `tokenwell` command is not found yet.
+Windows support for keeping credentials across the move has had less real-world testing than
+macOS and Linux, so check every account on the Overview page before you rely on it, and keep the
+installer's backup until you have.
+
+## 3. Carry on working
+
+```bash
+tokenwell code
+```
+
+The old command names still work: `cu code`, `cu status` and `claude-unlimited` all run Tokenwell
+now. Your Claude Code projects and `~/.claude` are not touched. On macOS, the installer also
+installs the HUD.
+
+## If an account asks you to sign in
+
+This should not happen as part of the migration. If one account shows **Reauth** on its Overview
+card, it is almost always one of these:
+
+- **The keystore is locked** (most often on WSL after a restart). Unlock it and run
+  `tokenwell restart`. The account comes back without signing in.
+- **The account's login had already expired** before you migrated. Claude Unlimited would have
+  asked for it too. Run `tokenwell reauth --profile <id>` for that one account only; the
+  command on its Overview card is the exact one to paste.
+
+Do not remove and re-add accounts to fix this. Reauth keeps the existing profile and its
+settings; removing and re-adding does not.
+
+## Going back
+
+Migration is meant to be one-way. Once Tokenwell has started on your data, keep the timestamped
+backup the installer made if you might want to return.
+
+To return to Claude Unlimited:
+
+1. Stop Tokenwell and remove its service: `tokenwell service-stop`, then `tokenwell uninstall`.
+2. **macOS, Linux, WSL:** remove the link and put the backup back:
+
+   ```bash
+   rm ~/.claude-unlimited          # the link only; this does not delete ~/.tokenwell
+   mv ~/.claude-unlimited.bak-<date>-<time> ~/.claude-unlimited
+   ```
+
+   **Windows:** rename the current `~/.claude-unlimited` out of the way (for example to
+   `~/.claude-unlimited.tokenwell`), then rename the backup to `~/.claude-unlimited`.
+3. Reinstall Claude Unlimited from
+   [github.com/Mabuti/claude-unlimited](https://github.com/Mabuti/claude-unlimited), using its
+   latest release. Do not use a Tokenwell release (`v2.0.0` and later).
+
+On macOS, Linux and WSL, credentials Tokenwell has already moved to its new keystore names are
+not in the backup, so those accounts would need to sign in again under Claude Unlimited. On
+Windows the credential files are inside the backup, so no sign-in is needed.
+
+## More detail
+
+The main README's [Upgrading from Claude Unlimited](../README.md#upgrading-from-claude-unlimited)
+section covers the installer and directory rules in more depth.

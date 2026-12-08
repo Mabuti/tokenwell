@@ -262,6 +262,10 @@ Requires **Python 3.10+**, **git**, and the **`claude`** CLI on your `PATH`.
 
 ### Upgrading from Claude Unlimited
 
+Claude Unlimited is no longer maintained; Tokenwell is its continuation. Moving across keeps
+your accounts signed in — follow the step-by-step
+[migration guide](docs/migrating-from-claude-unlimited.md). The details behind it:
+
 `install.sh` makes a timestamped copy of a real `~/.claude-unlimited` directory before it runs
 the new installer. On POSIX, the daemon migrates the data to `~/.tokenwell` when it first starts
 under the new service, renames the database and its WAL files, and leaves a compatibility symlink
@@ -274,12 +278,14 @@ does not migrate that directory. When both directories exist, the new one wins o
 contains `config.json` or a database. An empty `~/.tokenwell` is removed and the legacy directory
 continues in use; Tokenwell does not merge populated directories. `cu` and `claude-unlimited`
 continue to work. Installs made with `install.sh` need one reinstall from the
-new URL; editable installs need one `pip install -e .`.
+new URL. Editable installs should run `./install.sh` (or `install.ps1`) from a Tokenwell checkout
+rather than `pip install -e .` alone, so the old service is stopped and the backup is made.
 
-Secret-store credentials migrate on read: Tokenwell copies and verifies the new keystore entry,
-then deletes the old-name entry only after verification succeeds. The directory backup therefore
-does not include keystore credentials. Migration is forward-only; keep the installer backup if
-you may want to roll back.
+On macOS and Linux, secret-store credentials migrate on read: Tokenwell copies and verifies the
+new keystore entry, then deletes the old-name entry only after verification succeeds, so the
+directory backup does not include those credentials. On Windows, credentials are DPAPI-encrypted
+files inside the data directory and are part of the backup. Migration is forward-only; keep the
+installer backup if you may want to roll back.
 
 ### Installing under WSL
 
