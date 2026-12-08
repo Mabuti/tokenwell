@@ -608,7 +608,9 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         throw
     }
     Invoke-Py -c "from tokenwell.config import persist_install_port; persist_install_port($Port)"
-    if ($LASTEXITCODE -ne 0) { throw "Couldn't save the selected Tokenwell port." }
+    if ($LASTEXITCODE -ne 0) {
+        Warn "The background service is running on port $Port, but that port could not be saved. Set it in the dashboard (Settings, Port) or with TOKENWELL_PORT=$Port."
+    }
 
     # --- 6. Wait for it to answer, then open the dashboard -------------------
     $dash = "http://127.0.0.1:$Port/"

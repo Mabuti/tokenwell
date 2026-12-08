@@ -446,20 +446,9 @@ def resolve_install_port() -> int:
 def persist_install_port(port: int) -> bool:
     """Persist an installer-selected port without rewriting the config pool.
 
-    Returns False when a valid environment override selected the port or when
-    the current setting already matches. The raw JSON is updated so legacy
+    Returns False when the current setting already matches. The raw JSON is updated so legacy
     profile and settings fields survive an installer run unchanged.
     """
-    for name in ("TOKENWELL_PORT", "CLAUDE_UNLIMITED_PORT"):
-        value = env_value(name)
-        if value:
-            try:
-                candidate = int(value)
-            except ValueError:
-                continue
-            if port_in_range(candidate):
-                return False
-
     if not port_in_range(port):
         raise ValueError("port is out of range")
 

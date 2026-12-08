@@ -271,8 +271,7 @@ fi
 # Save a legacy-selected port only after the new service is installed. This
 # narrow raw-JSON update preserves fields unknown to Tokenwell's pool model.
 if ! "$INSTALL_ROOT/venv/bin/python" -c "from tokenwell.config import persist_install_port; persist_install_port($PORT)"; then
-  echo "Background service installed, but the selected port could not be saved." >&2
-  exit 1
+  echo "Warning: background service is running on port $PORT, but that port could not be saved. Set it in the dashboard (Settings, Port) or with TOKENWELL_PORT=$PORT." >&2
 fi
 
 # macOS gets the HUD — the floating dock of accounts — without asking for it.

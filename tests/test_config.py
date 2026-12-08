@@ -120,7 +120,7 @@ def test_resolve_install_port_is_read_only_for_legacy_and_environment_ports(tmp_
     assert config.CONFIG_FILE.read_bytes() == before
 
 
-def test_persist_install_port_changes_only_port_and_skips_equal_or_environment(tmp_path, monkeypatch):
+def test_persist_install_port_changes_only_port_and_skips_equal(tmp_path, monkeypatch):
     import tokenwell.config as config
     monkeypatch.setattr(config, "APP_DIR", tmp_path)
     monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
@@ -145,8 +145,10 @@ def test_persist_install_port_changes_only_port_and_skips_equal_or_environment(t
     assert config.CONFIG_FILE.read_bytes() == before
 
     monkeypatch.setenv("CLAUDE_UNLIMITED_PORT", "6001")
-    assert config.persist_install_port(6001) is False
-    assert config.CONFIG_FILE.read_bytes() == before
+    assert config.persist_install_port(6001) is True
+    changed = json.loads(config.CONFIG_FILE.read_text(encoding="utf-8"))
+    expected["settings"]["port"] = 6001
+    assert changed == expected
 
 
 def test_resolve_install_port_prefers_saved_custom_port_over_legacy(tmp_path, monkeypatch):

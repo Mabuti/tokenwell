@@ -129,6 +129,19 @@ def test_installers_persist_resolved_port_only_after_install_succeeds():
     assert powershell.index("if ($LASTEXITCODE -ne 0) { throw \"Couldn't register") < powershell.index(ps_persist)
 
 
+def test_installers_warn_with_recovery_steps_when_port_save_fails():
+    script = (ROOT / "install.sh").read_text(encoding="utf-8")
+    powershell = (ROOT / "install.ps1").read_text(encoding="utf-8")
+    for installer, port in ((script, "$PORT"), (powershell, "$Port")):
+        assert "running on port " + port in installer
+        assert "could not be saved" in installer
+        assert "Settings, Port" in installer
+        assert "TOKENWELL_PORT=" + port in installer
+    shell_save = script.index("persist_install_port($PORT)")
+    assert "exit 1" not in script[shell_save:script.index("# macOS gets the HUD")]
+    assert 'throw "Couldn\'t save the selected Tokenwell port."' not in powershell
+
+
 def test_shell_installer_reports_port_lookup_failures():
     script = (ROOT / "install.sh").read_text(encoding="utf-8")
     assert 'Tokenwell installer port lookup failed: Python exited with a non-zero status.' in script
