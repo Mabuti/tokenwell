@@ -11,7 +11,7 @@ depends on your platform:
 | | macOS, Linux, WSL | Windows |
 |---|---|---|
 | Data directory | Moved from `~/.claude-unlimited` to `~/.tokenwell` on Tokenwell's first start. A link is left at `~/.claude-unlimited`. | Stays in `~/.claude-unlimited`. Nothing is moved. |
-| Stored credentials | Kept in the macOS Keychain or the Linux Secret Service. Tokenwell reads each one under its old Claude Unlimited name. The first time it uses one, it copies it to the new name, reads the copy back to confirm it, and only then removes the old entry. If the copy fails, Tokenwell keeps using the old entry. | Kept as encrypted files inside the data directory. They stay where they are and Tokenwell reads them as they are. This path is less tested; see the Windows note in step 2. |
+| Stored credentials | Kept in the macOS Keychain or the Linux Secret Service. Tokenwell reads each one under its old Claude Unlimited name. The first time it uses one, it copies it to the new name, reads the copy back to confirm it, and only then removes the old entry. If the copy fails, Tokenwell keeps using the old entry. | Kept as encrypted files inside the data directory. They stay where they are and Tokenwell reads them as they are. This path is not yet confirmed on real Windows machines; see the Windows note in step 2. |
 
 Updating Claude Unlimited in place does not switch you to Tokenwell. Use the Tokenwell installer
 below.
@@ -42,7 +42,7 @@ curl -fsSL https://raw.githubusercontent.com/Mabuti/tokenwell/main/install.sh | 
 irm https://raw.githubusercontent.com/Mabuti/tokenwell/main/install.ps1 | iex
 ```
 
-The installer keeps the port Claude Unlimited was using. A `TOKENWELL_PORT` or
+The installer keeps the port Claude Unlimited was using. A valid `TOKENWELL_PORT` or
 `CLAUDE_UNLIMITED_PORT` environment variable, if set, still takes priority.
 
 **WSL:** the background service needs systemd. If Claude Unlimited ran as a service on WSL,
@@ -82,7 +82,7 @@ Then open the dashboard (the installer prints its address). The **Overview** pag
 the same accounts you had in Claude Unlimited, with their usage.
 
 On Windows, open a new PowerShell window first if the `tokenwell` command is not found yet.
-Tokenwell's Windows credential storage has had little testing on real Windows machines. On
+Tokenwell's Windows credential storage has not yet been confirmed on real Windows machines. On
 Windows, check every account on the Overview page before you
 rely on it, and keep the installer's backup until you have.
 

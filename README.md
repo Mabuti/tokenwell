@@ -262,8 +262,9 @@ Requires **Python 3.10+**, **git**, and the **`claude`** CLI on your `PATH`.
 
 ### Upgrading from Claude Unlimited
 
-Claude Unlimited is no longer maintained; Tokenwell is its continuation. Moving across keeps
-your accounts signed in — follow the step-by-step
+Claude Unlimited is no longer maintained; Tokenwell is its continuation. Moving across is
+designed to keep your accounts signed in (on Windows, read the guide's note on credential
+storage first) — follow the step-by-step
 [migration guide](docs/migrating-from-claude-unlimited.md). The details behind it:
 
 `install.sh` makes a timestamped copy of a real `~/.claude-unlimited` directory before it runs
