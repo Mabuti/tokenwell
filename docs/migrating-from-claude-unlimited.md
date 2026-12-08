@@ -84,9 +84,10 @@ the same accounts you had in Claude Unlimited, with their usage.
 
 If the `tokenwell` command is not found: on macOS, Linux and WSL, add `~/.local/bin` to your
 `PATH` as the installer's last lines say; on Windows, open a new PowerShell window.
-Tokenwell's Windows credential storage has not yet been confirmed on real Windows machines. On
-Windows, check every account on the Overview page before you
-rely on it, and keep the installer's backup until you have.
+
+**Windows note:** Tokenwell's Windows credential storage has not yet been confirmed on real
+Windows machines. On Windows, check every account on the Overview page before you rely on it,
+and keep the installer's backup until you have.
 
 ## 3. Carry on working
 
@@ -110,10 +111,10 @@ This should not happen as part of the migration. On macOS, Linux and WSL, if one
   asked for it too. Run `tokenwell reauth --profile <id>` for that one account only; the
   command on its Overview card is the exact one to paste.
 
-On Windows, a single account showing **Reauth** is usually an expired login, as above. If several
-or all accounts show **Reauth** right after the migration, Tokenwell probably could not read the
-stored credential files. Keep the installer's backup, report it as an issue on this
-repository, and use `tokenwell reauth --profile <id>` to get going again.
+A **Reauth** badge always means the provider rejected that account's login, on Windows too. A
+credential that Tokenwell cannot read looks different: there is no **Reauth** badge, but requests
+on that account fail. If accounts that worked just before the migration fail like that, run
+`tokenwell doctor`, keep the installer's backup, and report it as an issue on this repository.
 
 Do not remove and re-add accounts to fix this. Reauth keeps the existing profile and its
 settings; removing and re-adding does not.
