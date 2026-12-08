@@ -237,12 +237,15 @@ fi
 # definition when older installs never saved the port in Settings. A
 # bare "${TOKENWELL_PORT:-4317}" here silently moved a saved port back
 # to 4317 on every re-run, since an explicit --port outranks the setting.
-PORT="$("$INSTALL_ROOT/venv/bin/python" -c 'from tokenwell.config import resolve_install_port; print(resolve_install_port())' 2>/dev/null)"
+if ! PORT="$("$INSTALL_ROOT/venv/bin/python" -c 'from tokenwell.config import resolve_install_port; print(resolve_install_port())' 2>/dev/null)"; then
+  echo "Tokenwell installer port lookup failed: Python exited with a non-zero status." >&2
+  exit 1
+fi
 # Digits only. It reaches a URL and a command line, and every expansion here is
 # quoted, but validating the shape is cheaper than reasoning about whether
 # every future use stays quoted.
 case "$PORT" in
-  ''|*[!0-9]*) echo "TOKENWELL_PORT must be a number, got: $PORT" >&2; exit 1 ;;
+  ''|*[!0-9]*) echo "Tokenwell installer port lookup failed: Python returned non-numeric output." >&2; exit 1 ;;
 esac
 URL="http://127.0.0.1:${PORT}/"
 

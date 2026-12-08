@@ -115,6 +115,12 @@ def test_windows_installer_resolves_port_from_environment_or_saved_config():
     assert "$Port   = if ($env:TOKENWELL_PORT)" not in powershell
 
 
+def test_shell_installer_reports_port_lookup_failures():
+    script = (ROOT / "install.sh").read_text(encoding="utf-8")
+    assert 'Tokenwell installer port lookup failed: Python exited with a non-zero status.' in script
+    assert 'Tokenwell installer port lookup failed: Python returned non-numeric output.' in script
+
+
 def test_the_uninstaller_finds_the_launcher_without_relying_on_path():
     # Without this a fresh account skips `purge` and leaves credentials behind.
     script = (ROOT / "uninstall.sh").read_text(encoding="utf-8")
