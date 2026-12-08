@@ -271,7 +271,7 @@ fi
 # Save the chosen port, whatever its source, only after the new service is
 # installed. This narrow raw-JSON update preserves fields unknown to Tokenwell's pool model.
 if ! "$INSTALL_ROOT/venv/bin/python" -c "from tokenwell.config import persist_install_port; persist_install_port($PORT)"; then
-  echo "Warning: background service is running on port $PORT, but that port could not be saved. Use Settings, Port, Apply in the dashboard to repair it, set settings.port in the data directory's config.json, or set TOKENWELL_PORT=$PORT." >&2
+  echo "Warning: background service is running on port $PORT, but that port could not be saved. Use Settings, Port, Apply in the dashboard to repair it, or set settings.port in the data directory's config.json." >&2
 fi
 
 # macOS gets the HUD — the floating dock of accounts — without asking for it.

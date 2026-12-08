@@ -138,7 +138,10 @@ def test_installers_warn_with_recovery_steps_when_port_save_fails():
         assert "Settings, Port" in installer
         assert "Apply in the dashboard to repair it" in installer
         assert "settings.port in the data directory's config.json" in installer
-        assert "TOKENWELL_PORT=" + port in installer
+        warning_start = installer.index("running on port " + port)
+        warning_end = installer.index("\n", warning_start)
+        warning = installer[warning_start:warning_end]
+        assert "TOKENWELL_PORT" not in warning
     shell_save = script.index("persist_install_port($PORT)")
     assert "exit 1" not in script[shell_save:script.index("# macOS gets the HUD")]
     assert 'throw "Couldn\'t save the selected Tokenwell port."' not in powershell
