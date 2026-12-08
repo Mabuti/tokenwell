@@ -42,7 +42,8 @@ curl -fsSL https://raw.githubusercontent.com/Mabuti/tokenwell/main/install.sh | 
 irm https://raw.githubusercontent.com/Mabuti/tokenwell/main/install.ps1 | iex
 ```
 
-The installer keeps the port Claude Unlimited was using. A valid `TOKENWELL_PORT` or
+The installer keeps your Claude Unlimited port: a custom port you saved in its settings, or
+otherwise the port its background service was running on. A valid `TOKENWELL_PORT` or
 `CLAUDE_UNLIMITED_PORT` environment variable, if set, still takes priority.
 
 **WSL:** the background service needs systemd. If Claude Unlimited ran as a service on WSL,
@@ -89,7 +90,8 @@ rely on it, and keep the installer's backup until you have.
 ## 3. Carry on working
 
 ```bash
-tokenwell code
+tokenwell code     # Claude Code
+tokenwell codex    # the Codex CLI, through your ChatGPT/Codex accounts
 ```
 
 The old command names still work: `cu code`, `cu status` and `claude-unlimited` all run Tokenwell

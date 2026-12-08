@@ -1546,9 +1546,9 @@ version that does — the update check is one of the calls that fails. Either:
 | What | Where |
 |---|---|
 | Credentials | macOS Keychain / Linux Secret Service / Windows DPAPI — never plaintext on disk |
-| Account configuration | `~/.tokenwell/config.json` (or `~/.claude-unlimited/config.json` on Windows until migrated) |
-| Usage history, activity log, project attribution | `~/.tokenwell/tokenwell.db` — one local SQLite file, kept in full (older `*.jsonl` logs are imported once on first start and renamed `*.imported`); Windows reads `~/.claude-unlimited` until `~/.tokenwell` exists |
-| Logs | `~/.tokenwell/logs/` (or the legacy data folder on Windows until migrated) |
+| Account configuration | `~/.tokenwell/config.json` (on Windows, an upgrade from Claude Unlimited keeps using `~/.claude-unlimited/config.json`) |
+| Usage history, activity log, project attribution | `~/.tokenwell/tokenwell.db` — one local SQLite file, kept in full (older `*.jsonl` logs are imported once on first start and renamed `*.imported`); after a Windows upgrade from Claude Unlimited, the database stays in `~/.claude-unlimited` |
+| Logs | `~/.tokenwell/logs/` (on Windows after an upgrade from Claude Unlimited, the legacy data folder) |
 | Your Claude Code setup | `~/.claude` — untouched |
 
 ## Security
