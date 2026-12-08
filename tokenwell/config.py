@@ -415,9 +415,9 @@ def resolve_install_port() -> int:
     """Resolve installer port, preserving a pre-Tokenwell service's port.
 
     Legacy installers passed --port to the service without saving Settings.
-    Inspect that service definition before saved settings because older
-    releases may have written their default port to config.json while running
-    the service on an explicitly selected port.
+    A saved custom port is an intentional newer choice; a saved default may
+    be stale, so allow a valid legacy service port to replace it and persist
+    the resulting choice through the normal settings writer.
     """
     for name in ("TOKENWELL_PORT", "CLAUDE_UNLIMITED_PORT"):
         value = env_value(name)
@@ -429,13 +429,18 @@ def resolve_install_port() -> int:
             if port_in_range(candidate):
                 return candidate
 
+    saved = _saved_settings_port()
+    valid_saved = saved if saved is not None and port_in_range(saved) else None
+    if valid_saved is not None and valid_saved != _default_port():
+        return valid_saved
+
     legacy = _legacy_service_port()
     if legacy is not None and port_in_range(legacy):
+        set_port(legacy)
         return legacy
 
-    saved = _saved_settings_port()
-    if saved is not None and port_in_range(saved):
-        return saved
+    if valid_saved is not None:
+        return valid_saved
     return _default_port()
 
 

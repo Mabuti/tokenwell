@@ -591,9 +591,9 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
     Say ""
     Say "Setting Tokenwell to run in the background..."
     try {
-        # Resolve env overrides, saved Settings.port, legacy service port, and the default through
-        # the installed package, just like install.sh. Passing an explicit
-        # default here would override the user's saved port on every upgrade.
+        # Resolve env overrides, a saved custom port, the legacy service port,
+        # saved default, and fallback through the installed package, just like
+        # install.sh. A saved default must not hide a legacy service port.
         $portOutput = Invoke-Py -c "from tokenwell.config import resolve_install_port; print(resolve_install_port())" 2>$null
         $portExitCode = $LASTEXITCODE
         if ($portExitCode -ne 0 -or $portOutput -notmatch '^\d+$') {
