@@ -45,7 +45,6 @@ function Install-Tokenwell {
 
     $Repo   = 'https://github.com/Mabuti/tokenwell'
     $Branch = if ($env:TOKENWELL_BRANCH) { $env:TOKENWELL_BRANCH } elseif ($env:CLAUDE_UNLIMITED_BRANCH) { $env:CLAUDE_UNLIMITED_BRANCH } else { 'main' }
-    $Port   = if ($env:TOKENWELL_PORT)   { $env:TOKENWELL_PORT } elseif ($env:CLAUDE_UNLIMITED_PORT) { $env:CLAUDE_UNLIMITED_PORT } else { '4317' }
     $PyVer  = '3.12.7'   # only used when Python has to be installed; bump freely
 
     # PROCESSOR_ARCHITECTURE reports x86 inside a 32-bit PowerShell running on
@@ -592,6 +591,10 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
     Say ""
     Say "Setting Tokenwell to run in the background..."
     try {
+        # Resolve env overrides, saved Settings.port, and the default through
+        # the installed package, just like install.sh. Passing an explicit
+        # default here would override the user's saved port on every upgrade.
+        $Port = (Invoke-Py -c "from tokenwell.config import resolve_port; print(resolve_port(None))").Trim()
         Invoke-CU install --port $Port
         if ($LASTEXITCODE -ne 0) { throw "Couldn't register the Tokenwell auto-start task." }
         $script:LegacyServiceStopped = $false

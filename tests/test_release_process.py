@@ -102,6 +102,16 @@ def test_windows_installer_does_not_assign_power_shell_automatic_variables():
         assert not __import__("re").search(rf"\${name}\s*=", powershell, __import__("re").IGNORECASE)
 
 
+def test_windows_installer_resolves_port_from_environment_or_saved_config():
+    powershell = (ROOT / "install.ps1").read_text(encoding="utf-8")
+    resolve = '$Port = (Invoke-Py -c "from tokenwell.config import resolve_port; print(resolve_port(None))").Trim()'
+    install = "Invoke-CU install --port $Port"
+    dashboard = '$dash = "http://127.0.0.1:$Port/"'
+    assert resolve in powershell
+    assert powershell.index(resolve) < powershell.index(install) < powershell.index(dashboard)
+    assert "$Port   = if ($env:TOKENWELL_PORT)" not in powershell
+
+
 def test_the_uninstaller_finds_the_launcher_without_relying_on_path():
     # Without this a fresh account skips `purge` and leaves credentials behind.
     script = (ROOT / "uninstall.sh").read_text(encoding="utf-8")
