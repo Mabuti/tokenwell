@@ -416,8 +416,8 @@ def resolve_install_port() -> int:
 
     Legacy installers passed --port to the service without saving Settings.
     A saved custom port is an intentional newer choice; a saved default may
-    be stale, so allow a valid legacy service port to replace it and persist
-    the resulting choice through the normal settings writer.
+    be stale, so allow a valid legacy service port to replace it. This lookup
+    is read-only; installers persist the choice after service installation.
     """
     for name in ("TOKENWELL_PORT", "CLAUDE_UNLIMITED_PORT"):
         value = env_value(name)
@@ -436,12 +436,62 @@ def resolve_install_port() -> int:
 
     legacy = _legacy_service_port()
     if legacy is not None and port_in_range(legacy):
-        set_port(legacy)
         return legacy
 
     if valid_saved is not None:
         return valid_saved
     return _default_port()
+
+
+def persist_install_port(port: int) -> bool:
+    """Persist an installer-selected port without rewriting the config pool.
+
+    Returns False when a valid environment override selected the port or when
+    the current setting already matches. The raw JSON is updated so legacy
+    profile and settings fields survive an installer run unchanged.
+    """
+    for name in ("TOKENWELL_PORT", "CLAUDE_UNLIMITED_PORT"):
+        value = env_value(name)
+        if value:
+            try:
+                candidate = int(value)
+            except ValueError:
+                continue
+            if port_in_range(candidate):
+                return False
+
+    if not port_in_range(port):
+        raise ValueError("port is out of range")
+
+    _refuse_to_write_the_users_real_config()
+    with CONFIG_LOCK:
+        try:
+            raw = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            raw = {}
+        if not isinstance(raw, dict):
+            raise ValueError("config.json must contain a JSON object")
+        settings = raw.setdefault("settings", {})
+        if not isinstance(settings, dict):
+            raise ValueError("config.json settings must contain a JSON object")
+        if settings.get("port") == port:
+            return False
+        settings["port"] = port
+        ensure_app_dir()
+        tmp = CONFIG_FILE.with_name(f".{CONFIG_FILE.name}.{os.getpid()}.tmp")
+        try:
+            tmp.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
+            try:
+                os.chmod(tmp, 0o600)
+            except OSError:
+                pass
+            os.replace(tmp, CONFIG_FILE)
+        finally:
+            try:
+                tmp.unlink()
+            except FileNotFoundError:
+                pass
+    return True
 
 
 def _saved_settings_port() -> Optional[int]:

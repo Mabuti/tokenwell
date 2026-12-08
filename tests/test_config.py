@@ -95,7 +95,7 @@ def test_resolve_install_port_precedence_and_invalid_legacy_values(tmp_path, mon
     assert config.resolve_install_port() == config._default_port()
 
 
-def test_resolve_install_port_persists_legacy_port_but_not_environment_port(tmp_path, monkeypatch):
+def test_resolve_install_port_is_read_only_for_legacy_and_environment_ports(tmp_path, monkeypatch):
     import tokenwell.config as config
     monkeypatch.setattr(config, "APP_DIR", tmp_path)
     monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
@@ -110,12 +110,43 @@ def test_resolve_install_port_persists_legacy_port_but_not_environment_port(tmp_
     monkeypatch.delenv("TOKENWELL_PORT", raising=False)
     monkeypatch.delenv("CLAUDE_UNLIMITED_PORT", raising=False)
 
+    before = config.CONFIG_FILE.read_bytes()
     assert config.resolve_install_port() == 5123
-    assert config._saved_settings_port() == 5123
+    assert config.CONFIG_FILE.read_bytes() == before
 
     monkeypatch.setenv("TOKENWELL_PORT", "6001")
+    before = config.CONFIG_FILE.read_bytes()
     assert config.resolve_install_port() == 6001
-    assert config._saved_settings_port() == 5123
+    assert config.CONFIG_FILE.read_bytes() == before
+
+
+def test_persist_install_port_changes_only_port_and_skips_equal_or_environment(tmp_path, monkeypatch):
+    import tokenwell.config as config
+    monkeypatch.setattr(config, "APP_DIR", tmp_path)
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.delenv("TOKENWELL_PORT", raising=False)
+    monkeypatch.delenv("CLAUDE_UNLIMITED_PORT", raising=False)
+    original = {
+        "profiles": [{"id": "p", "priority": 7, "automatic": True}],
+        "settings": {"port": 4317, "distribute_sessions_default": True,
+                     "rotation_pools": {"custom": ["p"]}},
+        "unknown": {"preserved": [1, 2]},
+    }
+    config.CONFIG_FILE.write_text(json.dumps(original, indent=2) + "\n", encoding="utf-8")
+
+    assert config.persist_install_port(5123) is True
+    changed = json.loads(config.CONFIG_FILE.read_text(encoding="utf-8"))
+    expected = json.loads(json.dumps(original))
+    expected["settings"]["port"] = 5123
+    assert changed == expected
+
+    before = config.CONFIG_FILE.read_bytes()
+    assert config.persist_install_port(5123) is False
+    assert config.CONFIG_FILE.read_bytes() == before
+
+    monkeypatch.setenv("CLAUDE_UNLIMITED_PORT", "6001")
+    assert config.persist_install_port(6001) is False
+    assert config.CONFIG_FILE.read_bytes() == before
 
 
 def test_resolve_install_port_prefers_saved_custom_port_over_legacy(tmp_path, monkeypatch):
@@ -136,7 +167,7 @@ def test_resolve_install_port_prefers_saved_custom_port_over_legacy(tmp_path, mo
     assert config.resolve_install_port() == 6000
     config.CONFIG_FILE.write_text('{"settings":{"port":4317}}', encoding="utf-8")
     assert config.resolve_install_port() == 5123
-    assert config._saved_settings_port() == 5123
+    assert config._saved_settings_port() == 4317
 
 
 def test_resolve_install_port_uses_legacy_when_saved_port_is_out_of_range(tmp_path, monkeypatch):

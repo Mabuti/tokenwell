@@ -607,6 +607,8 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         Warn "Couldn't register the auto-start task - the legacy service was restored."
         throw
     }
+    Invoke-Py -c "from tokenwell.config import persist_install_port; persist_install_port($Port)"
+    if ($LASTEXITCODE -ne 0) { throw "Couldn't save the selected Tokenwell port." }
 
     # --- 6. Wait for it to answer, then open the dashboard -------------------
     $dash = "http://127.0.0.1:$Port/"

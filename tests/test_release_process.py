@@ -115,6 +115,20 @@ def test_windows_installer_resolves_port_from_environment_or_saved_config():
     assert "$Port   = if ($env:TOKENWELL_PORT)" not in powershell
 
 
+def test_installers_persist_resolved_port_only_after_install_succeeds():
+    script = (ROOT / "install.sh").read_text(encoding="utf-8")
+    powershell = (ROOT / "install.ps1").read_text(encoding="utf-8")
+    shell_install = '"$CLI" install --port "$PORT"'
+    shell_persist = "persist_install_port($PORT)"
+    assert script.index("if INSTALL_OUTPUT=") < script.index(shell_install) < script.index(shell_persist)
+    assert 'if INSTALL_OUTPUT="$' in script
+
+    ps_install = "Invoke-CU install --port $Port"
+    ps_persist = "persist_install_port($Port)"
+    assert powershell.index(ps_install) < powershell.index("if ($LASTEXITCODE -ne 0) { throw \"Couldn't register")
+    assert powershell.index("if ($LASTEXITCODE -ne 0) { throw \"Couldn't register") < powershell.index(ps_persist)
+
+
 def test_shell_installer_reports_port_lookup_failures():
     script = (ROOT / "install.sh").read_text(encoding="utf-8")
     assert 'Tokenwell installer port lookup failed: Python exited with a non-zero status.' in script
