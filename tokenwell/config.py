@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import json
+import plistlib
+import re
 import os
 import shlex
 import sqlite3
+import sys
 import threading
 import logging
 from dataclasses import asdict, dataclass, field, replace
@@ -406,6 +409,86 @@ def resolve_port(explicit: Optional[int]) -> int:
     # so in as many words), so this is not a can't-happen. Same treatment as a
     # bad env var: fall back rather than refuse to start.
     return saved if port_in_range(saved) else _default_port()
+
+
+def resolve_install_port() -> int:
+    """Resolve installer port, preserving a pre-Tokenwell service's port.
+
+    Legacy installers passed --port to the service without saving Settings, so
+    inspect the old service definition only when neither environment override
+    nor an explicit saved settings.port takes precedence.
+    """
+    for name in ("TOKENWELL_PORT", "CLAUDE_UNLIMITED_PORT"):
+        value = env_value(name)
+        if value:
+            try:
+                candidate = int(value)
+            except ValueError:
+                continue
+            if port_in_range(candidate):
+                return candidate
+
+    saved = _saved_settings_port()
+    if saved is not None:
+        return saved if port_in_range(saved) else _default_port()
+
+    legacy = _legacy_service_port()
+    return legacy if legacy is not None and port_in_range(legacy) else _default_port()
+
+
+def _saved_settings_port() -> Optional[int]:
+    try:
+        raw = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+        settings = raw.get("settings", {})
+        if "port" not in settings:
+            return None
+        return int(settings["port"])
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
+def _legacy_service_port() -> Optional[int]:
+    home = Path.home()
+    candidates = []
+    if os.name == "nt":
+        launcher = home / ".claude-unlimited" / "daemon_launcher.cmd"
+        if launcher.is_file():
+            try:
+                candidates.append(launcher.read_text(encoding="utf-8", errors="replace"))
+            except OSError:
+                pass
+        try:
+            import subprocess
+            task = subprocess.run(
+                ["schtasks", "/query", "/tn", "ClaudeUnlimitedDaemon", "/xml"],
+                capture_output=True, text=True, timeout=5,
+            )
+            if task.returncode == 0:
+                candidates.append(task.stdout)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    elif sys.platform == "darwin":
+        plist = home / "Library" / "LaunchAgents" / "com.claude-unlimited.daemon.plist"
+        try:
+            args = plistlib.loads(plist.read_bytes()).get("ProgramArguments", [])
+            candidates.append(" ".join(str(arg) for arg in args))
+        except (OSError, ValueError, TypeError, plistlib.InvalidFileException):
+            pass
+    else:
+        unit = home / ".config" / "systemd" / "user" / "claude-unlimited.service"
+        try:
+            candidates.append(unit.read_text(encoding="utf-8"))
+        except OSError:
+            pass
+
+    for text in candidates:
+        match = re.search(r"(?:--port\s+|--port=)(\d+)", text)
+        if match:
+            try:
+                return int(match.group(1))
+            except ValueError:
+                pass
+    return None
 
 
 @dataclass

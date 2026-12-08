@@ -5,6 +5,93 @@ from tokenwell.config import (
 )
 
 
+def test_resolve_install_port_uses_legacy_systemd_unit_when_settings_port_missing(tmp_path, monkeypatch):
+    import tokenwell.config as config
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(config.sys, "platform", "linux")
+    monkeypatch.setattr(config.os, "name", "posix")
+    (tmp_path / ".config/systemd/user").mkdir(parents=True)
+    (tmp_path / ".config/systemd/user/claude-unlimited.service").write_text(
+        "ExecStart=/usr/bin/python -m tokenwell start --port 5123", encoding="utf-8"
+    )
+    monkeypatch.delenv("TOKENWELL_PORT", raising=False)
+    monkeypatch.delenv("CLAUDE_UNLIMITED_PORT", raising=False)
+    assert config.resolve_install_port() == 5123
+
+
+def test_resolve_install_port_uses_legacy_windows_launcher_and_task(tmp_path, monkeypatch):
+    import tokenwell.config as config
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(config.os, "name", "nt")
+    monkeypatch.delenv("TOKENWELL_PORT", raising=False)
+    monkeypatch.delenv("CLAUDE_UNLIMITED_PORT", raising=False)
+    legacy_dir = tmp_path / ".claude-unlimited"
+    legacy_dir.mkdir()
+    (legacy_dir / "daemon_launcher.cmd").write_text("python -m tokenwell start --port 5234", encoding="utf-8")
+    assert config.resolve_install_port() == 5234
+
+
+def test_resolve_install_port_reads_legacy_windows_task_xml(tmp_path, monkeypatch):
+    import subprocess
+    import tokenwell.config as config
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(config.os, "name", "nt")
+    monkeypatch.delenv("TOKENWELL_PORT", raising=False)
+    monkeypatch.delenv("CLAUDE_UNLIMITED_PORT", raising=False)
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(args[0], 0, stdout="<Arguments>python -m tokenwell start --port 5235</Arguments>", stderr="")
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert config.resolve_install_port() == 5235
+
+
+def test_resolve_install_port_uses_legacy_launchd_program_arguments(tmp_path, monkeypatch):
+    import plistlib
+    import tokenwell.config as config
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(config.os, "name", "posix")
+    monkeypatch.setattr(config.sys, "platform", "darwin")
+    monkeypatch.delenv("TOKENWELL_PORT", raising=False)
+    monkeypatch.delenv("CLAUDE_UNLIMITED_PORT", raising=False)
+    agents = tmp_path / "Library/LaunchAgents"
+    agents.mkdir(parents=True)
+    (agents / "com.claude-unlimited.daemon.plist").write_bytes(plistlib.dumps({
+        "ProgramArguments": ["python", "-m", "tokenwell", "start", "--port", "5345"]
+    }))
+    assert config.resolve_install_port() == 5345
+
+
+def test_resolve_install_port_precedence_and_invalid_legacy_values(tmp_path, monkeypatch):
+    import tokenwell.config as config
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(config.sys, "platform", "linux")
+    monkeypatch.setattr(config.os, "name", "posix")
+    monkeypatch.delenv("TOKENWELL_PORT", raising=False)
+    monkeypatch.setenv("CLAUDE_UNLIMITED_PORT", "6001")
+    assert config.resolve_install_port() == 6001
+    monkeypatch.setenv("TOKENWELL_PORT", "6002")
+    assert config.resolve_install_port() == 6002
+    monkeypatch.delenv("TOKENWELL_PORT")
+    monkeypatch.delenv("CLAUDE_UNLIMITED_PORT")
+    config.CONFIG_FILE.write_text('{"settings":{"port":6003}}', encoding="utf-8")
+    (tmp_path / ".config/systemd/user").mkdir(parents=True)
+    (tmp_path / ".config/systemd/user/claude-unlimited.service").write_text(
+        "ExecStart=tokenwell start --port 6004", encoding="utf-8"
+    )
+    assert config.resolve_install_port() == 6003
+    config.CONFIG_FILE.write_text('{"settings":{"port":4317}}', encoding="utf-8")
+    assert config.resolve_install_port() == 4317
+    config.CONFIG_FILE.write_text('{"settings":{}}', encoding="utf-8")
+    (tmp_path / ".config/systemd/user/claude-unlimited.service").write_text(
+        "ExecStart=tokenwell start --port 99999", encoding="utf-8"
+    )
+    assert config.resolve_install_port() == config._default_port()
+
+
 def test_settings_launchers_and_port_defaults():
     s = Settings()
     assert s.launchers == {}

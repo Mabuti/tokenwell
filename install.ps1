@@ -591,10 +591,15 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
     Say ""
     Say "Setting Tokenwell to run in the background..."
     try {
-        # Resolve env overrides, saved Settings.port, and the default through
+        # Resolve env overrides, saved Settings.port, legacy service port, and the default through
         # the installed package, just like install.sh. Passing an explicit
         # default here would override the user's saved port on every upgrade.
-        $Port = (Invoke-Py -c "from tokenwell.config import resolve_port; print(resolve_port(None))").Trim()
+        $portOutput = Invoke-Py -c "from tokenwell.config import resolve_install_port; print(resolve_install_port())" 2>$null
+        $portExitCode = $LASTEXITCODE
+        if ($portExitCode -ne 0 -or $portOutput -notmatch '^\d+$') {
+            throw "Port lookup failed: Python exited with code $portExitCode or returned non-numeric output."
+        }
+        $Port = $portOutput.Trim()
         Invoke-CU install --port $Port
         if ($LASTEXITCODE -ne 0) { throw "Couldn't register the Tokenwell auto-start task." }
         $script:LegacyServiceStopped = $false

@@ -233,11 +233,11 @@ fi
 # click away rather than a command the reader has to find. Started detached:
 # this makes it usable right now, while `tokenwell install` is what
 # makes it come back on login.
-# Resolve the port the same way the CLI does — explicit env var, then the port
-# saved in Settings, then the default — using the package just installed. A
+# Resolve the port using the package just installed, including a legacy service
+# definition when older installs never saved the port in Settings. A
 # bare "${TOKENWELL_PORT:-4317}" here silently moved a saved port back
 # to 4317 on every re-run, since an explicit --port outranks the setting.
-PORT="$("$INSTALL_ROOT/venv/bin/python" -c 'from tokenwell.config import resolve_port; print(resolve_port(None))' 2>/dev/null || echo "${TOKENWELL_PORT:-${CLAUDE_UNLIMITED_PORT:-4317}}")"
+PORT="$("$INSTALL_ROOT/venv/bin/python" -c 'from tokenwell.config import resolve_install_port; print(resolve_install_port())' 2>/dev/null)"
 # Digits only. It reaches a URL and a command line, and every expansion here is
 # quoted, but validating the shape is cheaper than reasoning about whether
 # every future use stays quoted.

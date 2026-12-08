@@ -104,11 +104,14 @@ def test_windows_installer_does_not_assign_power_shell_automatic_variables():
 
 def test_windows_installer_resolves_port_from_environment_or_saved_config():
     powershell = (ROOT / "install.ps1").read_text(encoding="utf-8")
-    resolve = '$Port = (Invoke-Py -c "from tokenwell.config import resolve_port; print(resolve_port(None))").Trim()'
+    resolve = '$portOutput = Invoke-Py -c "from tokenwell.config import resolve_install_port; print(resolve_install_port())" 2>$null'
     install = "Invoke-CU install --port $Port"
     dashboard = '$dash = "http://127.0.0.1:$Port/"'
     assert resolve in powershell
     assert powershell.index(resolve) < powershell.index(install) < powershell.index(dashboard)
+    assert "$portExitCode = $LASTEXITCODE" in powershell
+    assert "$portOutput -notmatch '^\\d+$'" in powershell
+    assert 'throw "Port lookup failed:' in powershell
     assert "$Port   = if ($env:TOKENWELL_PORT)" not in powershell
 
 
