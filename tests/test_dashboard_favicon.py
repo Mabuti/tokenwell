@@ -10,13 +10,21 @@ def test_apple_touch_icon_route_and_index_references():
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        with urlopen(f"http://127.0.0.1:{server.server_port}/apple-touch-icon.png") as response:
-            assert response.status == 200
-            assert response.headers["Content-Type"] == "image/png"
-            assert response.read().startswith(b"\x89PNG\r\n\x1a\n")
+        base = f"http://127.0.0.1:{server.server_port}"
+        for path in ("/tokenwell-icon.png", "/favicon.ico", "/apple-touch-icon.png"):
+            with urlopen(base + path) as response:
+                assert response.status == 200
+                assert response.headers["Content-Type"] == "image/png"
+                assert response.read().startswith(b"\x89PNG\r\n\x1a\n")
+        for path in ("/tokenwell-icon.svg", "/favicon.svg"):
+            with urlopen(base + path) as response:
+                assert response.status == 200
+                assert response.headers["Content-Type"] == "image/svg+xml"
+                assert b"Tokenwell" in response.read()
         with urlopen(f"http://127.0.0.1:{server.server_port}/") as response:
             html = response.read().decode()
-            assert 'href="/favicon.svg?v=2"' in html
+            assert 'href="/tokenwell-icon.svg"' in html
+            assert 'href="/tokenwell-icon.png"' in html
             assert 'href="/apple-touch-icon.png"' in html
     finally:
         server.shutdown()

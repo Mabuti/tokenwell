@@ -123,6 +123,7 @@ _STATIC_DIR = Path(__file__).parent / "static"
 _INDEX_HTML = (_STATIC_DIR / "index.html").read_text(encoding="utf-8")
 _APP_JS = (_STATIC_DIR / "app.js").read_text(encoding="utf-8")
 _FAVICON_SVG = (_STATIC_DIR / "favicon.svg").read_text(encoding="utf-8")
+_TOKENWELL_ICON_PNG = (_STATIC_DIR / "tokenwell-icon.png").read_bytes()
 _APPLE_TOUCH_ICON_PNG = (_STATIC_DIR / "apple-touch-icon.png").read_bytes()
 # Vendored rather than loaded from a CDN: the Dashboard is loopback-only and
 # must keep working offline, and drawing a chart is no reason to tell a third
@@ -967,23 +968,19 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
 
-        if path == "/favicon.svg":
-            body = _FAVICON_SVG.encode("utf-8")
+        icon_files = {
+            "/favicon.svg": (_FAVICON_SVG.encode("utf-8"), "image/svg+xml"),
+            "/tokenwell-icon.svg": (_FAVICON_SVG.encode("utf-8"), "image/svg+xml"),
+            "/tokenwell-icon.png": (_TOKENWELL_ICON_PNG, "image/png"),
+            "/favicon.ico": (_TOKENWELL_ICON_PNG, "image/png"),
+            "/apple-touch-icon.png": (_APPLE_TOUCH_ICON_PNG, "image/png"),
+        }
+        if path in icon_files:
+            body, content_type = icon_files[path]
             self.send_response(200)
             for k, v in _security_headers().items():
                 self.send_header(k, v)
-            self.send_header("Content-Type", "image/svg+xml")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-            return
-
-        if path == "/apple-touch-icon.png":
-            body = _APPLE_TOUCH_ICON_PNG
-            self.send_response(200)
-            for k, v in _security_headers().items():
-                self.send_header(k, v)
-            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
