@@ -480,6 +480,7 @@ def parity_grid(rows, catalogue: Optional[Catalogue] = None) -> list[dict]:
 _OPENAI_DISPLAY_NAMES: dict[str, str] = {
     "gpt-6-astra": "GPT-6 Astra",
     "gpt-6.2-astra": "GPT-6.2 Astra",
+    "gpt-6.3-astra": "GPT-6.3 Astra",
     "gpt-6.2-sol": "GPT-6.2 Sol (500K, subscription)",
     "gpt-6.2-sol-272k": "GPT-6.2 Sol (272K cap)",
     "gpt-6.1-sol": "GPT-6.1 Sol (500K, subscription)",
@@ -504,6 +505,7 @@ _OPENAI_MODEL_NOTE_KEYS: dict[str, str] = {
 # choice must surface its backend error rather than silently walking the
 # ordinary fallback ladder.
 _CURATED_SELECTABLE: tuple[str, ...] = (
+    "gpt-6.3-astra",
     "gpt-6.2-sol", "gpt-6.2-sol-272k", "gpt-6.2-astra",
     "gpt-6.1-sol", "gpt-6.1-sol-272k",
     "gpt-6.1-terra", "gpt-6.1-terra-272k",

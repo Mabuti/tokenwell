@@ -55,6 +55,13 @@ def test_gpt_6_2_choices_are_selectable_terminal_pins():
                ("gpt-6.2-sol", "gpt-6.2-sol-272k", "gpt-6.2-astra"))
 
 
+def test_gpt_6_3_astra_is_selectable_terminal_pin():
+    models = selectable_models(catalogue=None)
+    assert "gpt-6.3-astra" in models
+    assert "gpt-6.3-astra" not in _MODEL_LADDER
+    assert fallback_models("gpt-6.3-astra") == []
+
+
 def test_gpt_6_1_sol_variants_are_terminal_pins_and_have_server_labels():
     assert fallback_models("gpt-6.1-sol") == []
     assert fallback_models("gpt-6.1-sol-272k") == []

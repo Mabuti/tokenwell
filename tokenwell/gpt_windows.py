@@ -42,6 +42,7 @@ CODEX_BACKEND_WINDOWS: dict[str, tuple[int, int]] = {
     "gpt-6.1-sol": (500_000, 872_000),    # cache 2026-10-20, visibility list
     "gpt-6.2-sol": (500_000, 872_000),    # cache 2026-12-01, visibility list
     "gpt-6.2-astra": (272_000, 872_000),  # cache 2026-12-01, visibility list
+    "gpt-6.3-astra": (272_000, 872_000),  # cache 2026-12-17, visibility list
     "gpt-6.1-terra": (500_000, 872_000),  # cache 2026-10-30, visibility list
     "gpt-6-astra": (272_000, 872_000),      # cache 2026-09-21, visibility list
     "gpt-6-sol": (272_000, 872_000),        # cache 2026-10-14, visibility list
@@ -87,7 +88,7 @@ OPENAI_API_MAX_INPUT: dict[str, int] = {
     "gpt-5.6-luna": 922_000,
     "gpt-5.2": 272_000,
 }
-# gpt-6.2-astra has no published API window yet; it uses the assumed 272K floor.
+# gpt-6.2-astra and gpt-6.3-astra have no published API window yet; they use the assumed 272K floor.
 
 # openai_translate sends no max_output_tokens, so the reply plus reasoning is
 # bounded only by the model, and reasoning at high/xhigh routinely runs tens

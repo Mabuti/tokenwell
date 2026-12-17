@@ -72,6 +72,12 @@ As with `gpt-6.1-sol`, API-key profiles use the assumed 272K floor for
 `gpt-6.2-sol`; `gpt-6.2-astra` uses the assumed 272K floor until OpenAI
 publishes an API window for it.
 
+### Update — 2026-12-17
+
+The refreshed Codex CLI visibility list adds `gpt-6.3-astra` at 272K (872K
+maximum). API-key profiles use the assumed 272K floor until OpenAI publishes
+an API window for it.
+
 ## Decision
 
 **Size every real turn in the gateway and keep a codex Profile out of any turn

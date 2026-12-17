@@ -52,6 +52,12 @@ def test_gpt_6_2_astra_uses_the_listed_272k_subscription_window():
     assert (info.window, info.budget, info.assumed) == (272_000, 226_400, False)
 
 
+def test_gpt_6_3_astra_uses_the_listed_272k_subscription_window():
+    assert gw.CODEX_BACKEND_WINDOWS["gpt-6.3-astra"] == (272_000, 872_000)
+    info = gw.window_for("gpt-6.3-astra", auth_mode="chatgpt_subscription")
+    assert (info.window, info.budget, info.assumed) == (272_000, 226_400, False)
+
+
 def test_gpt_6_2_sol_272k_variant_is_capped_but_uses_the_real_slug_upstream():
     assert gw.CODEX_MODEL_VARIANTS["gpt-6.2-sol-272k"] == ("gpt-6.2-sol", 272_000)
     assert gw.upstream_slug("GPT-6.2-SOL-272K") == "gpt-6.2-sol"
@@ -110,6 +116,13 @@ def test_api_key_profiles_get_the_public_api_window():
 
 def test_api_key_profiles_keep_gpt_6_2_astra_at_assumed_floor():
     info = gw.window_for("gpt-6.2-astra", auth_mode="api_key")
+    assert (info.backend, info.window, info.budget, info.assumed) == \
+        (gw.BACKEND_OPENAI_API, 272_000, 226_400, True)
+    assert info.assumption_reason == "no_published_api_window"
+
+
+def test_api_key_profiles_keep_gpt_6_3_astra_at_assumed_floor():
+    info = gw.window_for("gpt-6.3-astra", auth_mode="api_key")
     assert (info.backend, info.window, info.budget, info.assumed) == \
         (gw.BACKEND_OPENAI_API, 272_000, 226_400, True)
     assert info.assumption_reason == "no_published_api_window"
