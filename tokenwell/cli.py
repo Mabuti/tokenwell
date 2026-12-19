@@ -185,6 +185,7 @@ def _cli_launcher_status() -> _LauncherStatus:
     It counts only when it is in our virtualenv or beside our `tokenwell`.
     Directories are compared, not filenames, so Windows resolves the same way."""
     main = shutil.which("tokenwell")
+    launcher_path = str(updater.BIN_DIR / "tokenwell")
     main_dir = _real(os.path.dirname(os.path.realpath(main))) if main else None
     venv_tw = _real(str(updater.VENV_SCRIPTS / "tw"))
 
@@ -213,12 +214,12 @@ def _cli_launcher_status() -> _LauncherStatus:
                                if d and (c := shutil.which(name, path=d)) and is_ours(c)), None)
             our_dirs = [str(updater.BIN_DIR), os.path.dirname(main) if main else ""]
             if ours_later:
-                hint = f"put {ours_later} before {winner_dir} on PATH, or use `tokenwell`"
+                hint = f"put {ours_later} before {winner_dir} on PATH, or run `{launcher_path}`"
             elif any(d and _real(winner_dir) == _real(d) for d in our_dirs):
                 hint = (f"that file in {winner_dir} was left alone — remove or rename it, "
-                        "or use `tokenwell`")
+                        f"or run `{launcher_path}`")
             else:
-                hint = "use `tokenwell`"
+                hint = f"run `{launcher_path}`"
             shadowed.append((name, launcher, hint))
             continue
         winner_dir = os.path.dirname(launcher)
@@ -226,13 +227,13 @@ def _cli_launcher_status() -> _LauncherStatus:
                            if d and (c := shutil.which(name, path=d)) and is_ours(c)), None)
         our_dirs = [str(updater.BIN_DIR), os.path.dirname(main)]
         if ours_later:
-            hint = f"put {ours_later} before {winner_dir} on PATH, or use `tokenwell`"
+            hint = f"put {ours_later} before {winner_dir} on PATH, or run `{launcher_path}`"
         elif any(_real(winner_dir) == _real(d) for d in our_dirs):
             hint = (f"that file in {winner_dir} was left alone — use "
-                    "`tokenwell`, or remove or rename it and run "
-                    "`tokenwell doctor` to recreate ours")
+                f"run `{launcher_path}`, or remove or rename it and run "
+                f"`{launcher_path} doctor` to recreate ours")
         else:
-            hint = "use `tokenwell`"
+            hint = f"run `{launcher_path}`"
         shadowed.append((name, launcher, hint))
     return _LauncherStatus(found, missing, shadowed)
 

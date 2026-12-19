@@ -112,19 +112,23 @@ on_exit() {
   return "$status"
 }
 
+venv_usable() {
+  local venv_dir="$1"
+  [ -x "$venv_dir/bin/python" ] &&
+    (cd / && "$venv_dir/bin/python" -I -c 'from tokenwell.config import resolve_install_port' >/dev/null 2>&1)
+}
+
 setup_venv() {
   echo "Setting up an isolated environment…"
-  if [ -e "$VENV_BACKUP" ]; then
-    if [ ! -e "$INSTALL_ROOT/venv" ] || ! "$INSTALL_ROOT/venv/bin/python" -c 'import tokenwell' >/dev/null 2>&1; then
-      # An interrupted prior install may have left the only working venv in
-      # the backup slot. Keep it as the rollback point for this attempt.
-      if [ -e "$INSTALL_ROOT/venv" ]; then rm -rf "$INSTALL_ROOT/venv"; fi
-    else
-      rm -rf "$VENV_BACKUP"
-    fi
-  fi
-  if [ -e "$INSTALL_ROOT/venv" ]; then
+  if venv_usable "$INSTALL_ROOT/venv"; then
+    # A verified current environment replaces any older rollback point.
+    rm -rf "$VENV_BACKUP"
     mv "$INSTALL_ROOT/venv" "$VENV_BACKUP"
+  elif venv_usable "$VENV_BACKUP"; then
+    # Keep the only usable environment as rollback after an interrupted install.
+    rm -rf "$INSTALL_ROOT/venv"
+  else
+    rm -rf "$INSTALL_ROOT/venv" "$VENV_BACKUP"
   fi
   if ! python3 -m venv "$INSTALL_ROOT/venv"; then
     rm -rf "$INSTALL_ROOT/venv"
@@ -138,7 +142,7 @@ setup_venv() {
   PIP="$INSTALL_ROOT/venv/bin/pip"
   if ! "$PIP" install --upgrade pip -q --no-cache-dir --disable-pip-version-check ||
       ! "$PIP" install "$INSTALL_ROOT/app" -q --no-cache-dir --disable-pip-version-check ||
-      ! "$INSTALL_ROOT/venv/bin/python" -c 'from tokenwell.config import resolve_install_port' >/dev/null 2>&1; then
+      ! venv_usable "$INSTALL_ROOT/venv"; then
     rm -rf "$INSTALL_ROOT/venv"
     [ ! -e "$VENV_BACKUP" ] || mv "$VENV_BACKUP" "$INSTALL_ROOT/venv"
     echo "Could not verify the Tokenwell Python environment; previous environment restored." >&2

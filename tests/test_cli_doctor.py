@@ -200,7 +200,7 @@ def test_doctor_no_tw_of_ours_anywhere_does_not_suggest_moving_a_directory(launc
     code, line = _doctor(capsys)
     assert code == 0
     assert "not ours" in line and "before" not in line
-    assert line.endswith("use `tokenwell`")
+    assert line.endswith(f"run `{launchers.bin_dir / 'tokenwell'}`")
 
 
 def test_doctor_tw_elsewhere_symlinked_to_our_venv_is_ours(launchers, capsys, tmp_path):
@@ -238,8 +238,17 @@ def test_doctor_shadowed_tw_without_tokenwell_does_not_suggest_it(launchers, cap
     assert lines == [
         "CLI launchers: none on PATH — tokenwell missing "
         "(ensure ~/.local/bin is on your PATH)",
-        f"CLI launchers: `tw` runs {launchers.foreign / 'tw'}, not ours — use `tokenwell`",
+        f"CLI launchers: `tw` runs {launchers.foreign / 'tw'}, not ours — run `{launchers.bin_dir / 'tokenwell'}`",
     ]
+
+
+def test_doctor_shadowed_launcher_hint_uses_full_launcher_path(launchers, capsys):
+    launchers.link_ours("tokenwell")
+    _script(launchers.foreign / "tw")
+    launchers.set_path(launchers.bin_dir, launchers.foreign)
+    code, line = _doctor(capsys)
+    assert code == 0
+    assert f"run `{launchers.bin_dir / 'tokenwell'}`" in line
 
 
 def test_doctor_reports_foreign_cu_earlier_on_path(launchers, capsys):

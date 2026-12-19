@@ -10,18 +10,27 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def _run_setup_venv(tmp_path, fail_pip=False, interrupted=False):
+def _run_setup_venv(tmp_path, fail_pip=False, interrupted=False, broken_current=False):
     home = tmp_path / "home"
     install_root = home / ".local/share/tokenwell"
     old_venv = install_root / "venv"
-    if not interrupted:
+    if not interrupted or broken_current:
         (old_venv / "bin").mkdir(parents=True)
-        (old_venv / "bin/python").symlink_to("/missing/python/from/another/install")
+        if broken_current:
+            (old_venv / "bin/python").write_text(
+                "#!/bin/sh\nexit 1\n", encoding="utf-8")
+            (old_venv / "bin/python").chmod(0o755)
+        else:
+            (old_venv / "bin/python").write_text(
+                "#!/bin/sh\n[ \"$1\" = -I ] && exit 0\nexit 1\n", encoding="utf-8")
+            (old_venv / "bin/python").chmod(0o755)
         (old_venv / "old-venv-marker").write_text("preserve", encoding="utf-8")
     backup = install_root / "venv.previous"
     if interrupted:
         (backup / "bin").mkdir(parents=True)
-        (backup / "bin/python").symlink_to(shutil.which("python3"))
+        (backup / "bin/python").write_text(
+            "#!/bin/sh\n[ \"$1\" = -I ] && exit 0\nexit 1\n", encoding="utf-8")
+        (backup / "bin/python").chmod(0o755)
         (backup / "interrupted-run-marker").write_text("keep", encoding="utf-8")
 
     stub_dir = tmp_path / "bin"
@@ -35,6 +44,8 @@ def _run_setup_venv(tmp_path, fail_pip=False, interrupted=False):
         "venv=\"${@: -1}\"\n"
         "cat > \"$venv/bin/pip\" <<'PIP'\n"
         "#!/bin/sh\n"
+        "venv=\"$(dirname \"$0\")/..\"\n"
+        "case \"$*\" in *tokenwell/app*) \"$venv/bin/python\" -c \"import site; open(site.getsitepackages()[0] + '/checkout.pth', 'w').write('$TEST_SOURCE_DIR')\" ;; esac\n"
         f"{'exit 1' if fail_pip else 'exit 0'}\n"
         "PIP\n"
         "chmod +x \"$venv/bin/pip\"\n",
@@ -80,11 +91,45 @@ def test_installer_restores_previous_venv_when_rebuild_validation_fails(tmp_path
     assert not (install_root / "venv.previous").exists()
 
 
-def test_installer_preserves_only_working_backup_from_interrupted_run(tmp_path):
-    result, install_root = _run_setup_venv(tmp_path, interrupted=True)
+@pytest.mark.parametrize("fail_pip", [False, True])
+def test_installer_preserves_interrupted_backup_and_restores_it_on_failure(tmp_path, fail_pip):
+    result, install_root = _run_setup_venv(tmp_path, interrupted=True, fail_pip=fail_pip)
+    assert (result.returncode != 0) is fail_pip, result.stderr
+    if fail_pip:
+        assert (install_root / "venv/interrupted-run-marker").read_text() == "keep"
+        assert not (install_root / "venv.previous").exists()
+    else:
+        assert (install_root / "venv.previous/interrupted-run-marker").read_text() == "keep"
+        assert (install_root / "venv/bin/python").exists()
+
+
+def test_installer_prefers_usable_previous_to_broken_venv(tmp_path):
+    result, install_root = _run_setup_venv(tmp_path, interrupted=True, broken_current=True)
     assert result.returncode == 0, result.stderr
     assert (install_root / "venv.previous/interrupted-run-marker").read_text() == "keep"
-    assert (install_root / "venv/bin/python").exists()
+
+
+def test_venv_check_ignores_a_tokenwell_package_in_installer_cwd(tmp_path):
+    install_root = tmp_path / "install"
+    python = install_root / "venv/bin/python"
+    python.parent.mkdir(parents=True)
+    python.symlink_to(shutil.which("python3"))
+    fake_package = tmp_path / "tokenwell"
+    fake_package.mkdir()
+    (fake_package / "__init__.py").write_text("", encoding="utf-8")
+    (fake_package / "config.py").write_text("def resolve_install_port(): pass\n", encoding="utf-8")
+    harness = (
+        'source "$INSTALL_SCRIPT"\n'
+        'INSTALL_ROOT="$TEST_INSTALL_ROOT"\n'
+        'if venv_usable "$INSTALL_ROOT/venv"; then exit 1; else exit 0; fi\n'
+    )
+    result = subprocess.run(
+        ["bash", "-c", harness], cwd=tmp_path,
+        env={**os.environ, "INSTALL_SCRIPT": str(ROOT / "install.sh"),
+             "TEST_INSTALL_ROOT": str(install_root), "PYTHONPATH": str(tmp_path)},
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_installer_finishes_after_doctor_failure_without_restarting_legacy_service(tmp_path):
