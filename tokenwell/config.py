@@ -585,7 +585,7 @@ class Profile:
     # untouched — that asymmetry is the feature: a Claude orchestrator driving
     # GPT subagents, say. At most one Profile may hold this (validated on save).
     # If it becomes unavailable, subagents fall back to the balanced branch
-    # selector rather than failing — except inside a `cu code --profile`
+    # selector rather than failing — except inside a `tw code --profile`
     # session, where it is held as strictly as the pin itself: the main agent
     # stays on the pinned account, subagents stay here, nothing is rerouted.
     # A disabled holder counts as none: subagents then follow the pin.
@@ -608,7 +608,7 @@ ECO_TIERS = ("off", "light", "aggressive")
 # Primitive speech levels; see speech.py. "off" is the shipped default.
 SPEECH_LEVELS = ("off", "lite", "full", "ultra")
 
-# How `cu code` handles Claude Code's 1M context window. See Settings.context_1m.
+# How `tw code` handles Claude Code's 1M context window. See Settings.context_1m.
 CONTEXT_1M_MODES = ("auto", "client_default", "prefer_200k", "force_1m")
 
 
@@ -693,7 +693,7 @@ class Settings:
     # account a session lands on, so it must be chosen. It never overrides an
     # explicit `--profile` pin or a standing Take over.
     fable_limit_all_profiles: bool = False
-    # 1M context for `cu code` sessions. Claude Code budgets a native-1M model
+    # 1M context for `tw code` sessions. Claude Code budgets a native-1M model
     # (Sonnet 5, Opus 4.7/4.8/5/5.5, Fable 5/5.1, Mythos 5/5.1) at 200K whenever
     # ANTHROPIC_BASE_URL is not api.anthropic.com, because it cannot verify that
     # whatever sits on that URL really serves 1M. For an oauth or Anthropic-API

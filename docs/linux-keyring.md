@@ -1,6 +1,6 @@
 # Linux and WSL: the login keyring, and what happens after a reboot
 
-When upgrading from Claude Unlimited, the installer copies files from an existing
+When migrating a legacy install, the installer copies files from an existing
 `~/.config/systemd/user/claude-unlimited.service.d/` drop-in directory into
 `tokenwell.service.d/` without overwriting files already there, then reloads systemd.
 

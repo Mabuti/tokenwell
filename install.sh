@@ -69,7 +69,7 @@ restore_legacy_service() {
       legacy_target="$(readlink "$legacy_data" 2>/dev/null || true)"
     fi
     if [ "$legacy_target" = "$new_data" ] || [ ! -f "$legacy_data/claude_unlimited.db" ]; then
-      echo "Legacy data has been migrated; leaving the legacy service stopped. Start Tokenwell with: tokenwell start" >&2
+      echo "Legacy data has been migrated; leaving the legacy service stopped. Start Tokenwell with: tw start" >&2
       LEGACY_SERVICE_STOPPED=0
       return 0
     fi
@@ -223,7 +223,7 @@ for name in tokenwell tw cu claude-unlimited; do
 done
 
 echo
-echo "Installed: $BIN_DIR/tokenwell (also as: tw, cu, claude-unlimited)"
+echo "Installed: $BIN_DIR/tokenwell"
 case ":$PATH:" in
   *":$BIN_DIR:"*) ;;
   *)
@@ -246,7 +246,7 @@ echo
 if ! PATH="$BIN_DIR:$PATH" "$CLI" doctor; then
   echo
   echo "Install finished, but the check above found something. Fix it, then run:"
-  echo "  tokenwell doctor"
+  echo "  tw doctor"
   exit 1
 fi
 
@@ -297,11 +297,11 @@ fi
 
 # macOS gets the HUD — the floating dock of accounts — without asking for it.
 # Non-fatal on purpose: a failed download is a missing ornament, not a failed
-# install, and `cu hud install` retries it whenever the user wants.
+# install, and `tw hud install` retries it whenever the user wants.
 if [ "$(uname -s)" = "Darwin" ]; then
   echo
   echo "Installing HUD - Heads-Up Display…"
-  "$CLI" hud install || echo "The HUD could not be installed right now — try later with: cu hud install"
+  "$CLI" hud install || echo "The HUD could not be installed right now — try later with: tw hud install"
 fi
 
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
@@ -318,18 +318,18 @@ if curl -fsS --max-time 2 "${URL}health" >/dev/null 2>&1; then
   esac
 else
   echo "The daemon did not come up. Start it yourself with:"
-  echo "  tokenwell start"
+  echo "  tw start"
 fi
 
 echo
 echo "Next steps:"
 echo "  Add an API key from the dashboard, or add a subscription:"
-echo "    tokenwell add-account         # a Claude subscription"
-echo "    tokenwell add-codex-account   # a ChatGPT/Codex subscription"
-echo "  tokenwell uninstall             # stop it starting on login"
+echo "    tw add-account         # a Claude subscription"
+echo "    tw add-codex-account   # a ChatGPT/Codex subscription"
+echo "  tw uninstall             # stop it starting on login"
 echo
 echo "To remove everything later:"
-echo "  tokenwell purge"
+echo "  tw purge"
 if [ -n "$PATH_NOTE" ]; then
   echo
   echo "Before using the commands above, add $BIN_DIR to your PATH:"

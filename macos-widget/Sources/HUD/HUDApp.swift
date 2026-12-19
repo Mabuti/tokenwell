@@ -248,7 +248,7 @@ struct DockColumn: View {
                     .font(HUDTypography.font(size: 20)).foregroundStyle(Palette.warn)
             }
             .frame(width: 40, height: 40)
-            .help("Daemon not running — start it with `cu start`")
+            .help("Daemon not running — start it with `tw start`")
         case .ready(let profiles, _):
             tiles(visible(profiles))
         }

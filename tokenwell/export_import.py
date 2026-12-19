@@ -38,7 +38,7 @@ PBKDF2_ITERATIONS = 600_000  # OWASP 2023 recommendation floor for PBKDF2-HMAC-S
 #               on whatever box imported it, with no way to know the new port
 #               is free. Changing it is POST /api/settings/port, which
 #               preflights the bind first.
-#   launchers — the command `cu code` / `cu codex` execute, with the pool's
+#   launchers — the command `tw code` / `tw codex` execute, with the pool's
 #               bearer in the environment. Imported, it would let whoever wrote
 #               a bundle run code as the importer; exported, it would hand this
 #               machine's flags (e.g. --dangerously-skip-permissions) to a

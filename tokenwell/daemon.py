@@ -1117,7 +1117,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 "running_port": self.server.server_address[1],
                 # Why a session launched right now would, or would not, get the
                 # full context window. The real decision happens inside
-                # `cu code`, in another process; this is the same pure function
+                # `tw code`, in another process; this is the same pure function
                 # run over the same pool so the dashboard can answer "why am I
                 # still on 200K?" without the user having to launch anything.
                 "context_1m_preview": _context_1m_preview(pool),

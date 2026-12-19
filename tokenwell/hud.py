@@ -49,10 +49,12 @@ HUD_NAME = "HUD - Heads-Up Display"
 BUNDLE_NAME = f"{HUD_NAME}.app"
 BUNDLE_DIR = Path.home() / "Applications"
 LEGACY_BUNDLE = BUNDLE_DIR / "CapacityWidget.app"
-LABEL = "ai.devdock.claude-unlimited.hud"
+LABEL = "com.tokenwell.hud"
 LAUNCH_AGENT = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+LEGACY_LABEL = "ai.devdock.claude-unlimited.hud"
+LEGACY_LAUNCH_AGENT = Path.home() / "Library" / "LaunchAgents" / f"{LEGACY_LABEL}.plist"
 STAMP = INSTALL_ROOT / "hud-version"
-# Written by `cu hud remove`. Without it the daemon put the HUD straight back
+# Written by `tw hud remove`. Without it the daemon put the HUD straight back
 # at its next start, so "remove it for good" lasted until the next login.
 OPT_OUT = INSTALL_ROOT / "hud-removed"
 APP_DIR = INSTALL_ROOT / "app"
@@ -183,9 +185,14 @@ def _register_login_item(bundle: Path, runner: Callable) -> bool:
     the HUD, and opening it again on top of that leaves the user with two
     floating docks (which is exactly what happened the first time this ran).
     """
+    domain = f"gui/{os.getuid()}"
+    _run(["launchctl", "bootout", f"{domain}/{LEGACY_LABEL}"], runner)
+    try:
+        LEGACY_LAUNCH_AGENT.unlink()
+    except OSError:
+        pass
     LAUNCH_AGENT.parent.mkdir(parents=True, exist_ok=True)
     LAUNCH_AGENT.write_bytes(launch_agent_plist(bundle))
-    domain = f"gui/{os.getuid()}"
     _run(["launchctl", "bootout", f"{domain}/{LABEL}"], runner)
     return _run(["launchctl", "bootstrap", domain, str(LAUNCH_AGENT)], runner).returncode == 0
 
@@ -201,8 +208,8 @@ def ensure_installed(*, version: str, app_dir: Optional[Path] = None,
     One of: unsupported, opted_out, current, no_digest, download_failed,
     digest_mismatch, bad_archive, failed, installed.
 
-    `force` is someone asking for it by hand (`cu hud install`): it installs
-    even over a current stamp, and clears an earlier `cu hud remove`.
+    `force` is someone asking for it by hand (`tw hud install`): it installs
+    even over a current stamp, and clears an earlier `tw hud remove`.
 
     The paths default to None and are resolved HERE, not in the signature: a
     default bound at import time keeps pointing at the real ~/Applications
@@ -236,7 +243,7 @@ def ensure_installed(*, version: str, app_dir: Optional[Path] = None,
     if wanted is None:
         return "no_digest"
 
-    with tempfile.TemporaryDirectory(prefix="cu-hud-") as scratch_name:
+    with tempfile.TemporaryDirectory(prefix="tokenwell-hud-") as scratch_name:
         scratch = Path(scratch_name)
         archive = scratch / asset
         try:
@@ -324,6 +331,7 @@ def remove(*, bundle_dir: Optional[Path] = None, stamp_path: Optional[Path] = No
         pass
     if is_supported():
         try:
+            _run(["launchctl", "bootout", f"gui/{os.getuid()}/{LEGACY_LABEL}"], runner)
             _run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], runner)
         except (OSError, subprocess.SubprocessError):
             pass
@@ -333,7 +341,7 @@ def remove(*, bundle_dir: Optional[Path] = None, stamp_path: Optional[Path] = No
         except (OSError, subprocess.SubprocessError):
             pass
         shutil.rmtree(bundle, ignore_errors=True)
-    for path in (LAUNCH_AGENT, stamp_path):
+    for path in (LAUNCH_AGENT, LEGACY_LAUNCH_AGENT, stamp_path):
         try:
             path.unlink()
         except OSError:

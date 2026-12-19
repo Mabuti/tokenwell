@@ -426,7 +426,7 @@ def test_only_claude_profiles_is_a_400_and_never_an_upstream_attempt(pool_env, m
 
     _assert_refused_without_attempt(result, up)
     assert result.error == gateway_module.OPENAI_ERROR_NO_CODEX_PROFILE
-    assert "cu add-codex-account" in result.error_detail
+    assert "tw add-codex-account" in result.error_detail
 
 
 def test_empty_pool_is_the_same_400(pool_env, monkeypatch):

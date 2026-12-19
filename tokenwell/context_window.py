@@ -26,7 +26,7 @@ from typing import Optional
 #                 else host(ANTHROPIC_BASE_URL) == "api.anthropic.com"
 #
 # `Oe()` does NOT look at ANTHROPIC_BASE_URL — its "gateway" value means Claude
-# Code's own enterprise gateway auth, which we never set. So a `cu code` session
+# Code's own enterprise gateway auth, which we never set. So a `tw code` session
 # is classified firstParty and fails only on fs(), because our base URL is
 # 127.0.0.1. The 3p table is never reached, which is why even Sonnet 5 — the one
 # model with a native_1m_3p block — is budgeted at 200K through the pool.

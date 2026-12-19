@@ -136,7 +136,7 @@ def get_or_create(profile_id: str) -> str:
 def get_or_create_distribute() -> str:
     """A token meaning "distribute this session's branches across accounts"
     rather than "pin to one Profile". Reused across launches like the pinned
-    kind, so repeated `cu code --distribute` runs don't grow the file."""
+    kind, so repeated `tw code --distribute` runs don't grow the file."""
     return _get_or_create_entry({"mode": "distribute"},
                                 lambda e: e.get("mode") == "distribute" and not e.get("profile_id"))
 

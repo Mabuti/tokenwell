@@ -85,11 +85,11 @@ points at.
 
 **How the HUD reaches users.** Nothing asks them. `install.sh` installs it on a
 fresh Mac; an existing install gets it from the NEW code the first time it
-runs after an update (the daemon starts, or `cu code`), because the update
+runs after an update (the daemon starts, or `tw code`), because the update
 itself is applied by the old updater. The daemon retries a failed download on
 a slow backoff (10 min → 6 h), so a Mac that updated offline still gets it.
-`cu hud remove` is remembered: nothing automatic puts it back until
-`cu hud install`.
+`tw hud remove` is remembered: nothing automatic puts it back until
+`tw hud install`.
 
 ## Why the HUD is built by hand
 

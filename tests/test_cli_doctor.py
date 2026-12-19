@@ -90,10 +90,10 @@ def test_doctor_reports_available_languages(env, capsys):
     assert "current: en" in out
 
 
-# --- CLI launchers: another `cu` on PATH must not count as ours ------------
+# --- CLI launchers: another `tw` on PATH must not count as ours ------------
 #
-# The real installed shape: ~/.local/bin/{tokenwell,cu} are symlinks into
-# <install>/venv/bin/, and `cu` is also the name of a foreign system tool.
+# The real installed shape: ~/.local/bin/{tokenwell,tw} are symlinks into
+# <install>/venv/bin/, and `tw` is also the name of a foreign system tool.
 
 def _script(path, text="#!/bin/sh\nexit 0\n"):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -109,9 +109,9 @@ def launchers(env, monkeypatch, tmp_path):
     install = tmp_path / "install"
     venv_bin, bin_dir = install / "venv" / "bin", tmp_path / "home" / ".local" / "bin"
     foreign = tmp_path / "usr" / "bin"
-    for name in ("tokenwell", "cu"):
+    for name in ("tokenwell", "tw"):
         _script(venv_bin / name)
-    _script(foreign / "cu")
+    _script(foreign / "tw")
     bin_dir.mkdir(parents=True)
     monkeypatch.setattr(cli.updater, "INSTALL_ROOT", install)
     monkeypatch.setattr(cli.updater, "VENV_SCRIPTS", venv_bin)
@@ -140,49 +140,49 @@ def _doctor(capsys):
     return code, lines[0]
 
 
-OK_LINE = "CLI launchers: OK — tokenwell and cu both on PATH"
+OK_LINE = "CLI launchers: OK — tokenwell and tw both on PATH"
 
 
 def test_doctor_launchers_ok_when_both_are_our_symlinks(launchers, capsys):
-    launchers.link_ours("tokenwell", "cu")
+    launchers.link_ours("tokenwell", "tw")
     launchers.set_path(launchers.bin_dir)
     assert _doctor(capsys) == (0, OK_LINE)
 
 
 def test_doctor_foreign_cu_file_in_our_bin_dir_is_not_ours(launchers, capsys):
     launchers.link_ours("tokenwell")
-    _script(launchers.bin_dir / "cu", "#!/bin/sh\necho my-personal-cu\n")
+    _script(launchers.bin_dir / "tw", "#!/bin/sh\necho my-personal-tw\n")
     launchers.set_path(launchers.bin_dir)
     code, line = _doctor(capsys)
     assert code == 0  # a warning: the installer aborts on a failing doctor
-    assert line.startswith("CLI launchers: tokenwell OK — but `cu` runs ")
-    assert str(launchers.bin_dir / "cu") in line
+    assert line.startswith("CLI launchers: tokenwell OK — but `tw` runs ")
+    assert str(launchers.bin_dir / "tw") in line
     assert "left alone" in line and "tokenwell doctor" in line
 
 
 def test_doctor_cu_symlinked_to_a_foreign_tool_is_not_ours(launchers, capsys):
     launchers.link_ours("tokenwell")
-    (launchers.bin_dir / "cu").symlink_to(launchers.foreign / "cu")
+    (launchers.bin_dir / "tw").symlink_to(launchers.foreign / "tw")
     launchers.set_path(launchers.bin_dir)
     code, line = _doctor(capsys)
     assert code == 0
-    assert "`cu` runs " in line and "not ours" in line
+    assert "`tw` runs " in line and "not ours" in line
     assert "left alone" in line
-    assert "OK — tokenwell and cu" not in line
+    assert "OK — tokenwell and tw" not in line
 
 
 def test_doctor_foreign_dir_earlier_on_path_suggests_reordering(launchers, capsys):
-    launchers.link_ours("tokenwell", "cu")
+    launchers.link_ours("tokenwell", "tw")
     launchers.set_path(launchers.foreign, launchers.bin_dir)
     code, line = _doctor(capsys)
     assert code == 0
-    assert f"`cu` runs {launchers.foreign / 'cu'}, not ours" in line
+    assert f"`tw` runs {launchers.foreign / 'tw'}, not ours" in line
     assert f"put {launchers.bin_dir} before {launchers.foreign} on PATH" in line
     assert "left alone" not in line
 
 
 def test_doctor_no_cu_of_ours_anywhere_does_not_suggest_moving_a_directory(launchers, capsys):
-    (launchers.venv_bin / "cu").unlink()
+    (launchers.venv_bin / "tw").unlink()
     launchers.link_ours("tokenwell")
     launchers.set_path(launchers.bin_dir, launchers.foreign)
     code, line = _doctor(capsys)
@@ -195,7 +195,7 @@ def test_doctor_cu_elsewhere_symlinked_to_our_venv_cu_is_ours(launchers, capsys,
     launchers.link_ours("tokenwell")
     other = tmp_path / "other-bin"
     other.mkdir()
-    (other / "cu").symlink_to(launchers.venv_bin / "cu")
+    (other / "tw").symlink_to(launchers.venv_bin / "tw")
     launchers.set_path(launchers.bin_dir, other)
     assert _doctor(capsys) == (0, OK_LINE)
 
@@ -204,7 +204,7 @@ def test_doctor_cu_beside_tokenwell_is_ours_outside_the_install(launchers, capsy
     # e.g. a pip/dev venv, or Windows' WindowsApps: both launchers together.
     other = tmp_path / "other-venv" / "bin"
     _script(other / "tokenwell")
-    _script(other / "cu")
+    _script(other / "tw")
     launchers.set_path(other)
     assert _doctor(capsys) == (0, OK_LINE)
 
@@ -214,17 +214,17 @@ def test_doctor_keeps_the_missing_message_when_cu_is_absent(launchers, capsys):
     launchers.set_path(launchers.bin_dir)
     code, line = _doctor(capsys)
     assert code == 1
-    assert line == ("CLI launchers: tokenwell on PATH — cu missing "
+    assert line == ("CLI launchers: tokenwell on PATH — tw missing "
                     "(ensure ~/.local/bin is on your PATH)")
 
 
 def test_doctor_shadowed_cu_without_tokenwell_does_not_suggest_it(launchers, capsys):
-    launchers.set_path(launchers.foreign)  # only a foreign `cu`; none of ours
+    launchers.set_path(launchers.foreign)  # only a foreign `tw`; none of ours
     code = cli.doctor()
     lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("CLI launchers:")]
     assert code == 1
     assert lines == [
         "CLI launchers: none on PATH — tokenwell missing "
         "(ensure ~/.local/bin is on your PATH)",
-        f"CLI launchers: `cu` runs {launchers.foreign / 'cu'}, not ours",
+        f"CLI launchers: `tw` runs {launchers.foreign / 'tw'}, not ours",
     ]

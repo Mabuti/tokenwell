@@ -100,7 +100,7 @@ function Install-Tokenwell {
             if (-not (Test-Path -LiteralPath $legacyDb -PathType Leaf)) { $migrated = $true }
         }
         if ($migrated) {
-            Warn "Legacy data has been migrated; leaving the legacy service stopped. Start Tokenwell with: tokenwell start"
+            Warn "Legacy data has been migrated; leaving the legacy service stopped. Start Tokenwell with: tw start"
             $script:LegacyServiceStopped = $false
             return
         }
@@ -631,14 +631,14 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         try { Start-Process $dash } catch {}
     } else {
         Warn "The daemon didn't answer yet - give it a moment, then open: $dash"
-        Warn "or start it yourself with:  tokenwell start"
+        Warn "or start it yourself with:  tw start"
     }
 
     Say ""
     Say "Next steps:"
-    Say "  1. Add an account:            tokenwell add-account   (or use the dashboard)"
-    Say "  2. Run Claude Code through it: tokenwell code"
-    Say "  3. Run Codex through it:       tokenwell codex   (needs tokenwell add-codex-account)"
+    Say "  1. Add an account:            tw add-account   (or use the dashboard)"
+    Say "  2. Run Claude Code through it: tw code"
+    Say "  3. Run Codex through it:       tw codex   (needs tw add-codex-account)"
     Say ""
     Say "(If 'tokenwell' isn't recognized, open a NEW terminal first, or use"
     Say " 'py -m tokenwell' instead.)"

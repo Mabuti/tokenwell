@@ -67,7 +67,7 @@ def test_needs_install_covers_both_halves():
 def test_launch_agent_plist_runs_at_load_and_does_not_keep_alive(tmp_path):
     bundle = tmp_path / "HUD - Heads-Up Display.app"
     parsed = plistlib.loads(hud.launch_agent_plist(bundle))
-    assert parsed["Label"] == "ai.devdock.claude-unlimited.hud"
+    assert parsed["Label"] == "com.tokenwell.hud"
     assert parsed["RunAtLoad"] is True
     assert parsed["ProgramArguments"] == [str(bundle / "Contents" / "MacOS" / "HUD")]
     # A user who quits the HUD means it; launchd must not bring it back.
@@ -166,6 +166,8 @@ def test_install_downloads_verifies_registers_and_launches(tmp_path, darwin, sou
     runner = FakeRunner(hud.BUNDLE_NAME)
     applications = tmp_path / "Applications"
     stamp = tmp_path / "hud-version"
+    hud.LEGACY_LAUNCH_AGENT.parent.mkdir(parents=True, exist_ok=True)
+    hud.LEGACY_LAUNCH_AGENT.write_text("legacy", encoding="utf-8")
 
     result = hud.ensure_installed(version="1.2.8", app_dir=app, bundle_dir=applications,
                                   stamp_path=stamp, opener=make_opener(payload), runner=runner)
@@ -174,10 +176,12 @@ def test_install_downloads_verifies_registers_and_launches(tmp_path, darwin, sou
     assert (applications / hud.BUNDLE_NAME / "Contents" / "MacOS" / "HUD").is_file()
     assert stamp.read_text(encoding="utf-8") == "1.2.8"
     assert hud.LAUNCH_AGENT.is_file()
+    assert not hud.LEGACY_LAUNCH_AGENT.exists()
     # Quarantine is stripped before the bundle is moved into place, or an
     # ad-hoc-signed download refuses to launch at all.
     assert runner.ran("xattr")
     assert ["launchctl", "bootstrap", "gui/501", str(hud.LAUNCH_AGENT)] in runner.commands
+    assert ["launchctl", "bootout", f"gui/501/{hud.LEGACY_LABEL}"] in runner.commands
     # The agent has RunAtLoad, so a successful bootstrap has already started
     # the HUD. Opening it as well launched a second copy the first time this
     # ran live — two floating docks, both polling.
@@ -361,6 +365,7 @@ def test_the_real_hud_can_never_be_removed_by_a_test(tmp_path, monkeypatch):
     monkeypatch.setattr(hud, "BUNDLE_DIR", tmp_path / "Applications")
     monkeypatch.setattr(hud, "LEGACY_BUNDLE", tmp_path / "Applications" / "CapacityWidget.app")
     monkeypatch.setattr(hud, "LAUNCH_AGENT", tmp_path / "LaunchAgents" / f"{hud.LABEL}.plist")
+    monkeypatch.setattr(hud, "LEGACY_LAUNCH_AGENT", tmp_path / "LaunchAgents" / f"{hud.LEGACY_LABEL}.plist")
     monkeypatch.setattr(hud, "STAMP", tmp_path / "hud-version")
     removed = []
     monkeypatch.setattr(hud.shutil, "rmtree", lambda path, **kw: removed.append(Path(path)))

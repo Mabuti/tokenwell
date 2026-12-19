@@ -144,6 +144,7 @@ def isolated_app_dir(monkeypatch, tmp_path):
     monkeypatch.setattr(hud, "BUNDLE_DIR", tmp_path / "Applications")
     monkeypatch.setattr(hud, "LEGACY_BUNDLE", tmp_path / "Applications" / "CapacityWidget.app")
     monkeypatch.setattr(hud, "LAUNCH_AGENT", tmp_path / "LaunchAgents" / f"{hud.LABEL}.plist")
+    monkeypatch.setattr(hud, "LEGACY_LAUNCH_AGENT", tmp_path / "LaunchAgents" / f"{hud.LEGACY_LABEL}.plist")
     monkeypatch.setattr(hud, "STAMP", tmp_path / "hud-version")
     monkeypatch.setattr(hud, "OPT_OUT", tmp_path / "hud-removed")
     monkeypatch.setattr(hud, "APP_DIR", tmp_path)

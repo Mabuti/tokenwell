@@ -106,7 +106,7 @@ Profile and an import is blocked; neither overwrites.
 
 ## OpenAI-shaped ingress
 
-`cu codex` launches the real Codex CLI with its own model provider pointed at this daemon
+`tw codex` launches the real Codex CLI with its own model provider pointed at this daemon
 (`-c` overrides only, on the command line — never a write to `~/.codex/config.toml` or
 anywhere under `CODEX_HOME`), so a second, differently-shaped request arrives alongside the
 Anthropic-shaped one "How a request flows" describes above:
@@ -146,7 +146,7 @@ Anthropic-shaped one "How a request flows" describes above:
   whenever something better exists. It **moves** only when its Profile is EXHAUSTED,
   AUTH_INVALID, COOLDOWN, disabled, removed, or failed earlier in the same request. A request
   with no session header follows the ingress's single sticky pointer (next bullet). A pinned
-  session (`cu codex --account`) ignores the map entirely: it neither reads nor records it.
+  session (`tw codex --account`) ignores the map entirely: it neither reads nor records it.
 - **Move strip.** Encrypted reasoning (`reasoning` input items carrying `encrypted_content`)
   and `x-codex-turn-state` only work on the account that issued them. When a session is served
   by a different Profile than the one it is mapped to, both are removed **before the first

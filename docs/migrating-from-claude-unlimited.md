@@ -164,5 +164,5 @@ Windows the credential files are inside the backup, so no sign-in is needed.
 
 ## More detail
 
-The main README's [Upgrading from Claude Unlimited](../README.md#upgrading-from-claude-unlimited)
+The main README's [legacy install migration notes](../README.md#migrating-a-legacy-install)
 section covers the installer and directory rules in more depth.

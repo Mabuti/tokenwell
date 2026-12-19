@@ -137,7 +137,7 @@ cat > "$STAGE/Contents/Info.plist" <<PLIST
 <dict>
   <key>CFBundleName</key><string>HUD</string>
   <key>CFBundleDisplayName</key><string>HUD - Heads-Up Display</string>
-  <key>CFBundleIdentifier</key><string>ai.devdock.claude-unlimited.hud</string>
+  <key>CFBundleIdentifier</key><string>com.tokenwell.hud</string>
   <key>CFBundleExecutable</key><string>HUD</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>

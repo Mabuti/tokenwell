@@ -28,8 +28,8 @@ if [ -z "$LAUNCHER" ]; then
     "$HOME/.local/bin/claude-unlimited" \
     "$LEGACY_INSTALL_ROOT/venv/bin/claude-unlimited" \
     "$HOME/.local/bin/cu" \
-    "$(command -v claude-unlimited 2>/dev/null || true)" \
-    "$(command -v cu 2>/dev/null || true)"; do
+    "$(command -v tw 2>/dev/null || true)" \
+    "$(command -v tw 2>/dev/null || true)"; do
     if [ -n "$candidate" ] && [ -f "$candidate" ] && [ -x "$candidate" ]; then
       LAUNCHER="$candidate"
       break
@@ -82,10 +82,11 @@ case "$(uname -s)" in
     # The HUD is a separate app with its own login item. Left behind, it keeps
     # starting on every login and polling a daemon that is no longer there.
     HUD_PLIST="$HOME/Library/LaunchAgents/ai.devdock.claude-unlimited.hud.plist"
-    if [ -f "$HUD_PLIST" ]; then
-      launchctl bootout "gui/$(id -u)/ai.devdock.claude-unlimited.hud" 2>/dev/null || true
-      rm -f "$HUD_PLIST"
-    fi
+    launchctl bootout "gui/$(id -u)/ai.devdock.claude-unlimited.hud" 2>/dev/null || true
+    rm -f "$HUD_PLIST"
+    NEW_HUD_PLIST="$HOME/Library/LaunchAgents/com.tokenwell.hud.plist"
+    launchctl bootout "gui/$(id -u)/com.tokenwell.hud" 2>/dev/null || true
+    rm -f "$NEW_HUD_PLIST"
     pkill -f "HUD - Heads-Up Display.app/Contents/MacOS/" 2>/dev/null || true
     rm -rf "$HOME/Applications/HUD - Heads-Up Display.app" "$HOME/Applications/CapacityWidget.app"
     ;;

@@ -104,11 +104,11 @@ _KNOWN_DUPLICATE_COMMAND_ROW_NAME = "desktop"
 
 
 def _documented_command_rows(help_html):
-    """{command_name: element_id} for every `<code id="cmd-NAME">cu NAME</code>`
+    """{command_name: element_id} for every `<code id="cmd-NAME">tw NAME</code>`
     row in the Help view, excluding the one known cmd-desktop2 duplicate."""
     rows = {}
     for element_id, cmd_name in re.findall(
-        r'<code id="(cmd-[a-z0-9-]+)">cu ([a-z][a-z0-9-]*)</code>', help_html
+        r'<code id="(cmd-[a-z0-9-]+)">tw ([a-z][a-z0-9-]*)</code>', help_html
     ):
         if element_id == _KNOWN_DUPLICATE_COMMAND_ROW_ID:
             assert cmd_name == _KNOWN_DUPLICATE_COMMAND_ROW_NAME, (
@@ -118,7 +118,7 @@ def _documented_command_rows(help_html):
             continue
         expected_id = f"cmd-{cmd_name}"
         assert element_id == expected_id, (
-            f"command row id {element_id!r} does not match its own command text 'cu {cmd_name}' "
+            f"command row id {element_id!r} does not match its own command text 'tw {cmd_name}' "
             f"(expected id {expected_id!r}) -- fix the id, or if this is a deliberate second "
             f"mention, name it explicitly the way {_KNOWN_DUPLICATE_COMMAND_ROW_ID!r} is"
         )
@@ -169,7 +169,7 @@ def test_every_cli_subcommand_has_a_help_row():
     undocumented = registered - documented
     assert not undocumented, (
         f"cli.py registers {sorted(undocumented)} but the Help view has no "
-        f"`cu <name>` row for them -- add a command row under data-view-panel=\"help\""
+        f"`tw <name>` row for them -- add a command row under data-view-panel=\"help\""
     )
 
 

@@ -13,7 +13,7 @@ Tokenwell pools your Claude (Pro · Max), ChatGPT/Codex, and Anthropic API accou
 into one continuous supply for Claude Code. When an account runs dry, the next one takes
 over on the very next request — same session, same context, same terminal. You keep typing.
 
-Tokenwell is derived from [DevDock-AI/claude-unlimited](https://github.com/DevDock-AI/claude-unlimited) (MIT).
+Tokenwell is open source under the MIT license.
 
 <br>
 
@@ -107,11 +107,11 @@ Anthropic API keys, your own gateway — and treats them as one continuous suppl
 | <img src="docs/logos/claude.png" height="14" alt=""><img src="docs/logos/openai.png" height="14" alt=""> | **Mixed pools** — Claude subscriptions, ChatGPT/Codex, and API keys side by side, with a rotation pool for each tool. |
 | <img src="docs/logos/openai.png" height="14" alt=""> | **Claude Code, powered by GPT** — a Codex account is translated to and from the Anthropic API shape, with real token-level streaming. Claude Code can't tell. |
 | 🎚️ | **[Models parity](#which-gpt-model-runs-your-claude-model)** — you decide which GPT model and reasoning effort each Claude model maps to, and what it costs your Codex quota. |
-| 🧠 | **[The 1M context window, through the pool](#the-1m-context-window)** — Claude Code normally drops to 200K behind a proxy; `cu code` gets the million back, and a ChatGPT account in the pool is guarded turn by turn instead of costing you the window. |
-| ⚖️ | **[Balanced sessions](#balancing-sessions-and-subagents-across-accounts)** — `cu code --distribute` spreads the main agent and each subagent across accounts, each staying put so its prompt cache stays warm. |
+| 🧠 | **[The 1M context window, through the pool](#the-1m-context-window)** — Claude Code normally drops to 200K behind a proxy; `tw code` gets the million back, and a ChatGPT account in the pool is guarded turn by turn instead of costing you the window. |
+| ⚖️ | **[Balanced sessions](#balancing-sessions-and-subagents-across-accounts)** — `tw code --distribute` spreads the main agent and each subagent across accounts, each staying put so its prompt cache stays warm. |
 | ⏳ | **[Per-model limits](#when-fable-runs-out-but-the-account-hasnt)** — when a plan's Fable week runs out before the account does, the session can move on instead of failing every Fable request. |
 | 🖥️ | **[The Claude desktop app too](#using-the-claude-desktop-app)** — not just the terminal. One command points it at your pool, and `--revert` puts it back. |
-| <img src="docs/logos/openai.png" height="14" alt=""> | **[The Codex CLI too](#using-the-codex-cli)** — `cu codex` launches the real Codex CLI routed through your pool's Codex/ChatGPT accounts, never a Claude account. |
+| <img src="docs/logos/openai.png" height="14" alt=""> | **[The Codex CLI too](#using-the-codex-cli)** — `tw codex` launches the real Codex CLI routed through your pool's Codex/ChatGPT accounts, never a Claude account. |
 | 📊 | **A dashboard you'll actually open** — live usage meters, cost tracking, model split, per-project attribution, activity log, in a terminal-style look that fills any window size. |
 | 📈 | **[Stats](#the-dashboard)** — spend and tokens over time as line charts, broken down by model, project and account, plus what each request *asked for* versus what served it. |
 | 🌿 | **[ECO](#eco--efficient-context-optimization)** — shortens what tools printed before it is sent, so the same work costs fewer tokens. Off by default; only tool output is ever rewritten. |
@@ -260,9 +260,9 @@ Requires **Python 3.10+**, **git**, and the **`claude`** CLI on your `PATH`.
 
 </details>
 
-### Upgrading from Claude Unlimited
+### Migrating a legacy install
 
-Claude Unlimited is no longer maintained; Tokenwell is its continuation. Moving across is
+The legacy product is no longer maintained; Tokenwell is its continuation. Moving across is
 designed to keep your accounts signed in (on Windows, read the guide's note on credential
 storage first) — follow the step-by-step
 [migration guide](docs/migrating-from-claude-unlimited.md). The details behind it:
@@ -277,8 +277,8 @@ new daemon to start.
 On Windows, Tokenwell keeps the legacy `~/.claude-unlimited` directory in use in place; Windows
 does not migrate that directory. When both directories exist, the new one wins only when it
 contains `config.json` or a database. An empty `~/.tokenwell` is removed and the legacy directory
-continues in use; Tokenwell does not merge populated directories. `cu` and `claude-unlimited`
-continue to work. Installs made with `install.sh` need one reinstall from the
+continues in use; Tokenwell does not merge populated directories. Compatibility launchers remain
+available to existing scripts. Installs made with `install.sh` need one reinstall from the
 new URL. Editable installs on macOS and Linux should run `./install.sh` from a Tokenwell checkout
 rather than `pip install -e .` alone, so the old service is stopped and the backup is made. On
 Windows, use the `install.ps1` one-liner; it installs from GitHub, not from a local checkout.
@@ -474,7 +474,7 @@ not copy it to the Claude side or inject a Claude effort.
   clamping/suppression before profile overrides or backend retries.
 - **Only base rows supply `/model` picker labels.** Effort overrides route individual levels,
   not extra models. Claude Code can relabel its four standard tiers; extra Claude models
-  remain usable by id but may not appear in the picker. Restart `cu code` to refresh it.
+  remain usable by id but may not appear in the picker. Restart `tw code` to refresh it.
 - **Claude effort** controls Claude-served requests (`output_config.effort`); **Leave as
   requested** preserves Claude Code's choice. Unsupported models suppress injection and
   supported models clamp where needed. Codex follow sends the same level first; only a
@@ -504,7 +504,7 @@ one account’s model while letting its effort follow the list.
 > (`/model <id>` or `--model <id>`), but may not appear in the picker itself.
 
 The Opus, Sonnet and Fable slots in that picker default to their **1M-context** ids, so a
-`cu code` session opens with the wider window already selected — no separate flag or `/model`
+`tw code` session opens with the wider window already selected — no separate flag or `/model`
 switch needed. The standard 200k model is still one pick away: it's Claude Code's own entry,
 `/model claude-opus-5` (or `claude-sonnet-5` / `claude-fable-5-1`) instead of the default —
 the bare tier aliases (`/model opus`) resolve to the 1M slot. Haiku has no
@@ -512,7 +512,7 @@ the bare tier aliases (`/model opus`) resolve to the 1M slot. Haiku has no
 feature — when a Codex account actually serves a given request, it's the GPT model's own
 context window that applies instead, and a session that has grown past that window errors
 rather than compacting. If a session genuinely needs the full 1M window, pin it to a Claude
-profile (`cu code --profile <name>`) rather than leaving it on rotation.
+profile (`tw code --profile <name>`) rather than leaving it on rotation.
 
 ---
 
@@ -560,15 +560,14 @@ Starts the daemon if it isn't running and launches `claude` routed through your 
 more than one enabled account Claude Code can use, it offers a picker unless the Claude pool
 strategy is Rotate, which skips the picker and assigns new branches in pool order. Both launchers
 display pool members first, then enabled accounts of a supported kind outside that tool's pool;
-`cu code` counts those out-of-pool accounts when deciding whether to show its picker, while `cu codex`
+`tw code` counts those out-of-pool accounts when deciding whether to show its picker, while `tw codex`
 shows its picker only when more than one enabled Codex account is in its pool. If the live
 pool check says no account can serve, the launcher prints per-account reasons and exits 1. If the
 one-second live-status read fails, launch proceeds and the gateway applies pool rules. A `--profile`/`--account` pin and an `--accounts` list are checked before
 launch only for account existence, enabled state, and kind. Live usability and cooldown are
 handled after launch by the gateway. Both override forms can use accounts outside the pool.
 
-> **Tip:** `cu` and `claude-unlimited` already exist as aliases. The new command names are
-> `tokenwell` and `tw`; every command works under all four names (`tw code`, `cu status`, …).
+> **Tip:** Use `tw` for commands, or `tokenwell` when you prefer the full command name.
 
 ```bash
 tokenwell code --profile "Personal Max"   # pin this session to one account
@@ -654,7 +653,7 @@ switch decides.
 
 Whichever way it is set:
 
-- A **pinned session** (`cu code --profile`) and a standing **Take over** are honoured: you
+- A **pinned session** (`tw code --profile`) and a standing **Take over** are honoured: you
   named an account, so you get it, and the provider's own limit error with it. One line in
   Activity says why.
 - A **pinned branch** moves for good rather than being diverted once, so its prompt cache
@@ -685,7 +684,7 @@ For a Claude or Anthropic-API account that caution is unnecessary: the daemon re
 Anthropic with your own credential, so the full window really is there. Tokenwell says
 so on your behalf, and you get the million back:
 
-| Model | `cu code`, before | `cu code`, now |
+| Model | `tw code`, before | `tw code`, now |
 |---|---|---|
 | Opus 5 | 200,000 | **1,000,000** |
 | Sonnet 5 | 200,000 | **1,000,000** |
@@ -719,7 +718,7 @@ capacity and a 400K conversation arrives — the daemon answers exactly the "pro
 error Claude Code reacts to, and Claude Code compacts and carries on. The one visible sign of
 this in a mixed pool is a compaction that comes earlier than it would on Claude accounts alone.
 
-The rules the guard follows: an explicit choice — `cu code --profile <ChatGPT account>` or
+The rules the guard follows: an explicit choice — `tw code --profile <ChatGPT account>` or
 **Take over** — is honoured and never substituted, but an oversized turn gets that same
 "prompt is too long" instead of being sent to fail. A branch pinned to a ChatGPT account whose
 conversation outgrew it moves to a Claude account and stays there. A profile marked "Forced in
@@ -787,7 +786,7 @@ local model. Only one account can hold it at a time, and if that account is exha
 disabled, subagents fall back to available pool members rather than failing. The forced
 account works even when it is not in the Claude Code rotation pool.
 
-It also works **inside a pinned session**: `cu code --profile "Second account"` keeps the main
+It also works **inside a pinned session**: `tw code --profile "Second account"` keeps the main
 agent on that account, and its subagents go to the account marked Forced in subagents. There,
 both are held strictly — nothing is rerouted; if the subagents' account cannot serve, their
 requests fail instead of moving. A *disabled* holder counts as none: the subagents then
@@ -799,10 +798,10 @@ Which one wins, in order:
 
 | How | What happens |
 |---|---|
-| `cu code --profile <name>` | That terminal's main agent uses that account, never rotated. Its subagents do too — unless a profile is marked "Force in subagents", in which case they go there, just as strictly. |
-| `cu code --accounts <name1,name2>` | Restricts that launch to this ordered list; existence, enabled state, and kind are checked before launch, while live usability is handled after launch. |
+| `tw code --profile <name>` | That terminal's main agent uses that account, never rotated. Its subagents do too — unless a profile is marked "Force in subagents", in which case they go there, just as strictly. |
+| `tw code --accounts <name1,name2>` | Restricts that launch to this ordered list; existence, enabled state, and kind are checked before launch, while live usability is handled after launch. |
 | "Force in subagents" on a profile | Every subagent goes there; the main agent rotates normally (or stays pinned, with `--profile`). |
-| `cu code --distribute` | Enables Rotate for that Claude Code session. Each new branch, including subagents, takes the next available account in saved pool order, continuing after the last assignment and wrapping. Existing branches keep their account while it can serve. |
+| `tw code --distribute` | Enables Rotate for that Claude Code session. Each new branch, including subagents, takes the next available account in saved pool order, continuing after the last assignment and wrapping. Existing branches keep their account while it can serve. |
 | Settings → Routing → Rotation pools → Rotate | Applies ordered assignment to each new Claude Code branch (including subagents) or Codex CLI session for the selected tool. |
 | *nothing set (default)* | Normal routing follows the tool's pool strategy: Fill first stays on the first available account; Rotate assigns each new Claude Code branch (including subagents) or Codex CLI session to the next available account in pool order. |
 
@@ -871,7 +870,7 @@ never by a Claude account.
 - At least one enabled Codex/ChatGPT account — add one with
   [`tokenwell add-codex-account`](#add-a-chatgpt--codex-subscription), or enable one
   in the dashboard.
-- The Codex CLI (`codex`) itself installed and on `PATH`. Without it, `cu codex` stops before
+- The Codex CLI (`codex`) itself installed and on `PATH`. Without it, `tw codex` stops before
   starting anything: *"Codex CLI (`codex`) not found on PATH. Install it first:
   https://github.com/openai/codex"*.
 
@@ -885,18 +884,18 @@ then enabled Codex accounts outside that pool; `--account <name-or-id>` skips th
 
 **`--port`, `--account`, `--accounts`, and `-h`/`--help` are cu's own, and only right after `codex`.** They're
 read only in the run of tokens immediately following `codex`, before any other argument — so
-`cu codex -h` or `cu codex --help` shows cu's own help for the `codex` command, not the real
-Codex CLI's; use `cu codex -- --help` to reach Codex's own `--help` instead. From the first
+`tw codex -h` or `tw codex --help` shows cu's own help for the `codex` command, not the real
+Codex CLI's; use `tw codex -- --help` to reach Codex's own `--help` instead. From the first
 other argument on, everything is handed to the real `codex` verbatim and in order — including
 Codex's own `-p`/`--profile`, and a `--port` or `--account` meant for Codex itself
-(`cu codex exec --port 9` hands `--port 9` to `codex`, not to `cu`). A `--` right after cu's
+(`tw codex exec --port 9` hands `--port 9` to `codex`, not to `cu`). A `--` right after cu's
 own options is dropped rather than passed through.
 
-`--no-launcher-args` is for scripted, locked-down callers. On either `cu code` or `cu codex`, it launches only the configured executable and drops the extra arguments configured under **Settings → Launch commands**; your arguments remain, and `cu codex` keeps its pool-routing overrides.
+`--no-launcher-args` is for scripted, locked-down callers. On either `tw code` or `tw codex`, it launches only the configured executable and drops the extra arguments configured under **Settings → Launch commands**; your arguments remain, and `tw codex` keeps its pool-routing overrides.
 
-**Routing, not reconfiguration.** `cu codex` points Codex at the pool with `-c
+**Routing, not reconfiguration.** `tw codex` points Codex at the pool with `-c
 model_providers.*` overrides on the command line only — it never writes to
-`~/.codex/config.toml` or anywhere under `CODEX_HOME`. cu writes nothing to Codex's own
+`~/.codex/config.toml` or anywhere under `CODEX_HOME`. tw writes nothing to Codex's own
 configuration; the overrides last only for that one `codex` process.
 
 **Account choice.** Each Codex session stays on the account that served it until that account
@@ -1126,9 +1125,9 @@ the five-minute **Agents: N** count.
 </p>
 
 ```bash
-cu hud status     # is it installed, does it start at login, which version
-cu hud install    # fetch and install it again, e.g. after deleting it
-cu hud remove     # take it away (app and login item) and keep it away until `cu hud install`
+tw hud status     # is it installed, does it start at login, which version
+tw hud install    # fetch and install it again, e.g. after deleting it
+tw hud remove     # take it away (app and login item) and keep it away until `tw hud install`
 ```
 
 The download is verified against a checksum shipped in the source tree before anything is
@@ -1260,7 +1259,7 @@ thresholds, rotation pools, budget caps, export/import, launch commands, the lis
 in the dashboard.** The same list
 is in the dashboard under **Help**.
 
-Every command below also works under the short alias **`cu`** — e.g. `cu code`, `cu status`.
+Every command below also works under the short alias **`cu`** — e.g. `tw code`, `tw status`.
 
 <details open>
 <summary><b>Getting started</b></summary>
@@ -1286,7 +1285,7 @@ Every command below also works under the short alias **`cu`** — e.g. `cu code`
 | `tokenwell code [--profile <name> | --accounts <name1,name2>]` | **The one you'll use.** Launches `claude` through the Claude Code rotation pool. A pin or list is checked for existence, enabled state, and kind; live usability and cooldown are handled after launch by the gateway. The picker is skipped when the Claude pool strategy is Rotate. Without a pin or `--accounts`, a live check that finds no usable pool account exits 1 before launch; if the one-second live-status read fails, launch proceeds and the gateway applies pool rules. |
 | `tokenwell code --profile <name>` | Pin the session to one account instead of rotating; pool usability checks are skipped for pinned launches. |
 | `tokenwell code --distribute` | Enables Rotate for this Claude Code session: each new branch, including subagents, takes the next available account in saved pool order, wrapping after the last assignment. Existing branches keep their account while it can serve. |
-| `tokenwell codex [--port <n>] [--account <name> | --accounts <name1,name2>] [--] [codex args…]` | Launches the real **Codex CLI**, routed through your pool's enabled Codex/ChatGPT accounts — needs at least one (add-codex-account). Routes with `-c` overrides on the command line only; it never edits `~/.codex/config.toml`. A Codex session never moves the Claude Code rotation, and each Codex session stays on the account that served it until that account runs out, needs re-authentication or is cooling down. With more than one enabled Codex account in the Codex CLI pool, prompts you to pick one; the menu lists pool members first, then enabled Codex accounts outside the pool. Outside-pool accounts appear in the menu but do not count toward showing it. `--account <name>` pins one account; `--accounts <name1,name2>` restricts the launch to an ordered comma-separated list. Pins and lists are checked only for account existence, enabled state, and kind; live usability and cooldown are handled after launch by the gateway. Without a pin or `--accounts`, a live check that finds no usable pool account exits 1 before launch and prints enabled accounts and why they cannot serve; if the one-second live-status read fails, launch proceeds and the gateway applies pool rules. `--port`, `--account`, `--accounts` and `-h`/`--help` are read only right after `codex`, before any other argument (use `cu codex -- --help` for Codex's own help): from the first other argument on, everything goes to `codex` verbatim and in order — including Codex's own `-p`/`--profile`, and a `--port` or `--account` meant for Codex (`cu codex exec --port 9` hands `--port 9` to Codex) — and a `--` right after these options is dropped. |
+| `tokenwell codex [--port <n>] [--account <name> | --accounts <name1,name2>] [--] [codex args…]` | Launches the real **Codex CLI**, routed through your pool's enabled Codex/ChatGPT accounts — needs at least one (add-codex-account). Routes with `-c` overrides on the command line only; it never edits `~/.codex/config.toml`. A Codex session never moves the Claude Code rotation, and each Codex session stays on the account that served it until that account runs out, needs re-authentication or is cooling down. With more than one enabled Codex account in the Codex CLI pool, prompts you to pick one; the menu lists pool members first, then enabled Codex accounts outside the pool. Outside-pool accounts appear in the menu but do not count toward showing it. `--account <name>` pins one account; `--accounts <name1,name2>` restricts the launch to an ordered comma-separated list. Pins and lists are checked only for account existence, enabled state, and kind; live usability and cooldown are handled after launch by the gateway. Without a pin or `--accounts`, a live check that finds no usable pool account exits 1 before launch and prints enabled accounts and why they cannot serve; if the one-second live-status read fails, launch proceeds and the gateway applies pool rules. `--port`, `--account`, `--accounts` and `-h`/`--help` are read only right after `codex`, before any other argument (use `tw codex -- --help` for Codex's own help): from the first other argument on, everything goes to `codex` verbatim and in order — including Codex's own `-p`/`--profile`, and a `--port` or `--account` meant for Codex (`tw codex exec --port 9` hands `--port 9` to Codex) — and a `--` right after these options is dropped. |
 | `tokenwell desktop` | Route the Claude **desktop app** through your pool, then launch it. `--revert` undoes it. |
 | `tokenwell status` | Reports whether the service manager says the daemon is running and whether it answers the local `/health` probe, including its version and pid when available. |
 | `tokenwell start` | Run the daemon in this terminal (Ctrl-C to stop). `--port` overrides for this run only; otherwise `TOKENWELL_PORT` if set, then the port saved in Settings. |
@@ -1461,30 +1460,30 @@ your user session, run `tokenwell restart` after fixing it.
 </details>
 
 <details>
-<summary><b><code>cu codex</code> says "Codex CLI (`codex`) not found on PATH"</b></summary>
+<summary><b><code>tw codex</code> says "Codex CLI (`codex`) not found on PATH"</b></summary>
 <br>
 
-The Codex CLI itself isn't installed, or isn't on `PATH` — `cu codex` checks for it before
+The Codex CLI itself isn't installed, or isn't on `PATH` — `tw codex` checks for it before
 starting anything, so nothing is launched. Install it from
 [github.com/openai/codex](https://github.com/openai/codex) and try again.
 </details>
 
 <details>
-<summary><b><code>cu codex</code> says "No account in the Codex CLI rotation pool can serve"</b></summary>
+<summary><b><code>tw codex</code> says "No account in the Codex CLI rotation pool can serve"</b></summary>
 <br>
 
-`cu codex` only routes through codex-kind Profiles — an Anthropic/Claude account can never
+`tw codex` only routes through codex-kind Profiles — an Anthropic/Claude account can never
 serve it, enabled or not. Add a Codex/ChatGPT account with `tokenwell add-codex-account`,
 or add an existing enabled account to Settings → Routing → Rotation pools → Codex CLI. A new account joins the Codex CLI pool only;
 it does not serve Claude Code unless you add it to that pool.
 </details>
 
 <details>
-<summary><b><code>cu codex --account &lt;name&gt;</code> doesn't match anything</b></summary>
+<summary><b><code>tw codex --account &lt;name&gt;</code> doesn't match anything</b></summary>
 <br>
 
-If it matches an *enabled* Claude account, `cu codex` says *"'&lt;account&gt;' is not a Codex
-account — `cu codex` only routes through codex-kind Profiles."*, naming the matched account.
+If it matches an *enabled* Claude account, `tw codex` says *"'&lt;account&gt;' is not a Codex
+account — `tw codex` only routes through codex-kind Profiles."*, naming the matched account.
 Otherwise — no match, or a match that's disabled — it says *"No enabled Codex account matches
 --account '&lt;what you typed&gt;'."* and,
 when you do have other enabled Codex accounts, lists them. Either way, rerun with the exact
@@ -1519,7 +1518,7 @@ The Python from python.org ships on macOS with no CA certificates until you run 
 *Install Certificates.command*, so every HTTPS call fails verification. Current versions
 notice the empty store and use the operating system's CA bundle instead, so in the default
 setup the release after 1.3.1.2 and everything later need nothing from you. Check with
-`cu doctor`: its **TLS certificates** line reads *OK* and says which store it uses, or
+`tw doctor`: its **TLS certificates** line reads *OK* and says which store it uses, or
 *MISSING* if none was found. If it shows *MISSING* and names `SSL_CERT_FILE` or
 `SSL_CERT_DIR`, that variable is set and isn't overridden: point it at a valid CA bundle
 file (or certificate directory), or unset it.
@@ -1535,7 +1534,7 @@ version that does — the update check is one of the calls that fails. Either:
   ```
 
 - **Or fix Python's store**: run *Install Certificates.command* from the Python folder in
-  `/Applications`, then `cu restart` — a running service keeps the broken trust until it
+  `/Applications`, then `tw restart` — a running service keeps the broken trust until it
   restarts — and update as usual.
 </details>
 
@@ -1546,9 +1545,9 @@ version that does — the update check is one of the calls that fails. Either:
 | What | Where |
 |---|---|
 | Credentials | macOS Keychain / Linux Secret Service / Windows DPAPI — never plaintext on disk |
-| Account configuration | `~/.tokenwell/config.json` (on Windows, an upgrade from Claude Unlimited keeps using `~/.claude-unlimited/config.json`) |
-| Usage history, activity log, project attribution | `~/.tokenwell/tokenwell.db` — one local SQLite file, kept in full (older `*.jsonl` logs are imported once on first start and renamed `*.imported`); after a Windows upgrade from Claude Unlimited, the database stays at `~/.claude-unlimited/claude_unlimited.db` |
-| Logs | `~/.tokenwell/logs/` (on Windows after an upgrade from Claude Unlimited, `~/.claude-unlimited/logs/`) |
+| Account configuration | `~/.tokenwell/config.json` (on Windows, a legacy install keeps using `~/.claude-unlimited/config.json`) |
+| Usage history, activity log, project attribution | `~/.tokenwell/tokenwell.db` — one local SQLite file, kept in full (older `*.jsonl` logs are imported once on first start and renamed `*.imported`); on Windows, the legacy database stays at `~/.claude-unlimited/claude_unlimited.db` |
+| Logs | `~/.tokenwell/logs/` (on Windows, legacy install logs remain in `~/.claude-unlimited/logs/`) |
 | Your Claude Code setup | `~/.claude` — untouched |
 
 ## Security

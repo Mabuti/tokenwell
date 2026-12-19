@@ -95,7 +95,7 @@ class UsageCapture:
     def wrap(self, chunks: Iterator[bytes], content_type: Optional[str]) -> Iterator[bytes]:
         # The ChatGPT Codex backend streams its SSE with NO Content-Type
         # header at all (measured live, 2026-09-25), which used to send every
-        # real `cu codex` response down the JSON path and record no usage.
+        # real `tw codex` response down the JSON path and record no usage.
         # With no declared type, decide from the first non-empty chunk: an SSE
         # body opens with a field ("event:", "data:", "id:", "retry:") or a
         # ":" comment line, a JSON body never does.

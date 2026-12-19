@@ -3903,7 +3903,7 @@ async function refreshCodexCreditsVisibility() {
 }
 
 // What a session launched right now would actually get, and why. The decision
-// is made inside `cu code` in another process; the daemon runs the same pure
+// is made inside `tw code` in another process; the daemon runs the same pure
 // function over the same pool so this can be answered without launching.
 
 // Three cases: no per-model list, one shared budget, or distinct budgets; keep

@@ -400,7 +400,7 @@ OPENAI_ERROR_METHOD_NOT_ALLOWED = "openai_method_not_allowed"
 
 _MESSAGE_NO_CODEX_PROFILE = (
     "No enabled Codex/ChatGPT account is available in Tokenwell. "
-    "Enable one in the dashboard or add one with `cu add-codex-account`.")
+    "Enable one in the dashboard or add one with `tw add-codex-account`.")
 
 # Upstream response headers relayed to the Codex CLI: an ALLOWLIST. The CLI
 # reads its rate limits and turn state from x-codex-*, and honours
@@ -4381,7 +4381,7 @@ class Gateway:
             # provider's own limit error on Fable, and one Activity line so it
             # is not a mystery why a pinned session started failing.
             self._note_fable_limit_served_anyway(pool, forced_profile_id, now,
-                                                 "pinned session (cu code --profile) — served anyway, not rotated")
+                                                 "pinned session (tw code --profile) — served anyway, not rotated")
         return RoutingDecision(profile_id=forced_profile_id, reason="forced")
 
     def _note_assumed_windows(self, pool: Pool, guard: "RequestGuard") -> None:
@@ -4453,7 +4453,7 @@ class Gateway:
             self._capacity_noted_at = {k: v for k, v in self._capacity_noted_at.items() if v > cutoff}
             self._capacity_noted_at[key] = _pin_clock()
             names = ", ".join(self._profile_name(pool, pid) for pid in considered) or "no account"
-            how = ("pinned session (cu code --profile) — not rotated" if forced_profile_id is not None
+            how = ("pinned session (tw code --profile) — not rotated" if forced_profile_id is not None
                    else "Take over — not rotated" if self._manual_profile_id is not None
                    else "no eligible account can hold it")
             activity.record("rotation", f"Conversation exceeds {names}'s window — asked Claude Code to compact",

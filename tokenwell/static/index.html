@@ -1821,7 +1821,7 @@
         <div class="field-row">
           <div class="field-text">
             <div class="field-title" data-i18n="settings.routing.fable_all_label">Switch every profile when its Fable limit is spent</div>
-            <div class="field-sub" data-i18n="settings.routing.fable_all_sub">Overrides each profile's own "Leave this profile when its Fable limit is spent" switch: while this is on, any account whose Fable weekly limit is spent hands its whole session — every model — to another account. Off by default, and then each profile decides for itself. Never overrides cu code --profile or Take over.</div>
+            <div class="field-sub" data-i18n="settings.routing.fable_all_sub">Overrides each profile's own "Leave this profile when its Fable limit is spent" switch: while this is on, any account whose Fable weekly limit is spent hands its whole session — every model — to another account. Off by default, and then each profile decides for itself. Never overrides tw code --profile or Take over.</div>
           </div>
           <div class="toggle off" id="fableLimitAllToggle" data-field="fable_limit_all_profiles"><div class="toggle-knob"></div></div>
         </div>
@@ -1849,7 +1849,7 @@
       <div class="section-body">
         <div class="field-row">
           <div class="field-text">
-            <div class="field-title" data-i18n="settings.context1m.mode">Context window for cu code</div>
+            <div class="field-title" data-i18n="settings.context1m.mode">Context window for tw code</div>
             <div class="field-sub" data-i18n="settings.context1m.mode_desc">Force 1M (the default) asks for the full 1M window on every session. Auto asks for it only when a Claude account can take the session, guarding a ChatGPT/Codex account turn by turn. Claude Code on its own would stay at 200K.</div>
           </div>
           <div class="seg-row" id="context1mRow">
@@ -1945,7 +1945,7 @@
           </table></div>
         </details>
         <div class="field-sub" data-i18n="settings.parity.cost_note">Higher tiers and higher effort cost more of a Codex plan's quota.</div>
-        <div class="field-sub" data-i18n="settings.parity.picker_note">Only base (Any) rows supply Claude Code’s /model picker labels. The picker can relabel at most the four standard tiers (Fable, Opus, Sonnet, Haiku); extra Claude models are served and usable by id, but may not appear there. Effort overrides are per-level routing, not extra models. Restart your <code>cu code</code> session to refresh the picker.</div>
+        <div class="field-sub" data-i18n="settings.parity.picker_note">Only base (Any) rows supply Claude Code’s /model picker labels. The picker can relabel at most the four standard tiers (Fable, Opus, Sonnet, Haiku); extra Claude models are served and usable by id, but may not appear there. Effort overrides are per-level routing, not extra models. Restart your <code>tw code</code> session to refresh the picker.</div>
         <div class="field-row">
           <div class="field-text"></div>
           <div class="btn primary" id="paritySaveBtn" data-i18n="settings.parity.save">Save</div>
@@ -2159,7 +2159,7 @@
         </div>
         <div class="field-row">
           <div class="field-text"><div class="field-title" data-i18n="settings.storage.own_config">Tokenwell config</div></div>
-          <code class="mono" style="font-size:var(--fs-body);color:var(--text-dim);">~/.tokenwell, or ~/.claude-unlimited until migrated</code>
+          <code class="mono" style="font-size:var(--fs-body);color:var(--text-dim);">~/.tokenwell, or ~/.tw until migrated</code>
         </div>
         <div class="field-row">
           <div class="field-text"><div class="field-title" data-i18n="settings.storage.secrets">Secrets</div></div>
@@ -2274,7 +2274,7 @@
     <div class="topbar">
       <div>
         <div class="page-title" data-i18n="nav.help">Help</div>
-        <div class="page-sub" data-i18n="help.subtitle">Every command cu supports, run from a terminal (tokenwell works too)</div>
+        <div class="page-sub" data-i18n="help.subtitle">Every Tokenwell command, run from a terminal</div>
       </div>
     </div>
 
@@ -2285,18 +2285,18 @@
       <div class="section-body">
         <div class="cmd-row">
           <div class="code-row">
-            <code id="cmd-doctor">cu doctor</code>
+            <code id="cmd-doctor">tw doctor</code>
             <div class="copy-btn" data-copy-target="cmd-doctor">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
               <span data-i18n="settings.network.copy">Copy</span>
             </div>
           </div>
-          <div class="field-sub" data-i18n="help.cmd.doctor">Checks your install, credential store, and configuration — run this first, and any time something seems off. It also repairs the cu shortcut if an update left it missing. Use --port to check a daemon on a different port.</div>
+          <div class="field-sub" data-i18n="help.cmd.doctor">Checks your install, credential store, and configuration — run this first, and any time something seems off. It also repairs the tw shortcut if an update left it missing. Use --port to check a daemon on a different port.</div>
         </div>
         <div class="divider"></div>
         <div class="cmd-row">
           <div class="code-row">
-            <code id="cmd-add-account">cu add-account</code>
+            <code id="cmd-add-account">tw add-account</code>
             <span class="cmd-optional">(alias: ac)</span>
             <div class="copy-btn" data-copy-target="cmd-add-account">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
@@ -2308,7 +2308,7 @@
         <div class="divider"></div>
         <div class="cmd-row">
           <div class="code-row">
-            <code id="cmd-add-codex-account">cu add-codex-account</code>
+            <code id="cmd-add-codex-account">tw add-codex-account</code>
             <span class="cmd-optional">(alias: aca)</span>
             <div class="copy-btn" data-copy-target="cmd-add-codex-account">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
@@ -2320,7 +2320,7 @@
         <div class="divider"></div>
         <div class="cmd-row">
           <div class="code-row">
-            <code id="cmd-reauth">cu reauth</code>
+            <code id="cmd-reauth">tw reauth</code>
             <div class="copy-btn" data-copy-target="cmd-reauth">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
               <span data-i18n="settings.network.copy">Copy</span>
@@ -2331,7 +2331,7 @@
         <div class="divider"></div>
         <div class="cmd-row">
           <div class="code-row">
-            <code id="cmd-start">cu start</code>
+            <code id="cmd-start">tw start</code>
             <span class="cmd-optional">[--port PORT]</span>
             <div class="copy-btn" data-copy-target="cmd-start">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
@@ -2350,7 +2350,7 @@
       <div class="section-body">
         <div class="cmd-row">
           <div class="code-row">
-            <code id="cmd-code">cu code</code>
+            <code id="cmd-code">tw code</code>
             <span class="cmd-optional">[--profile &lt;name&gt; | --accounts &lt;names&gt; | --distribute] [-- claude args]</span>
             <div class="copy-btn" data-copy-target="cmd-code">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
@@ -2362,7 +2362,7 @@
         <div class="divider"></div>
         <div class="cmd-row">
           <div class="code-row">
-            <code id="cmd-codex">cu codex</code>
+            <code id="cmd-codex">tw codex</code>
             <span class="cmd-optional">[--account &lt;name&gt; | --accounts &lt;names&gt;] [-- codex args]</span>
             <div class="copy-btn" data-copy-target="cmd-codex">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
@@ -2374,7 +2374,7 @@
         <div class="divider"></div>
         <div class="cmd-row">
           <div class="code-row">
-            <code id="cmd-desktop">cu desktop</code>
+            <code id="cmd-desktop">tw desktop</code>
             <div class="copy-btn" data-copy-target="cmd-desktop">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
               <span data-i18n="settings.network.copy">Copy</span>
@@ -2385,7 +2385,7 @@
         <div class="divider"></div>
         <div class="cmd-row">
           <div class="code-row">
-            <code id="cmd-status">cu status</code>
+            <code id="cmd-status">tw status</code>
             <div class="copy-btn" data-copy-target="cmd-status">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
               <span data-i18n="settings.network.copy">Copy</span>
@@ -2408,7 +2408,7 @@
             <th data-i18n="help.routing.col_what">What happens</th>
           </tr></thead>
           <tr>
-            <td class="mono">cu code --profile &lt;name&gt;</td>
+            <td class="mono">tw code --profile &lt;name&gt;</td>
             <td data-i18n="help.routing.r_profile">The main agent uses this account. Subagents use the enabled Force in subagents account when set; otherwise they use this pinned account. A forced account that cannot serve makes the subagent request fail without rerouting.</td>
           </tr>
           <tr>
@@ -2416,11 +2416,11 @@
             <td data-i18n="help.routing.r_forced">Outside a --profile session, this account is tried for every subagent whether or not it belongs to the Claude Code pool; if it cannot serve, routing can use another pool account. In a --profile session, this enabled account takes precedence for subagents; if it cannot serve, the request fails without rerouting. If no enabled forced account is set, subagents use the pinned account.</td>
           </tr>
           <tr>
-            <td class="mono">cu code --accounts &lt;names&gt; / cu codex --accounts &lt;names&gt;</td>
+            <td class="mono">tw code --accounts &lt;names&gt; / tw codex --accounts &lt;names&gt;</td>
             <td data-i18n="help.routing.r_accounts">`--accounts` restricts one launch to this ordered list; pool membership is not required. Routing follows the tool strategy within the list and never uses accounts outside it.</td>
           </tr>
           <tr>
-            <td class="mono">cu code --distribute</td>
+            <td class="mono">tw code --distribute</td>
             <td data-i18n="help.routing.r_distribute">`tokenwell code --distribute` uses Rotate for new Claude Code branches in saved pool order; each subagent advances the same cursor. Existing branches keep their account while it can serve.</td>
           </tr>
           <tr>
@@ -2432,7 +2432,7 @@
             <td data-i18n="help.routing.r_default">Normal routing follows the tool’s pool strategy: Fill first stays on the first available account until it is used up; Rotate assigns each new Claude Code branch (including subagents) or Codex CLI session to the next available account in pool order.</td>
           </tr>
         </table>
-        <div class="field-sub" data-i18n="help.routing.context1m_note">Context size: several Claude models hold a million tokens, but Claude Code drops to 200K whenever it is pointed at anything other than Anthropic's own address — including this daemon. For a Claude or Anthropic-API account that caution is unnecessary, so cu code asks for the full window back. On ChatGPT-subscription profiles, ordinary GPT/Codex models are about 272K; only a user-selected 500K GPT-6.1 Sol choice on a ChatGPT-subscription profile budgets past that. API-key profiles use each model's published API window; the per-profile guard line shows the actual budget. An API-key profile for this model uses an assumed 272K window, yielding about 226K estimated input tokens after the guard reserve. Choose either variant in a profile's Model override widget or in a Settings → Models parity Codex cell; neither variant is used unless you choose it there. The daemon sizes every turn before routing it; when no account can hold it, Claude Code is asked to compact. Settings → 1M context window.</div>
+        <div class="field-sub" data-i18n="help.routing.context1m_note">Context size: several Claude models hold a million tokens, but Claude Code drops to 200K whenever it is pointed at anything other than Anthropic's own address — including this daemon. For a Claude or Anthropic-API account that caution is unnecessary, so tw code asks for the full window back. On ChatGPT-subscription profiles, ordinary GPT/Codex models are about 272K; only a user-selected 500K GPT-6.1 Sol choice on a ChatGPT-subscription profile budgets past that. API-key profiles use each model's published API window; the per-profile guard line shows the actual budget. An API-key profile for this model uses an assumed 272K window, yielding about 226K estimated input tokens after the guard reserve. Choose either variant in a profile's Model override widget or in a Settings → Models parity Codex cell; neither variant is used unless you choose it there. The daemon sizes every turn before routing it; when no account can hold it, Claude Code is asked to compact. Settings → 1M context window.</div>
         <div class="field-sub" data-i18n="help.routing.model_limit_note">A plan can limit one model on its own weekly clock — you can run out of Fable while the account's own windows still look healthy. Each profile has a switch, "Leave this profile when its Fable limit is spent", off by default. With it on, the moment that account's Fable weekly limit is spent the whole session moves to another account — every model, not just Fable requests — and rotation skips the account until the limit resets or a fresh usage read shows room; it is never marked exhausted. With it off, the account keeps serving and only Fable requests get the provider's limit error. Settings → Session routing → "Switch every profile when its Fable limit is spent" turns it on for every profile at once. ChatGPT accounts are covered through the model mapping: OpenAI only reports whether a model is usable, so a ChatGPT account counts as spent when the GPT model Fable maps to is unavailable. A --profile pin and Take over are honoured regardless, with one Activity line saying the limit is spent; a pinned branch moves for good once another account can take it, and if no account can, the session stays put and you get the provider's own error. A ChatGPT account that has bought credits can be set to keep serving past that spent point instead of rotating away — Settings → ChatGPT credits, off by default since it then bills per request.</div>
         <div class="field-sub" data-i18n="help.routing.return_note">After a switch Claude Code stays on the new account for as long as it works, even once the first-choice account refills. Settings → Routing → "Go back for Claude Code when your first-choice account is free" returns Claude Code to pool routing after ten idle minutes. Take over remains active until replaced by another Take over or its account stops being usable.</div>
         <div class="field-sub" data-i18n="help.routing.parity_note">Settings → Models parity maps each Claude model to a Codex model and effort. Any is the base row; add effort overrides for specific requested levels. Follow Claude Code uses the requested level, or the curated default when no effort is sent. Leave as requested keeps Claude-side effort unchanged. Matching uses exact id, then base id, then family; an unmatched model uses a fixed curated fallback and appears on the grid only after you add a row. Effective mapping includes Claude effort clamping or suppression. Per-profile Codex overrides take precedence. Deleting a base row also removes its effort overrides. Only base (Any) rows supply /model picker labels; extra Claude models remain usable by id but may not appear in the picker. First launch without a config and confirmed Reset write Follow rows for the four native tiers, even if the catalogue omits a tier. Legacy absent or empty tables retain concrete curated efforts. Import never seeds Follow defaults: missing, null, {}, or [] parity on a new machine writes concrete curated rows, including profiles-only imports; on an existing config, a missing key or skipped settings preserves the table, while explicit null, {}, or [] writes concrete curated rows. Imported explicit rows keep their configured efforts. The editor allows at most 64 rows.</div>
@@ -2480,7 +2480,7 @@
       <div class="section-body">
         <div class="cmd-row">
           <div class="code-row">
-            <code id="cmd-install">cu install</code>
+            <code id="cmd-install">tw install</code>
             <span class="cmd-optional">[--port PORT]</span>
             <div class="copy-btn" data-copy-target="cmd-install">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
@@ -2492,7 +2492,7 @@
         <div class="divider"></div>
         <div class="cmd-row">
           <div class="code-row">
-            <code id="cmd-uninstall">cu uninstall</code>
+            <code id="cmd-uninstall">tw uninstall</code>
             <div class="copy-btn" data-copy-target="cmd-uninstall">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
               <span data-i18n="settings.network.copy">Copy</span>
@@ -2503,7 +2503,7 @@
         <div class="divider"></div>
         <div class="cmd-row">
           <div class="code-row">
-            <code id="cmd-service-start">cu service-start</code>
+            <code id="cmd-service-start">tw service-start</code>
             <div class="copy-btn" data-copy-target="cmd-service-start">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
               <span data-i18n="settings.network.copy">Copy</span>
@@ -2514,7 +2514,7 @@
         <div class="divider"></div>
         <div class="cmd-row">
           <div class="code-row">
-            <code id="cmd-service-stop">cu service-stop</code>
+            <code id="cmd-service-stop">tw service-stop</code>
             <div class="copy-btn" data-copy-target="cmd-service-stop">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
               <span data-i18n="settings.network.copy">Copy</span>
@@ -2525,7 +2525,7 @@
 
         <div class="cmd-row" id="helpHudRow">
           <div class="code-row">
-            <code id="cmd-hud">cu hud</code>
+            <code id="cmd-hud">tw hud</code>
             <span class="cmd-optional">install | status | remove</span>
             <div class="copy-btn" data-copy-target="cmd-hud">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
@@ -2537,7 +2537,7 @@
 
         <div class="cmd-row">
           <div class="code-row">
-            <code id="cmd-restart">cu restart</code>
+            <code id="cmd-restart">tw restart</code>
             <div class="copy-btn" data-copy-target="cmd-restart">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
               <span data-i18n="settings.network.copy">Copy</span>
@@ -2548,7 +2548,7 @@
 
         <div class="cmd-row">
           <div class="code-row">
-            <code id="cmd-purge">cu purge</code>
+            <code id="cmd-purge">tw purge</code>
             <span class="cmd-optional">[--yes]</span>
             <div class="copy-btn" data-copy-target="cmd-purge">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
@@ -2571,7 +2571,7 @@
         <div class="field-label" data-i18n="help.desktop.auto_title">Automatic (recommended)</div>
         <div class="cmd-row">
           <div class="code-row">
-            <code id="cmd-desktop2">cu desktop</code>
+            <code id="cmd-desktop2">tw desktop</code>
             <div class="copy-btn" data-copy-target="cmd-desktop2">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
               <span data-i18n="settings.network.copy">Copy</span>
@@ -2605,7 +2605,7 @@
         <div class="divider"></div>
         <div class="field-sub" data-i18n="help.desktop.note_signin"><b>Note:</b> third-party mode runs from a separate app profile with its own session, so you may be asked to sign in again. Your normal Claude setup is not affected.</div>
         <div class="field-sub" data-i18n="help.desktop.note_profile">Note: enable at least one account and add it to the Claude Code rotation pool first, or the app’s “Test connection” fails with “No account in the Claude Code rotation pool can serve right now”.</div>
-        <div class="field-sub" data-i18n="help.desktop.note_revert">To undo everything and put the app back as it was, run <span class="mono">cu desktop --revert</span>.</div>
+        <div class="field-sub" data-i18n="help.desktop.note_revert">To undo everything and put the app back as it was, run <span class="mono">tw desktop --revert</span>.</div>
       </div>
     </div>
 
@@ -2655,14 +2655,14 @@
         <div class="section-sub" data-i18n="help.widget.sub">macOS only, English only</div>
       </div>
       <div class="section-body">
-        <div class="field-sub" data-i18n="help.widget.body">A floating dock showing every account as a circle with two usage rings: the 5-hour window outside, the weekly one inside (blue, red from 90%). The number under it names its window (5h or w); an account that needs re-authentication says Reauth in red. The logo takes the account's colour from the Profiles page. An API-key account shows its estimated total cost instead, with its token cap as the ring when it has one. On macOS it installs with Tokenwell and starts with you — there is nothing to build. It also adds a menu bar item showing the first account within its 15-minute recent-use grace, or the rotation pointer when none is recent; the detail card shows the five-minute "N active (open or last 5 min)" line for agents and sessions routed through branch pinning (Claude Code agents, or apps sending a session id), and Codex CLI sessions are not counted. Drag it anywhere — near a screen edge it pulls onto the edge and docks there when you let go, turning to run along it — and hover a profile for its details. Right-click (or Control-click) a profile to take it over, to enable or disable it, or to choose whether its percentage shows the 5-hour or the weekly window — remembered per profile. The cog sets size, orientation, background and transparency. If you close it, reopen it with the button directly above the language selector, or with `cu hud install`; `cu hud remove` takes it away for good. It only ever talks to 127.0.0.1, and the only two things it changes are Take over and enabling or disabling a profile: the same actions as the Dashboard's, sent with the daemon's per-run security token.</div>
+        <div class="field-sub" data-i18n="help.widget.body">A floating dock showing every account as a circle with two usage rings: the 5-hour window outside, the weekly one inside (blue, red from 90%). The number under it names its window (5h or w); an account that needs re-authentication says Reauth in red. The logo takes the account's colour from the Profiles page. An API-key account shows its estimated total cost instead, with its token cap as the ring when it has one. On macOS it installs with Tokenwell and starts with you — there is nothing to build. It also adds a menu bar item showing the first account within its 15-minute recent-use grace, or the rotation pointer when none is recent; the detail card shows the five-minute "N active (open or last 5 min)" line for agents and sessions routed through branch pinning (Claude Code agents, or apps sending a session id), and Codex CLI sessions are not counted. Drag it anywhere — near a screen edge it pulls onto the edge and docks there when you let go, turning to run along it — and hover a profile for its details. Right-click (or Control-click) a profile to take it over, to enable or disable it, or to choose whether its percentage shows the 5-hour or the weekly window — remembered per profile. The cog sets size, orientation, background and transparency. If you close it, reopen it with the button directly above the language selector, or with `tw hud install`; `tw hud remove` takes it away for good. It only ever talks to 127.0.0.1, and the only two things it changes are Take over and enabling or disabling a profile: the same actions as the Dashboard's, sent with the daemon's per-run security token.</div>
       </div>
     </div>
 
     <div class="section">
       <div class="section-head"><div class="section-title">About Tokenwell</div></div>
       <div class="section-body">
-        <div class="field-sub">Tokenwell is derived from <a href="https://github.com/DevDock-AI/claude-unlimited" target="_blank" rel="noopener noreferrer">DevDock-AI/claude-unlimited</a> (MIT).</div>
+        <div class="field-sub">Tokenwell is open source under the MIT license.</div>
       </div>
     </div>
 
@@ -2690,7 +2690,7 @@
           <div class="type-card sel" data-type-card="oauth">
             <div class="type-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></svg></div>
             <div class="type-name" data-i18n="modal.add_profile.kind_oauth">Claude subscription</div>
-            <div class="type-desc" data-i18n="modal.add_profile.type_oauth_desc">Use Import below, or cu add-account from the terminal</div>
+            <div class="type-desc" data-i18n="modal.add_profile.type_oauth_desc">Use Import below, or tw add-account from the terminal</div>
           </div>
           <div class="type-card" data-type-card="import">
             <div class="type-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
@@ -2734,7 +2734,7 @@
           <div class="field-label" data-i18n="modal.add_profile.oauth_pane_label">Add a Claude subscription account</div>
           <div class="cmd-row">
             <div class="code-row">
-              <code id="cmd-add-account-modal">cu add-account</code>
+              <code id="cmd-add-account-modal">tw add-account</code>
               <span class="cmd-optional">(alias: ac)</span>
               <div class="copy-btn" data-copy-target="cmd-add-account-modal">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
@@ -2751,7 +2751,7 @@
           <div class="field-label" data-i18n="modal.add_profile.codex_pane_label">Add a ChatGPT subscription account</div>
           <div class="cmd-row">
             <div class="code-row">
-              <code id="cmd-add-codex-account-modal">cu add-codex-account</code>
+              <code id="cmd-add-codex-account-modal">tw add-codex-account</code>
               <span class="cmd-optional">(alias: aca)</span>
               <div class="copy-btn" data-copy-target="cmd-add-codex-account-modal">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
@@ -3250,7 +3250,7 @@
 
 </div>
 <footer class="attribution">
-  <span>Tokenwell is derived from <a href="https://github.com/DevDock-AI/claude-unlimited" target="_blank" rel="noopener noreferrer">DevDock-AI/claude-unlimited</a> (MIT).</span>
+  <span>Tokenwell is open source under the MIT license.</span>
   <a class="floating-repo" id="floatingRepoLink" href="https://github.com/Mabuti/tokenwell" target="_blank" rel="noopener noreferrer" data-i18n-title="rail.repo" title="View the source on GitHub">
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.79 23.4c.6.11.82-.26.82-.58v-2.2c-3.34.73-4.04-1.42-4.04-1.42-.55-1.4-1.34-1.77-1.34-1.77-1.1-.75.08-.73.08-.73 1.21.09 1.85 1.25 1.85 1.25 1.08 1.85 2.83 1.31 3.52 1 .11-.79.42-1.32.76-1.62-2.67-.3-5.47-1.34-5.47-5.96 0-1.32.47-2.39 1.24-3.23-.12-.31-.54-1.55.12-3.22 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6.01 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.67.24 2.91.12 3.22.77.84 1.24 1.91 1.24 3.23 0 4.63-2.8 5.65-5.48 5.95.43.37.81 1.1.81 2.22v3.29c0 .32.22.7.83.58A12 12 0 0 0 12 .5Z"/></svg>
   </a>

@@ -54,9 +54,9 @@ Funding = "https://ko-fi.com/devdock"
 [project.scripts]
 tokenwell = "tokenwell.cli:main"
 tw = "tokenwell.cli:main"
-# Short alias, same entrypoint: `cu code`, `cu status`, `cu doctor`, …
+# Short alias, same entrypoint: `tw code`, `tw status`, `tw doctor`, …
 # Console scripts are generated at install time, so an existing install
-# only gains `cu` after a reinstall.
+# legacy launchers are installed with the package for compatibility.
 cu = "tokenwell.cli:main"
 claude-unlimited = "tokenwell.cli:main"
 

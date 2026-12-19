@@ -165,7 +165,7 @@ def _banner() -> None:
 class _LauncherStatus(NamedTuple):
     found: list[str]          # launcher names that resolve to ours
     missing: list[str]        # names not on PATH at all
-    shadowed_by: str | None   # path of a foreign `cu` that wins on PATH
+    shadowed_by: str | None   # path of a foreign `tw` that wins on PATH
     hint: str                 # what to do about it
 
     @property
@@ -180,36 +180,36 @@ def _real(path: str) -> str:
 def _cli_launcher_status() -> _LauncherStatus:
     """Which of our launchers a shell would actually run.
 
-    `cu` is also a real system tool (the old serial "call UNIX" client), and a
-    foreign `cu` can sit in our own bin directory (the updater never replaces
+    `tw` is also a real system tool (the old serial "call UNIX" client), and a
+    foreign `tw` can sit in our own bin directory (the updater never replaces
     one), so neither its name nor its directory proves it is ours. It counts
-    only when, with symlinks resolved, it is our virtualenv's `cu` or sits
+    only when, with symlinks resolved, it is our virtualenv's `tw` or sits
     beside our `tokenwell` (Windows' `cu.cmd`, pip and dev installs).
     Directories are compared, not filenames, so Windows resolves the same way."""
     main = shutil.which("tokenwell")
     main_dir = _real(os.path.dirname(os.path.realpath(main))) if main else None
-    venv_cu = _real(str(updater.VENV_SCRIPTS / "cu"))
+    venv_tw = _real(str(updater.VENV_SCRIPTS / "tw"))
 
-    def is_ours(cu: str) -> bool:
-        resolved = os.path.realpath(cu)
-        return (_real(resolved) == venv_cu
+    def is_ours(tw: str) -> bool:
+        resolved = os.path.realpath(tw)
+        return (_real(resolved) == venv_tw
                 or (main_dir is not None and _real(os.path.dirname(resolved)) == main_dir))
 
     found = ["tokenwell"] if main else []
     missing = [] if main else ["tokenwell"]
-    cu = shutil.which("cu")
-    if not cu:
-        missing.append("cu")
+    tw = shutil.which("tw")
+    if not tw:
+        missing.append("tw")
         return _LauncherStatus(found, missing, None, "")
-    if is_ours(cu):
-        return _LauncherStatus(found + ["cu"], missing, None, "")
+    if is_ours(tw):
+        return _LauncherStatus(found + ["tw"], missing, None, "")
 
     if not main:
         # The missing line already says what to do; `tokenwell` isn't there to suggest.
-        return _LauncherStatus(found, missing, cu, "")
-    winner_dir = os.path.dirname(cu)
+        return _LauncherStatus(found, missing, tw, "")
+    winner_dir = os.path.dirname(tw)
     ours_later = next((os.path.dirname(c) for d in os.environ.get("PATH", "").split(os.pathsep)
-                       if d and (c := shutil.which("cu", path=d)) and is_ours(c)), None)
+                       if d and (c := shutil.which("tw", path=d)) and is_ours(c)), None)
     our_dirs = [str(updater.BIN_DIR), os.path.dirname(main)]
     if ours_later:
         hint = f"put {ours_later} before {winner_dir} on PATH, or use `tokenwell`"
@@ -219,7 +219,7 @@ def _cli_launcher_status() -> _LauncherStatus:
                 "`tokenwell doctor` to recreate ours")
     else:
         hint = "use `tokenwell`"
-    return _LauncherStatus(found, missing, cu, hint)
+    return _LauncherStatus(found, missing, tw, hint)
 
 
 def doctor(port: Optional[int] = None, *, quiet: bool = False) -> int:
@@ -291,10 +291,10 @@ def doctor(port: Optional[int] = None, *, quiet: bool = False) -> int:
         # A warning, not a failure: the full name still works, and the
         # installer aborts on a failing doctor.
         lead = "tokenwell OK — but " if not launchers.missing else ""
-        print(f"CLI launchers: {lead}`cu` runs {launchers.shadowed_by}, not ours"
+        print(f"CLI launchers: {lead}`tw` runs {launchers.shadowed_by}, not ours"
               + (f" — {launchers.hint}" if launchers.hint else ""))
     elif not launchers.missing:
-        print("CLI launchers: OK — tokenwell and cu both on PATH")
+        print("CLI launchers: OK — tokenwell and tw both on PATH")
 
     health = _health_payload(LOOPBACK_HOST, port)
     daemon_store = health.get("credential_store") if health else None
@@ -308,7 +308,7 @@ def doctor(port: Optional[int] = None, *, quiet: bool = False) -> int:
         installed = (hud_installer.BUNDLE_DIR / hud_installer.BUNDLE_NAME).is_dir()
         if not installed:
             installed = hud_installer.ensure_installed(version=__version__) == "installed"
-        print(f"HUD - Heads-Up Display: {'OK — installed in ~/Applications' if installed else 'not installed (run `cu hud install`)'}")
+        print(f"HUD - Heads-Up Display: {'OK — installed in ~/Applications' if installed else 'not installed (run `tw hud install`)'}")
 
     if sys.platform == "darwin":
         notif_ok = shutil.which("osascript") is not None
@@ -2049,12 +2049,12 @@ def _codex_provider_overrides(port: int) -> list[str]:
 
 def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
           no_launcher_args: bool = False, accounts_arg: Optional[str] = None) -> int:
-    """`tokenwell codex` / `cu codex`: starts the daemon if needed,
+    """`tokenwell codex` / `tw codex`: starts the daemon if needed,
     then launches the real Codex CLI with its model provider pointed at this
     daemon, so Codex sessions are served by the pool's codex-kind
     (ChatGPT/Codex) accounts.
 
-    `profile_arg` is the value of `cu codex --account` (a pool Profile's name
+    `profile_arg` is the value of `tw codex --account` (a pool Profile's name
     or id). Codex's own `-p/--profile` is never consumed here; it arrives in
     `codex_args` like any other codex flag. `no_launcher_args` drops the
     configured extra launcher arguments while keeping the provider overrides
@@ -2114,7 +2114,7 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
         if forced_profile is None:
             non_codex_match = _match_profile(enabled_profiles, profile_arg)
             if non_codex_match is not None and non_codex_match.kind != "codex":
-                print(f"{non_codex_match.name!r} is not a Codex account — `cu codex` only "
+                print(f"{non_codex_match.name!r} is not a Codex account — `tw codex` only "
                       "routes through codex-kind Profiles.", file=sys.stderr)
             else:
                 print(f"No enabled Codex account matches --account {profile_arg!r}.", file=sys.stderr)
@@ -2394,7 +2394,7 @@ def hud(action: str) -> int:
     """Install, inspect or remove the macOS HUD by hand.
 
     Everything here happens on its own anyway — on install, on update, and on
-    the first `cu code` after either. This exists for the person who removed it
+    the first `tw code` after either. This exists for the person who removed it
     and wants it back, or who wants it gone without purging the whole tool."""
     _banner()
     if not hud_installer.is_supported():
@@ -2405,7 +2405,7 @@ def hud(action: str) -> int:
     if action == "remove":
         hud_installer.remove()
         print(f"Removed {bundle} and its login item. It stays removed — "
-              "`cu hud install` brings it back.")
+              "`tw hud install` brings it back.")
         return 0
 
     if action == "status":
@@ -3020,7 +3020,7 @@ def _resolve_port_or_exit(explicit) -> int:
         raise SystemExit(2)
 
 
-# cu's own options for `cu codex`. They are read ONLY in the leading run of
+# cu's own options for `tw codex`. They are read ONLY in the leading run of
 # tokens right after `codex` (see _split_codex_passthrough).
 _CODEX_OWN_VALUE_OPTIONS = ("--port", "--account", "--accounts")
 _CODEX_OWN_FLAGS = ("-h", "--help", "--no-launcher-args")
@@ -3028,13 +3028,13 @@ _CODEX_OWN_FLAGS = ("-h", "--help", "--no-launcher-args")
 
 def _split_codex_passthrough(argv: list) -> tuple:
     """(what argparse should see, what goes to codex verbatim) for
-    `cu codex ...`.
+    `tw codex ...`.
 
     cu's own options (`--port N`, `--port=N`, `--account X`, `--account=X`,
     `--no-launcher-args`, `-h`/`--help`) are recognised only in the leading run of tokens right
     after `codex`. The first token that is not one of them ends that run; a
     `--` at that point is dropped, and everything from there on goes to codex
-    verbatim and in order — so `cu codex exec --port 9 --account x` hands
+    verbatim and in order — so `tw codex exec --port 9 --account x` hands
     `--port 9 --account x` to codex instead of letting argparse take them.
     Any other command is returned whole, for argparse as before."""
     if not argv or argv[0] != "codex":
@@ -3065,8 +3065,7 @@ def main(argv=None) -> int:
     tls_trust.ensure_ca_bundle()
     parser = argparse.ArgumentParser(
         prog="tokenwell", add_help=True,
-        epilog="Also available as `cu` — every command works under both names "
-               "(e.g. `cu code`, `cu status`, `cu doctor`).")
+        epilog="Short command: `tw` (e.g. `tw code`, `tw status`, `tw doctor`).")
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--quiet", action="store_true", help="suppress the interactive launch mark")
     sub = parser.add_subparsers(dest="cmd")
@@ -3145,7 +3144,7 @@ def main(argv=None) -> int:
                          help="launch only the configured executable, dropping its extra launcher arguments")
     # Unlike code_p above, argparse never sees codex's own arguments: main()
     # splits them off first (_split_codex_passthrough), so a codex flag that
-    # shares a name with one of ours (`cu codex exec --port 9`) is codex's.
+    # shares a name with one of ours (`tw codex exec --port 9`) is codex's.
 
     install_p = sub.add_parser("install", help="register the daemon to start automatically on login")
     install_p.add_argument("--port", type=int, default=None)
