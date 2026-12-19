@@ -229,7 +229,7 @@ def _cli_launcher_status() -> _LauncherStatus:
         if ours_later:
             hint = f"put {ours_later} before {winner_dir} on PATH, or run `{launcher_path}`"
         elif any(_real(winner_dir) == _real(d) for d in our_dirs):
-            hint = (f"that file in {winner_dir} was left alone — use "
+            hint = (f"that file in {winner_dir} was left alone — "
                 f"run `{launcher_path}`, or remove or rename it and run "
                 f"`{launcher_path} doctor` to recreate ours")
         else:

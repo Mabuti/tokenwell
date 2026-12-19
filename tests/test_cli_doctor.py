@@ -158,7 +158,9 @@ def test_doctor_foreign_tw_file_in_our_bin_dir_is_not_ours(launchers, capsys):
     assert code == 0  # a warning: the installer aborts on a failing doctor
     assert line.startswith("CLI launchers: tokenwell OK — but `tw` runs ")
     assert str(launchers.bin_dir / "tw") in line
-    assert "left alone" in line and "tokenwell doctor" in line
+    assert (f"that file in {launchers.bin_dir} was left alone — run "
+            f"`{launchers.bin_dir / 'tokenwell'}`, or remove or rename it and run "
+            f"`{launchers.bin_dir / 'tokenwell'} doctor` to recreate ours") in line
 
 
 def test_doctor_foreign_cu_file_in_our_bin_dir_is_not_ours(launchers, capsys):
