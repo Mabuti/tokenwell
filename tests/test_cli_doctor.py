@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 
 import pytest
@@ -228,3 +229,18 @@ def test_doctor_shadowed_tw_without_tokenwell_does_not_suggest_it(launchers, cap
         "(ensure ~/.local/bin is on your PATH)",
         f"CLI launchers: `tw` runs {launchers.foreign / 'tw'}, not ours",
     ]
+
+
+def test_doctor_reports_foreign_cu_earlier_on_path(launchers, capsys):
+    _script(launchers.venv_bin / "cu")
+    launchers.link_ours("tokenwell", "tw", "cu")
+    _script(launchers.foreign / "cu")
+    launchers.set_path(launchers.foreign, launchers.bin_dir)
+    code = cli.doctor()
+    lines = [ln for ln in capsys.readouterr().out.splitlines()
+             if ln.startswith("CLI launchers:")]
+    cu_line = next(line for line in lines if "compatibility alias" in line)
+    assert code == 0
+    assert f"program named cu at {launchers.foreign / 'cu'}" in cu_line
+    assert "put ~/.local/bin earlier on PATH" in cu_line
+    assert not re.search(r"(?:use|run|launch) `?cu\b", cu_line, re.I)

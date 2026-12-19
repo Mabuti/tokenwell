@@ -74,6 +74,37 @@ def test_installer_restores_previous_venv_when_rebuild_validation_fails(tmp_path
     assert not (install_root / "venv.previous").exists()
 
 
+def test_installer_keeps_new_venv_when_doctor_fails(tmp_path):
+    install_root = tmp_path / "install"
+    (install_root / "venv").mkdir(parents=True)
+    (install_root / "venv/new-venv-marker").write_text("new", encoding="utf-8")
+    backup = install_root / "venv.previous"
+    backup.mkdir()
+    (backup / "old-venv-marker").write_text("old", encoding="utf-8")
+    cli = tmp_path / "tokenwell"
+    cli.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    cli.chmod(0o755)
+    harness = (
+        'source "$INSTALL_SCRIPT"\n'
+        'INSTALL_ROOT="$TEST_INSTALL_ROOT"\n'
+        'VENV_BACKUP="$INSTALL_ROOT/venv.previous"\n'
+        'BIN_DIR="$TEST_BIN_DIR"\n'
+        'CLI="$TEST_CLI"\n'
+        'trap on_exit EXIT\n'
+        'check_install_doctor\n'
+    )
+    result = subprocess.run(
+        ["bash", "-c", harness], cwd=ROOT,
+        env={**os.environ, "INSTALL_SCRIPT": str(ROOT / "install.sh"),
+             "TEST_INSTALL_ROOT": str(install_root), "TEST_BIN_DIR": str(tmp_path),
+             "TEST_CLI": str(cli)},
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 1
+    assert (install_root / "venv/new-venv-marker").read_text() == "new"
+    assert not backup.exists()
+
+
 @pytest.mark.parametrize(("python_body", "expected_status", "backup_remains"), [
     ("#!/bin/sh\nexit 1\n", 1, True),
     ("#!/bin/sh\nprintf '%s\\n' 4317\n", 0, False),

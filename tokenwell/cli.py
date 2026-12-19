@@ -165,12 +165,11 @@ def _banner() -> None:
 class _LauncherStatus(NamedTuple):
     found: list[str]          # launcher names that resolve to ours
     missing: list[str]        # names not on PATH at all
-    shadowed_by: str | None   # path of a foreign `tw` that wins on PATH
-    hint: str                 # what to do about it
+    shadowed: list[tuple[str, str, str]]  # name, foreign path, fix
 
     @property
     def ok(self) -> bool:
-        return not self.missing and not self.shadowed_by
+        return not self.missing and not self.shadowed
 
 
 def _real(path: str) -> str:
@@ -180,11 +179,10 @@ def _real(path: str) -> str:
 def _cli_launcher_status() -> _LauncherStatus:
     """Which of our launchers a shell would actually run.
 
-    `tw` may resolve to an unrelated executable earlier on PATH, and a foreign
-    `tw` can sit in our own bin directory (the updater never replaces one),
-    so neither its name nor its directory proves it is ours. It counts
-    only when, with symlinks resolved, it is our virtualenv's `tw` or sits
-    beside our `tokenwell` (Windows' `cu.cmd`, pip and dev installs).
+    `tw` or `cu` may resolve to an unrelated executable earlier on PATH, and
+    a foreign launcher can sit in our own bin directory (the updater never
+    replaces one), so neither its name nor its directory proves it is ours.
+    It counts only when it is in our virtualenv or beside our `tokenwell`.
     Directories are compared, not filenames, so Windows resolves the same way."""
     main = shutil.which("tokenwell")
     main_dir = _real(os.path.dirname(os.path.realpath(main))) if main else None
@@ -200,26 +198,37 @@ def _cli_launcher_status() -> _LauncherStatus:
     tw = shutil.which("tw")
     if not tw:
         missing.append("tw")
-        return _LauncherStatus(found, missing, None, "")
-    if is_ours(tw):
-        return _LauncherStatus(found + ["tw"], missing, None, "")
-
-    if not main:
-        # The missing line already explains that Tokenwell itself is absent.
-        return _LauncherStatus(found, missing, tw, "")
-    winner_dir = os.path.dirname(tw)
-    ours_later = next((os.path.dirname(c) for d in os.environ.get("PATH", "").split(os.pathsep)
-                       if d and (c := shutil.which("tw", path=d)) and is_ours(c)), None)
-    our_dirs = [str(updater.BIN_DIR), os.path.dirname(main)]
-    if ours_later:
-        hint = f"put {ours_later} before {winner_dir} on PATH, or use `tokenwell`"
-    elif any(_real(winner_dir) == _real(d) for d in our_dirs):
-        hint = (f"that file in {winner_dir} was left alone — use "
-                "`tokenwell`, or remove or rename it and run "
-                "`tokenwell doctor` to recreate ours")
-    else:
-        hint = "use `tokenwell`"
-    return _LauncherStatus(found, missing, tw, hint)
+    shadowed = []
+    for name in ("tw", "cu"):
+        launcher = shutil.which(name)
+        if not launcher:
+            continue
+        if is_ours(launcher):
+            if name not in found:
+                found.append(name)
+            continue
+        if name == "cu":
+            shadowed.append((name, launcher,
+                             "an unrelated program named cu is earlier on PATH than "
+                             "Tokenwell's compatibility alias; put ~/.local/bin earlier on PATH"))
+            continue
+        if not main:
+            shadowed.append((name, launcher, ""))
+            continue
+        winner_dir = os.path.dirname(launcher)
+        ours_later = next((os.path.dirname(c) for d in os.environ.get("PATH", "").split(os.pathsep)
+                           if d and (c := shutil.which(name, path=d)) and is_ours(c)), None)
+        our_dirs = [str(updater.BIN_DIR), os.path.dirname(main)]
+        if ours_later:
+            hint = f"put {ours_later} before {winner_dir} on PATH, or use `tokenwell`"
+        elif any(_real(winner_dir) == _real(d) for d in our_dirs):
+            hint = (f"that file in {winner_dir} was left alone — use "
+                    "`tokenwell`, or remove or rename it and run "
+                    "`tokenwell doctor` to recreate ours")
+        else:
+            hint = "use `tokenwell`"
+        shadowed.append((name, launcher, hint))
+    return _LauncherStatus(found, missing, shadowed)
 
 
 def doctor(port: Optional[int] = None, *, quiet: bool = False) -> int:
@@ -287,12 +296,17 @@ def doctor(port: Optional[int] = None, *, quiet: bool = False) -> int:
         print(f"CLI launchers: {', '.join(launchers.found) or 'none'} on PATH — "
               f"{', '.join(launchers.missing)} missing (ensure ~/.local/bin is on your PATH)")
         ok = False
-    if launchers.shadowed_by:
+    if launchers.shadowed:
         # A warning, not a failure: the full name still works, and the
         # installer aborts on a failing doctor.
-        lead = "tokenwell OK — but " if not launchers.missing else ""
-        print(f"CLI launchers: {lead}`tw` runs {launchers.shadowed_by}, not ours"
-              + (f" — {launchers.hint}" if launchers.hint else ""))
+        for name, path, hint in launchers.shadowed:
+            lead = "tokenwell OK — but " if not launchers.missing and name == "tw" else ""
+            if name == "cu":
+                print(f"CLI launchers: unrelated program named cu at {path} is earlier on PATH "
+                      "than Tokenwell's compatibility alias — put ~/.local/bin earlier on PATH")
+            else:
+                print(f"CLI launchers: {lead}`tw` runs {path}, not ours"
+                      + (f" — {hint}" if hint else ""))
     elif not launchers.missing:
         print("CLI launchers: OK — tokenwell and tw both on PATH")
 

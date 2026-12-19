@@ -148,6 +148,18 @@ resolve_install_port() {
   rm -rf "$VENV_BACKUP"
 }
 
+check_install_doctor() {
+  if ! PATH="$BIN_DIR:$PATH" "$CLI" doctor; then
+    # The new environment passed its import check; a doctor warning is not a
+    # reason to roll back an otherwise completed installation.
+    rm -rf "$VENV_BACKUP"
+    echo
+    echo "Install finished, but the check above found something. Fix it, then run:"
+    echo "  tw doctor"
+    exit 1
+  fi
+}
+
 main() {
 local script_dir=""
 if [ -n "$INSTALL_SCRIPT_PATH" ]; then
@@ -260,12 +272,7 @@ echo
 # on it yet — the NOTE above already told the reader to add it. Put it first for
 # this one command so the check judges the install rather than this shell, and
 # the steps below (service, HUD, dashboard) still run.
-if ! PATH="$BIN_DIR:$PATH" "$CLI" doctor; then
-  echo
-  echo "Install finished, but the check above found something. Fix it, then run:"
-  echo "  tw doctor"
-  exit 1
-fi
+check_install_doctor
 
 # The dashboard is where accounts are actually added, so it is worth being one
 # click away rather than a command the reader has to find. Started detached:
