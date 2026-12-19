@@ -3,7 +3,10 @@ published, so the order of these steps is not a style choice: publishing
 before the HUD is attached ships a release that can never get one."""
 
 from pathlib import Path
+import os
 import re
+import subprocess
+import shutil
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -161,6 +164,8 @@ def test_the_uninstaller_finds_the_launcher_without_relying_on_path():
     on_path = script.index("command -v tokenwell")
     assert venv < local_bin < on_path
     assert '[ -f "$candidate" ] && [ -x "$candidate" ]' in script
+    assert 'command -v cu' in script and 'command -v claude-unlimited' in script
+    assert 'is_tokenwell_launcher "$candidate"' in script
 
 
 def test_the_uninstaller_falls_back_only_when_the_launcher_cannot_run():
@@ -172,3 +177,48 @@ def test_the_uninstaller_falls_back_only_when_the_launcher_cannot_run():
     assert "126|127)" in script
     assert '*) exit "$purge_status" ;;' in script
     assert script.index("126|127)") < script.index("removing files directly")
+
+
+def test_uninstaller_never_runs_an_unrelated_tw_from_path(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    marker = tmp_path / "foreign-called"
+    foreign = bin_dir / "tw"
+    foreign.write_text(f"#!/bin/sh\nprintf called > '{marker}'\n", encoding="utf-8")
+    foreign.chmod(0o755)
+    uname = bin_dir / "uname"
+    uname.write_text("#!/bin/sh\nprintf Linux\\n\n", encoding="utf-8")
+    uname.chmod(0o755)
+    env = os.environ.copy()
+    env.update({"HOME": str(home), "PATH": str(bin_dir) + os.pathsep + env["PATH"]})
+    result = subprocess.run(
+        [shutil.which("bash"), str(ROOT / "uninstall.sh")],
+        env=env,
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert not marker.exists()
+
+
+def test_uninstaller_uses_verified_legacy_launcher_from_path(tmp_path):
+    home = tmp_path / "home"
+    legacy_bin = home / ".local/share/claude-unlimited/venv/bin"
+    launcher_dir = home / ".local/bin"
+    legacy_bin.mkdir(parents=True)
+    launcher_dir.mkdir(parents=True)
+    marker = tmp_path / "legacy-called"
+    launcher = legacy_bin / "cu"
+    launcher.write_text(f"#!/bin/sh\nprintf '%s' \"$*\" > '{marker}'\nexit 9\n", encoding="utf-8")
+    launcher.chmod(0o755)
+    (launcher_dir / "cu").symlink_to(launcher)
+    env = os.environ.copy()
+    env.update({"HOME": str(home), "PATH": str(launcher_dir) + os.pathsep + env["PATH"]})
+    result = subprocess.run(
+        [shutil.which("bash"), str(ROOT / "uninstall.sh")],
+        env=env,
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 9
+    assert marker.read_text(encoding="utf-8") == "purge"

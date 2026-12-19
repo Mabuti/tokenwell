@@ -350,7 +350,7 @@
   "nav.help": "Ayuda",
   "rail.support": "Apoyar este proyecto",
   "support.label": "Apoyar",
-  "help.subtitle": "Todos los comandos que admite cu, ejecutados desde una terminal (tokenwell también funciona)",
+  "help.subtitle": "Todos los comandos de Tokenwell, ejecutados desde una terminal",
   "help.getting_started.title": "Primeros pasos",
   "help.cmd.doctor": "Revisa tu instalación, el almacén de credenciales y la configuración — ejecuta esto primero, y cada vez que algo no parezca correcto. También repara el acceso directo tw si una actualización lo dejó sin crear. Usa --port para revisar un daemon en otro puerto.",
   "help.cmd.add_account": "Abre tu navegador, inicia sesión en una cuenta de Claude mediante una sesión aislada de Claude Code y la añade como Perfil — el UUID de la cuenta siempre se resuelve automáticamente. Nunca afecta a ninguna cuenta ya conectada a `claude` en esta máquina, así que es seguro ejecutarlo de nuevo para cada cuenta adicional.",

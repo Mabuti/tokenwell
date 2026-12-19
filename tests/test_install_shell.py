@@ -10,15 +10,98 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_installer_rebuilds_venv_and_restores_previous_on_failure():
-    source = (ROOT / "install.sh").read_text(encoding="utf-8")
-    backup = source.index('VENV_BACKUP="$INSTALL_ROOT/venv.previous"')
-    rebuild = source.index('python3 -m venv "$INSTALL_ROOT/venv"')
-    pip_install = source.index('"$PIP" install "$INSTALL_ROOT/app"')
-    verify = source.index('"$INSTALL_ROOT/venv/bin/python" -c \'import tokenwell\'')
-    assert backup < rebuild < pip_install < verify
-    assert 'mv "$INSTALL_ROOT/venv" "$VENV_BACKUP"' in source
-    assert 'mv "$VENV_BACKUP" "$INSTALL_ROOT/venv"' in source
+def _run_setup_venv(tmp_path, fail_pip=False):
+    home = tmp_path / "home"
+    install_root = home / ".local/share/tokenwell"
+    old_venv = install_root / "venv"
+    (old_venv / "bin").mkdir(parents=True)
+    (old_venv / "bin/python").symlink_to("/missing/python/from/another/install")
+    (old_venv / "old-venv-marker").write_text("preserve", encoding="utf-8")
+
+    stub_dir = tmp_path / "bin"
+    stub_dir.mkdir()
+    for name in ("rm", "mv"):
+        (stub_dir / name).symlink_to(shutil.which(name))
+    python3 = stub_dir / "python3"
+    python3.write_text(
+        "#!/bin/bash\n"
+        f"'{shutil.which('python3')}' \"$@\" || exit $?\n"
+        "venv=\"${@: -1}\"\n"
+        "cat > \"$venv/bin/pip\" <<'PIP'\n"
+        "#!/bin/sh\n"
+        f"{'exit 1' if fail_pip else 'exit 0'}\n"
+        "PIP\n"
+        "chmod +x \"$venv/bin/pip\"\n",
+        encoding="utf-8",
+    )
+    python3.chmod(0o755)
+    harness = (
+        'source "$INSTALL_SCRIPT"\n'
+        'INSTALL_ROOT="$TEST_INSTALL_ROOT"\n'
+        'VENV_BACKUP="$INSTALL_ROOT/venv.previous"\n'
+        'SOURCE_DIR="$TEST_SOURCE_DIR"\n'
+        'setup_venv\n'
+    )
+    env = os.environ.copy()
+    env.update({
+        "PATH": str(stub_dir) + os.pathsep + env["PATH"],
+        "PYTHONPATH": str(ROOT),
+        "INSTALL_SCRIPT": str(ROOT / "install.sh"),
+        "TEST_INSTALL_ROOT": str(install_root),
+        "TEST_SOURCE_DIR": str(ROOT),
+    })
+    result = subprocess.run(
+        ["bash", "-c", harness], cwd=ROOT, env=env,
+        capture_output=True, text=True,
+    )
+    return result, install_root
+
+
+def test_installer_rebuilds_foreign_venv_and_keeps_backup_until_port_lookup(tmp_path):
+    result, install_root = _run_setup_venv(tmp_path)
+    assert result.returncode == 0, result.stderr
+    rebuilt_python = install_root / "venv/bin/python"
+    assert rebuilt_python.exists()
+    assert subprocess.run([str(rebuilt_python), "-c", "import sys; print(sys.version_info >= (3, 10))"],
+                          capture_output=True, text=True).stdout.strip() == "True"
+    assert (install_root / "venv.previous/old-venv-marker").read_text() == "preserve"
+
+
+def test_installer_restores_previous_venv_when_rebuild_validation_fails(tmp_path):
+    result, install_root = _run_setup_venv(tmp_path, fail_pip=True)
+    assert result.returncode != 0
+    assert (install_root / "venv/old-venv-marker").read_text() == "preserve"
+    assert not (install_root / "venv.previous").exists()
+
+
+@pytest.mark.parametrize(("python_body", "expected_status", "backup_remains"), [
+    ("#!/bin/sh\nexit 1\n", 1, True),
+    ("#!/bin/sh\nprintf '%s\\n' 4317\n", 0, False),
+])
+def test_installer_discards_venv_backup_only_after_successful_port_lookup(
+    tmp_path, python_body, expected_status, backup_remains
+):
+    install_root = tmp_path / "install"
+    python = install_root / "venv/bin/python"
+    python.parent.mkdir(parents=True)
+    python.write_text(python_body, encoding="utf-8")
+    python.chmod(0o755)
+    backup = install_root / "venv.previous"
+    backup.mkdir(parents=True)
+    harness = (
+        'source "$INSTALL_SCRIPT"\n'
+        'INSTALL_ROOT="$TEST_INSTALL_ROOT"\n'
+        'VENV_BACKUP="$INSTALL_ROOT/venv.previous"\n'
+        'resolve_install_port\n'
+    )
+    result = subprocess.run(
+        ["bash", "-c", harness], cwd=ROOT,
+        env={**os.environ, "INSTALL_SCRIPT": str(ROOT / "install.sh"),
+             "TEST_INSTALL_ROOT": str(install_root)},
+        capture_output=True, text=True,
+    )
+    assert result.returncode == expected_status
+    assert backup.exists() is backup_remains
 
 
 def _installer_stub_path(tmp_path):

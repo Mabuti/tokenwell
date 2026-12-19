@@ -149,7 +149,7 @@ def test_doctor_launchers_ok_when_both_are_our_symlinks(launchers, capsys):
     assert _doctor(capsys) == (0, OK_LINE)
 
 
-def test_doctor_foreign_cu_file_in_our_bin_dir_is_not_ours(launchers, capsys):
+def test_doctor_foreign_tw_file_in_our_bin_dir_is_not_ours(launchers, capsys):
     launchers.link_ours("tokenwell")
     _script(launchers.bin_dir / "tw", "#!/bin/sh\necho my-personal-tw\n")
     launchers.set_path(launchers.bin_dir)
@@ -160,7 +160,7 @@ def test_doctor_foreign_cu_file_in_our_bin_dir_is_not_ours(launchers, capsys):
     assert "left alone" in line and "tokenwell doctor" in line
 
 
-def test_doctor_cu_symlinked_to_a_foreign_tool_is_not_ours(launchers, capsys):
+def test_doctor_tw_symlinked_to_a_foreign_tool_is_not_ours(launchers, capsys):
     launchers.link_ours("tokenwell")
     (launchers.bin_dir / "tw").symlink_to(launchers.foreign / "tw")
     launchers.set_path(launchers.bin_dir)
@@ -181,7 +181,7 @@ def test_doctor_foreign_dir_earlier_on_path_suggests_reordering(launchers, capsy
     assert "left alone" not in line
 
 
-def test_doctor_no_cu_of_ours_anywhere_does_not_suggest_moving_a_directory(launchers, capsys):
+def test_doctor_no_tw_of_ours_anywhere_does_not_suggest_moving_a_directory(launchers, capsys):
     (launchers.venv_bin / "tw").unlink()
     launchers.link_ours("tokenwell")
     launchers.set_path(launchers.bin_dir, launchers.foreign)
@@ -191,7 +191,7 @@ def test_doctor_no_cu_of_ours_anywhere_does_not_suggest_moving_a_directory(launc
     assert line.endswith("use `tokenwell`")
 
 
-def test_doctor_cu_elsewhere_symlinked_to_our_venv_cu_is_ours(launchers, capsys, tmp_path):
+def test_doctor_tw_elsewhere_symlinked_to_our_venv_is_ours(launchers, capsys, tmp_path):
     launchers.link_ours("tokenwell")
     other = tmp_path / "other-bin"
     other.mkdir()
@@ -200,7 +200,7 @@ def test_doctor_cu_elsewhere_symlinked_to_our_venv_cu_is_ours(launchers, capsys,
     assert _doctor(capsys) == (0, OK_LINE)
 
 
-def test_doctor_cu_beside_tokenwell_is_ours_outside_the_install(launchers, capsys, tmp_path):
+def test_doctor_tw_beside_tokenwell_is_ours_outside_the_install(launchers, capsys, tmp_path):
     # e.g. a pip/dev venv, or Windows' WindowsApps: both launchers together.
     other = tmp_path / "other-venv" / "bin"
     _script(other / "tokenwell")
@@ -209,7 +209,7 @@ def test_doctor_cu_beside_tokenwell_is_ours_outside_the_install(launchers, capsy
     assert _doctor(capsys) == (0, OK_LINE)
 
 
-def test_doctor_keeps_the_missing_message_when_cu_is_absent(launchers, capsys):
+def test_doctor_keeps_the_missing_message_when_tw_is_absent(launchers, capsys):
     launchers.link_ours("tokenwell")
     launchers.set_path(launchers.bin_dir)
     code, line = _doctor(capsys)
@@ -218,7 +218,7 @@ def test_doctor_keeps_the_missing_message_when_cu_is_absent(launchers, capsys):
                     "(ensure ~/.local/bin is on your PATH)")
 
 
-def test_doctor_shadowed_cu_without_tokenwell_does_not_suggest_it(launchers, capsys):
+def test_doctor_shadowed_tw_without_tokenwell_does_not_suggest_it(launchers, capsys):
     launchers.set_path(launchers.foreign)  # only a foreign `tw`; none of ours
     code = cli.doctor()
     lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("CLI launchers:")]

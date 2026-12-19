@@ -13,24 +13,50 @@ set -euo pipefail
 INSTALL_ROOT="$HOME/.local/share/tokenwell"
 LEGACY_INSTALL_ROOT="$HOME/.local/share/claude-unlimited"
 LAUNCHER=""
+canonical_file() {
+  local path="$1" target dir
+  while [ -L "$path" ]; do
+    dir="$(cd -P "$(dirname "$path")" >/dev/null 2>&1 && pwd)" || return 1
+    target="$(readlink "$path")" || return 1
+    case "$target" in /*) path="$target" ;; *) path="$dir/$target" ;; esac
+  done
+  dir="$(cd -P "$(dirname "$path")" >/dev/null 2>&1 && pwd)" || return 1
+  printf '%s/%s\n' "$dir" "$(basename "$path")"
+}
+
+is_tokenwell_launcher() {
+  local resolved
+  resolved="$(canonical_file "$1")" || return 1
+  case "$resolved" in
+    "$INSTALL_ROOT"/venv/bin/*|"$LEGACY_INSTALL_ROOT"/venv/bin/*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 for candidate in \
   "$INSTALL_ROOT/venv/bin/tokenwell" \
   "$LEGACY_INSTALL_ROOT/venv/bin/tokenwell" \
   "$HOME/.local/bin/tokenwell" \
   "$(command -v tokenwell 2>/dev/null || true)"; do
-  if [ -n "$candidate" ] && [ -f "$candidate" ] && [ -x "$candidate" ]; then
+  if [ -n "$candidate" ] && [ -f "$candidate" ] && [ -x "$candidate" ] && is_tokenwell_launcher "$candidate"; then
     LAUNCHER="$candidate"
     break
   fi
 done
 if [ -z "$LAUNCHER" ]; then
   for candidate in \
+    "$HOME/.local/bin/tw" \
+    "$INSTALL_ROOT/venv/bin/tw" \
+    "$LEGACY_INSTALL_ROOT/venv/bin/tw" \
     "$HOME/.local/bin/claude-unlimited" \
     "$LEGACY_INSTALL_ROOT/venv/bin/claude-unlimited" \
     "$HOME/.local/bin/cu" \
+    "$INSTALL_ROOT/venv/bin/cu" \
+    "$LEGACY_INSTALL_ROOT/venv/bin/cu" \
     "$(command -v tw 2>/dev/null || true)" \
-    "$(command -v tw 2>/dev/null || true)"; do
-    if [ -n "$candidate" ] && [ -f "$candidate" ] && [ -x "$candidate" ]; then
+    "$(command -v cu 2>/dev/null || true)" \
+    "$(command -v claude-unlimited 2>/dev/null || true)"; do
+    if [ -n "$candidate" ] && [ -f "$candidate" ] && [ -x "$candidate" ] && is_tokenwell_launcher "$candidate"; then
       LAUNCHER="$candidate"
       break
     fi
@@ -92,8 +118,7 @@ case "$(uname -s)" in
     ;;
 esac
 
-# Both command names ship — removing only `tokenwell` left `cu` behind
-# as a dangling symlink.
+# Remove advertised and compatibility launcher names, including dangling links.
 rm -f "$HOME/.local/bin/tokenwell" "$HOME/.local/bin/tw" "$HOME/.local/bin/cu" "$HOME/.local/bin/claude-unlimited"
 rm -rf "$HOME/.local/share/tokenwell" "$HOME/.local/share/claude-unlimited" "$HOME/.tokenwell" "$HOME/.claude-unlimited"
 echo "Removed. ~/.claude was left untouched."

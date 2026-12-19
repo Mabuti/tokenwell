@@ -180,9 +180,9 @@ def _real(path: str) -> str:
 def _cli_launcher_status() -> _LauncherStatus:
     """Which of our launchers a shell would actually run.
 
-    `tw` is also a real system tool (the old serial "call UNIX" client), and a
-    foreign `tw` can sit in our own bin directory (the updater never replaces
-    one), so neither its name nor its directory proves it is ours. It counts
+    `tw` may resolve to an unrelated executable earlier on PATH, and a foreign
+    `tw` can sit in our own bin directory (the updater never replaces one),
+    so neither its name nor its directory proves it is ours. It counts
     only when, with symlinks resolved, it is our virtualenv's `tw` or sits
     beside our `tokenwell` (Windows' `cu.cmd`, pip and dev installs).
     Directories are compared, not filenames, so Windows resolves the same way."""
@@ -205,7 +205,7 @@ def _cli_launcher_status() -> _LauncherStatus:
         return _LauncherStatus(found + ["tw"], missing, None, "")
 
     if not main:
-        # The missing line already says what to do; `tokenwell` isn't there to suggest.
+        # The missing line already explains that Tokenwell itself is absent.
         return _LauncherStatus(found, missing, tw, "")
     winner_dir = os.path.dirname(tw)
     ours_later = next((os.path.dirname(c) for d in os.environ.get("PATH", "").split(os.pathsep)
@@ -3020,7 +3020,7 @@ def _resolve_port_or_exit(explicit) -> int:
         raise SystemExit(2)
 
 
-# cu's own options for `tw codex`. They are read ONLY in the leading run of
+# `tw`'s own options for `tw codex`. They are read ONLY in the leading run of
 # tokens right after `codex` (see _split_codex_passthrough).
 _CODEX_OWN_VALUE_OPTIONS = ("--port", "--account", "--accounts")
 _CODEX_OWN_FLAGS = ("-h", "--help", "--no-launcher-args")
@@ -3030,7 +3030,7 @@ def _split_codex_passthrough(argv: list) -> tuple:
     """(what argparse should see, what goes to codex verbatim) for
     `tw codex ...`.
 
-    cu's own options (`--port N`, `--port=N`, `--account X`, `--account=X`,
+    `tw`'s own options (`--port N`, `--port=N`, `--account X`, `--account=X`,
     `--no-launcher-args`, `-h`/`--help`) are recognised only in the leading run of tokens right
     after `codex`. The first token that is not one of them ends that run; a
     `--` at that point is dropped, and everything from there on goes to codex
@@ -3126,10 +3126,10 @@ def main(argv=None) -> int:
     codex_p = sub.add_parser("codex", help="start the daemon if needed, then launch the Codex CLI "
                                             "routed through the pool's ChatGPT/Codex accounts",
                               usage="%(prog)s [--port N] [--account NAME_OR_ID | --accounts NAMES_OR_IDS] [--no-launcher-args] [--] [codex args ...]",
-                              description="cu's own options are read only right after `codex`, before "
+                              description="`tw`'s own options are read only right after `codex`, before "
                                           "any other argument. From the first other argument on, "
                                           "everything goes to codex verbatim and in order; a `--` "
-                                          "right after cu's options is dropped.")
+                                          "right after `tw`'s options is dropped.")
     codex_p.add_argument("--port", type=int, default=None)
     # --account, not --profile: `-p/--profile` is the Codex CLI's own flag
     # (it selects $CODEX_HOME/<name>.config.toml), so it must reach codex
@@ -3181,7 +3181,7 @@ def main(argv=None) -> int:
                     distribute=args.distribute, no_launcher_args=args.no_launcher_args,
                     accounts_arg=args.accounts)
     if args.cmd == "codex":
-        # `unknown` is always empty here: argparse only saw cu's own options.
+        # `unknown` is always empty here: argparse only saw `tw`'s own options.
         return codex(_resolve_port_or_exit(args.port), unknown + codex_verbatim,
                      profile_arg=args.account, no_launcher_args=args.no_launcher_args,
                      accounts_arg=args.accounts)

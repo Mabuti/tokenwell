@@ -111,6 +111,43 @@ on_exit() {
   return "$status"
 }
 
+setup_venv() {
+  echo "Setting up an isolated environment…"
+  rm -rf "$VENV_BACKUP"
+  if [ -e "$INSTALL_ROOT/venv" ]; then
+    mv "$INSTALL_ROOT/venv" "$VENV_BACKUP"
+  fi
+  if ! python3 -m venv "$INSTALL_ROOT/venv"; then
+    rm -rf "$INSTALL_ROOT/venv"
+    [ ! -e "$VENV_BACKUP" ] || mv "$VENV_BACKUP" "$INSTALL_ROOT/venv"
+    echo "Could not rebuild the Tokenwell Python environment; previous environment restored." >&2
+    return 1
+  fi
+  # --no-cache-dir: this venv is built once and never shares wheels with
+  # anything else, so the cache buys nothing — and a corrupt entry in the user's
+  # existing pip cache prints alarming warnings during an otherwise clean install.
+  PIP="$INSTALL_ROOT/venv/bin/pip"
+  if ! "$PIP" install --upgrade pip -q --no-cache-dir --disable-pip-version-check ||
+      ! "$PIP" install "$INSTALL_ROOT/app" -q --no-cache-dir --disable-pip-version-check ||
+      ! "$INSTALL_ROOT/venv/bin/python" -c 'from tokenwell.config import resolve_install_port' >/dev/null 2>&1; then
+    rm -rf "$INSTALL_ROOT/venv"
+    [ ! -e "$VENV_BACKUP" ] || mv "$VENV_BACKUP" "$INSTALL_ROOT/venv"
+    echo "Could not verify the Tokenwell Python environment; previous environment restored." >&2
+    return 1
+  fi
+}
+
+resolve_install_port() {
+  if ! PORT="$("$INSTALL_ROOT/venv/bin/python" -c 'from tokenwell.config import resolve_install_port; print(resolve_install_port())' 2>/dev/null)"; then
+    echo "Tokenwell installer port lookup failed: Python exited with a non-zero status." >&2
+    return 1
+  fi
+  case "$PORT" in
+    ''|*[!0-9]*) echo "Tokenwell installer port lookup failed: Python returned non-numeric output." >&2; return 1 ;;
+  esac
+  rm -rf "$VENV_BACKUP"
+}
+
 main() {
 local script_dir=""
 if [ -n "$INSTALL_SCRIPT_PATH" ]; then
@@ -188,36 +225,16 @@ cp -R "$SOURCE_DIR" "$INSTALL_ROOT/app"
 rm -rf "$INSTALL_ROOT/app/.git"
 find "$INSTALL_ROOT/app" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 
-echo "Setting up an isolated environment…"
-rm -rf "$VENV_BACKUP"
-if [ -e "$INSTALL_ROOT/venv" ]; then
-  mv "$INSTALL_ROOT/venv" "$VENV_BACKUP"
-fi
-if ! python3 -m venv "$INSTALL_ROOT/venv"; then
-  rm -rf "$INSTALL_ROOT/venv"
-  [ ! -e "$VENV_BACKUP" ] || mv "$VENV_BACKUP" "$INSTALL_ROOT/venv"
-  echo "Could not rebuild the Tokenwell Python environment; previous environment restored." >&2
-  exit 1
-fi
-# --no-cache-dir: this venv is built once and never shares wheels with
-# anything else, so the cache buys nothing — and a corrupt entry in the user's
-# existing pip cache prints alarming warnings during an otherwise clean
-# install.
-PIP="$INSTALL_ROOT/venv/bin/pip"
-"$PIP" install --upgrade pip -q --no-cache-dir --disable-pip-version-check
-"$PIP" install "$INSTALL_ROOT/app" -q --no-cache-dir --disable-pip-version-check
-if ! "$INSTALL_ROOT/venv/bin/python" -c 'import tokenwell' >/dev/null 2>&1; then
-  rm -rf "$INSTALL_ROOT/venv"
-  [ ! -e "$VENV_BACKUP" ] || mv "$VENV_BACKUP" "$INSTALL_ROOT/venv"
-  echo "Could not verify the Tokenwell Python environment; previous environment restored." >&2
-  exit 1
-fi
-rm -rf "$VENV_BACKUP"
+setup_venv || exit 1
+
+# Keep the backup through doctor and the port lookup, the remaining Python
+# calls that must succeed before service installation.
+# The backup is removed just after the port lookup below.
 
 # Symlink the venv's own console_scripts (pyproject's [project.scripts]) so the
 # commands on PATH always match what was installed, with dependencies resolved,
-# instead of a wrapper hoping the system python3 has cryptography. Both names
-# ship — all four names point at the same entry point.
+# instead of a wrapper hoping the system python3 has cryptography. All four
+# launcher names point at the same entry point; only Tokenwell and tw are advertised.
 for name in tokenwell tw cu claude-unlimited; do
   ln -sf "$INSTALL_ROOT/venv/bin/$name" "$BIN_DIR/$name"
 done
@@ -258,16 +275,7 @@ fi
 # definition when older installs never saved the port in Settings. A
 # bare "${TOKENWELL_PORT:-4317}" here silently moved a saved port back
 # to 4317 on every re-run, since an explicit --port outranks the setting.
-if ! PORT="$("$INSTALL_ROOT/venv/bin/python" -c 'from tokenwell.config import resolve_install_port; print(resolve_install_port())' 2>/dev/null)"; then
-  echo "Tokenwell installer port lookup failed: Python exited with a non-zero status." >&2
-  exit 1
-fi
-# Digits only. It reaches a URL and a command line, and every expansion here is
-# quoted, but validating the shape is cheaper than reasoning about whether
-# every future use stays quoted.
-case "$PORT" in
-  ''|*[!0-9]*) echo "Tokenwell installer port lookup failed: Python returned non-numeric output." >&2; exit 1 ;;
-esac
+resolve_install_port || exit 1
 URL="http://127.0.0.1:${PORT}/"
 
 # Registered as a login service by default. The alternative is a detached

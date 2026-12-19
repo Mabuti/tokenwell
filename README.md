@@ -882,13 +882,13 @@ tokenwell codex exec "list the files in this repo"  # codex's own `exec`, unmodi
 With more than one enabled Codex account in the Codex CLI pool, it asks which to use. The menu lists Codex pool members first,
 then enabled Codex accounts outside that pool; `--account <name-or-id>` skips the prompt. Accounts outside the pool appear in the menu but do not count toward showing it.
 
-**`--port`, `--account`, `--accounts`, and `-h`/`--help` are cu's own, and only right after `codex`.** They're
+**`--port`, `--account`, `--accounts`, and `-h`/`--help` are `tw`'s own, and only right after `codex`.** They're
 read only in the run of tokens immediately following `codex`, before any other argument — so
-`tw codex -h` or `tw codex --help` shows cu's own help for the `codex` command, not the real
+`tw codex -h` or `tw codex --help` shows `tw`'s own help for the `codex` command, not the real
 Codex CLI's; use `tw codex -- --help` to reach Codex's own `--help` instead. From the first
 other argument on, everything is handed to the real `codex` verbatim and in order — including
 Codex's own `-p`/`--profile`, and a `--port` or `--account` meant for Codex itself
-(`tw codex exec --port 9` hands `--port 9` to `codex`, not to `cu`). A `--` right after cu's
+(`tw codex exec --port 9` hands `--port 9` to `codex`, not to `tw`). A `--` right after `tw`'s
 own options is dropped rather than passed through.
 
 `--no-launcher-args` is for scripted, locked-down callers. On either `tw code` or `tw codex`, it launches only the configured executable and drops the extra arguments configured under **Settings → Launch commands**; your arguments remain, and `tw codex` keeps its pool-routing overrides.
@@ -1259,7 +1259,7 @@ thresholds, rotation pools, budget caps, export/import, launch commands, the lis
 in the dashboard.** The same list
 is in the dashboard under **Help**.
 
-Every command below also works under the short alias **`cu`** — e.g. `tw code`, `tw status`.
+Every command below also works under the short alias **`tw`** — e.g. `tw code`, `tw status`.
 
 <details open>
 <summary><b>Getting started</b></summary>
