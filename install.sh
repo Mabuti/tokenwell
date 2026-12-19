@@ -13,6 +13,7 @@ LEGACY_SERVICE_STOPPED=0
 export TOKENWELL_NO_MIGRATE=1
 SOURCE_DIR=""
 CLONED=""
+DOCTOR_FAILED=0
 
 # Works two ways: run from a checkout (./install.sh), or piped straight from
 # the network (curl … | bash), in which case there is no checkout to copy from
@@ -113,7 +114,15 @@ on_exit() {
 
 setup_venv() {
   echo "Setting up an isolated environment…"
-  rm -rf "$VENV_BACKUP"
+  if [ -e "$VENV_BACKUP" ]; then
+    if [ ! -e "$INSTALL_ROOT/venv" ] || ! "$INSTALL_ROOT/venv/bin/python" -c 'import tokenwell' >/dev/null 2>&1; then
+      # An interrupted prior install may have left the only working venv in
+      # the backup slot. Keep it as the rollback point for this attempt.
+      if [ -e "$INSTALL_ROOT/venv" ]; then rm -rf "$INSTALL_ROOT/venv"; fi
+    else
+      rm -rf "$VENV_BACKUP"
+    fi
+  fi
   if [ -e "$INSTALL_ROOT/venv" ]; then
     mv "$INSTALL_ROOT/venv" "$VENV_BACKUP"
   fi
@@ -150,13 +159,8 @@ resolve_install_port() {
 
 check_install_doctor() {
   if ! PATH="$BIN_DIR:$PATH" "$CLI" doctor; then
-    # The new environment passed its import check; a doctor warning is not a
-    # reason to roll back an otherwise completed installation.
-    rm -rf "$VENV_BACKUP"
-    echo
-    echo "Install finished, but the check above found something. Fix it, then run:"
-    echo "  tw doctor"
-    exit 1
+    DOCTOR_FAILED=1
+    echo "Doctor found something to fix; continuing with service installation." >&2
   fi
 }
 
@@ -354,4 +358,9 @@ fi
 
 if [ -z "${BASH_SOURCE[0]:-}" ] || [ "${BASH_SOURCE[0]}" = "$0" ]; then
   main ${1+"$@"}
+  if [ "$DOCTOR_FAILED" -eq 1 ]; then
+    echo "Install and background service completed, but the check found something to fix. Run:" >&2
+    echo "  tw doctor" >&2
+    exit 1
+  fi
 fi

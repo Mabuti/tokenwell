@@ -207,13 +207,19 @@ def _cli_launcher_status() -> _LauncherStatus:
             if name not in found:
                 found.append(name)
             continue
-        if name == "cu":
-            shadowed.append((name, launcher,
-                             "an unrelated program named cu is earlier on PATH than "
-                             "Tokenwell's compatibility alias; put ~/.local/bin earlier on PATH"))
-            continue
         if not main:
-            shadowed.append((name, launcher, ""))
+            winner_dir = os.path.dirname(launcher)
+            ours_later = next((os.path.dirname(c) for d in os.environ.get("PATH", "").split(os.pathsep)
+                               if d and (c := shutil.which(name, path=d)) and is_ours(c)), None)
+            our_dirs = [str(updater.BIN_DIR), os.path.dirname(main) if main else ""]
+            if ours_later:
+                hint = f"put {ours_later} before {winner_dir} on PATH, or use `tokenwell`"
+            elif any(d and _real(winner_dir) == _real(d) for d in our_dirs):
+                hint = (f"that file in {winner_dir} was left alone — remove or rename it, "
+                        "or use `tokenwell`")
+            else:
+                hint = "use `tokenwell`"
+            shadowed.append((name, launcher, hint))
             continue
         winner_dir = os.path.dirname(launcher)
         ours_later = next((os.path.dirname(c) for d in os.environ.get("PATH", "").split(os.pathsep)
@@ -302,8 +308,8 @@ def doctor(port: Optional[int] = None, *, quiet: bool = False) -> int:
         for name, path, hint in launchers.shadowed:
             lead = "tokenwell OK — but " if not launchers.missing and name == "tw" else ""
             if name == "cu":
-                print(f"CLI launchers: unrelated program named cu at {path} is earlier on PATH "
-                      "than Tokenwell's compatibility alias — put ~/.local/bin earlier on PATH")
+                print(f"CLI launchers: unrelated program named cu at {path}, not ours"
+                      + (f" — {hint}" if hint else ""))
             else:
                 print(f"CLI launchers: {lead}`tw` runs {path}, not ours"
                       + (f" — {hint}" if hint else ""))
