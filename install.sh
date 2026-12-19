@@ -5,6 +5,7 @@ REPO_URL="${TOKENWELL_REPO:-${CLAUDE_UNLIMITED_REPO:-https://github.com/Mabuti/t
 REPO_BRANCH="${TOKENWELL_BRANCH:-${CLAUDE_UNLIMITED_BRANCH:-main}}"
 INSTALL_SCRIPT_PATH="${BASH_SOURCE[0]:-}"
 INSTALL_ROOT="$HOME/.local/share/tokenwell"
+VENV_BACKUP="$INSTALL_ROOT/venv.previous"
 LEGACY_INSTALL_ROOT="$HOME/.local/share/claude-unlimited"
 BIN_DIR="$HOME/.local/bin"
 PATH_NOTE=""
@@ -99,6 +100,10 @@ restore_legacy_service() {
 
 on_exit() {
   local status=$?
+  if [ "$status" -ne 0 ] && [ -e "$VENV_BACKUP" ]; then
+    rm -rf "$INSTALL_ROOT/venv"
+    mv "$VENV_BACKUP" "$INSTALL_ROOT/venv" || true
+  fi
   if [ "${LEGACY_SERVICE_STOPPED:-0}" -eq 1 ]; then
     restore_legacy_service || true
   fi
@@ -184,7 +189,16 @@ rm -rf "$INSTALL_ROOT/app/.git"
 find "$INSTALL_ROOT/app" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 
 echo "Setting up an isolated environment…"
-python3 -m venv "$INSTALL_ROOT/venv"
+rm -rf "$VENV_BACKUP"
+if [ -e "$INSTALL_ROOT/venv" ]; then
+  mv "$INSTALL_ROOT/venv" "$VENV_BACKUP"
+fi
+if ! python3 -m venv "$INSTALL_ROOT/venv"; then
+  rm -rf "$INSTALL_ROOT/venv"
+  [ ! -e "$VENV_BACKUP" ] || mv "$VENV_BACKUP" "$INSTALL_ROOT/venv"
+  echo "Could not rebuild the Tokenwell Python environment; previous environment restored." >&2
+  exit 1
+fi
 # --no-cache-dir: this venv is built once and never shares wheels with
 # anything else, so the cache buys nothing — and a corrupt entry in the user's
 # existing pip cache prints alarming warnings during an otherwise clean
@@ -192,6 +206,13 @@ python3 -m venv "$INSTALL_ROOT/venv"
 PIP="$INSTALL_ROOT/venv/bin/pip"
 "$PIP" install --upgrade pip -q --no-cache-dir --disable-pip-version-check
 "$PIP" install "$INSTALL_ROOT/app" -q --no-cache-dir --disable-pip-version-check
+if ! "$INSTALL_ROOT/venv/bin/python" -c 'import tokenwell' >/dev/null 2>&1; then
+  rm -rf "$INSTALL_ROOT/venv"
+  [ ! -e "$VENV_BACKUP" ] || mv "$VENV_BACKUP" "$INSTALL_ROOT/venv"
+  echo "Could not verify the Tokenwell Python environment; previous environment restored." >&2
+  exit 1
+fi
+rm -rf "$VENV_BACKUP"
 
 # Symlink the venv's own console_scripts (pyproject's [project.scripts]) so the
 # commands on PATH always match what was installed, with dependencies resolved,

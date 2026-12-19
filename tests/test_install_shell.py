@@ -10,6 +10,17 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def test_installer_rebuilds_venv_and_restores_previous_on_failure():
+    source = (ROOT / "install.sh").read_text(encoding="utf-8")
+    backup = source.index('VENV_BACKUP="$INSTALL_ROOT/venv.previous"')
+    rebuild = source.index('python3 -m venv "$INSTALL_ROOT/venv"')
+    pip_install = source.index('"$PIP" install "$INSTALL_ROOT/app"')
+    verify = source.index('"$INSTALL_ROOT/venv/bin/python" -c \'import tokenwell\'')
+    assert backup < rebuild < pip_install < verify
+    assert 'mv "$INSTALL_ROOT/venv" "$VENV_BACKUP"' in source
+    assert 'mv "$VENV_BACKUP" "$INSTALL_ROOT/venv"' in source
+
+
 def _installer_stub_path(tmp_path):
     stub_dir = tmp_path / "stub-bin"
     stub_dir.mkdir()
