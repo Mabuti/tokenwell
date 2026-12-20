@@ -113,7 +113,11 @@ def test_venv_check_ignores_a_tokenwell_package_in_installer_cwd(tmp_path):
     install_root = tmp_path / "install"
     python = install_root / "venv/bin/python"
     python.parent.mkdir(parents=True)
-    python.symlink_to(shutil.which("python3"))
+    python.write_text(
+        f"#!/bin/sh\nexec {shlex.quote(shutil.which('python3'))} -S \"$@\"\n",
+        encoding="utf-8",
+    )
+    python.chmod(0o755)
     fake_package = tmp_path / "tokenwell"
     fake_package.mkdir()
     (fake_package / "__init__.py").write_text("", encoding="utf-8")
