@@ -60,6 +60,32 @@ def test_configured_claude_launcher_args_are_honoured_without_no_launcher_args(
     assert argv[-2:] == ["--model", "opus"]
 
 
+def test_quiet_code_launch_keeps_stdout_empty(monkeypatch, capsys, code_launch_env):
+    save_pool(_configured_claude_pool())
+    child_output = '{"ok":true}\n'
+    monkeypatch.setattr(cli.os, "execvp", lambda *a: print(child_output, end=""))
+
+    assert cli.main(["--quiet", "code", "--profile", "Alice", "-p", "x",
+                     "--output-format", "json"]) == 0
+    assert capsys.readouterr().out == child_output
+
+
+def test_quiet_context_warning_goes_to_stderr(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "_one_million_decision",
+                        lambda *a, **kw: (False, "client_version_unverified"))
+    cli._apply_one_million_context(_configured_claude_pool(), [], None, quiet=True)
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "Context window stays at 200K" in captured.err
+
+
+def test_nonquiet_code_launch_keeps_routing_line(monkeypatch, capsys, code_launch_env):
+    save_pool(_configured_claude_pool())
+
+    assert cli.main(["code", "--profile", "Alice"]) == 0
+    assert "Routing through Tokenwell at 127.0.0.1:4317" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("kind,expected", [
     ("locked", "login keyring is locked and must be unlocked"),
     ("unreachable", "no session bus"),

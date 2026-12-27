@@ -157,7 +157,9 @@ def _wait_for_version(host: str, port: int, expected: str, timeout: float = 20.0
     return seen
 
 
-def _banner() -> None:
+def _banner(*, quiet: bool = False) -> None:
+    if quiet:
+        return
     print(f"Tokenwell {__version__}")
     print("=" * (18 + len(__version__)))
 
@@ -1425,7 +1427,7 @@ def _installed_client_version() -> Optional[tuple]:
     return _parse_client_version(completed.stdout)
 
 
-def _apply_one_million_context(pool, enabled_profiles, forced_profile) -> None:
+def _apply_one_million_context(pool, enabled_profiles, forced_profile, *, quiet: bool = False) -> None:
     """Decide and apply the 1M-context policy for this launch, and say what it
     decided. Only ever ADDS the variable: the user's own environment wins, and
     a refusal is explained rather than silent."""
@@ -1440,18 +1442,19 @@ def _apply_one_million_context(pool, enabled_profiles, forced_profile) -> None:
         # gateway cap, it does not give Haiku or Sonnet 4.6 a window they
         # never had. Claiming a flat "1M enabled" would be wrong on exactly
         # the models a user is most likely to be running.
-        if reason == "forced_1m":
-            print("Full context window forced for this session — 1M on the models that have it "
-                  "(Sonnet 5, Opus 4.7/4.8/5, Fable 5/5.1, Mythos 5/5.1), whatever the route.")
-        else:
-            print("Full context window enabled for this session — 1M on the models that have it "
-                  "(Sonnet 5, Opus 4.7/4.8/5, Fable 5/5.1, Mythos 5/5.1).")
-        for line in _codex_guard_lines(pool, enabled_profiles, forced_profile):
-            print(line)
+        if not quiet:
+            if reason == "forced_1m":
+                print("Full context window forced for this session — 1M on the models that have it "
+                      "(Sonnet 5, Opus 4.7/4.8/5, Fable 5/5.1, Mythos 5/5.1), whatever the route.")
+            else:
+                print("Full context window enabled for this session — 1M on the models that have it "
+                      "(Sonnet 5, Opus 4.7/4.8/5, Fable 5/5.1, Mythos 5/5.1).")
+            for line in _codex_guard_lines(pool, enabled_profiles, forced_profile):
+                print(line)
         return
     note = _ONE_M_REASON_NOTES.get(reason)
     if note is not None:
-        print(f"Context window stays at 200K: {note}")
+        print(f"Context window stays at 200K: {note}", file=sys.stderr if quiet else sys.stdout)
 
 
 # Three cases: no per-model list, one shared budget, or distinct budgets; keep
@@ -2069,7 +2072,8 @@ def _codex_provider_overrides(port: int) -> list[str]:
 
 
 def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
-          no_launcher_args: bool = False, accounts_arg: Optional[str] = None) -> int:
+          no_launcher_args: bool = False, accounts_arg: Optional[str] = None,
+          quiet: bool = False) -> int:
     """`tokenwell codex` / `tw codex`: starts the daemon if needed,
     then launches the real Codex CLI with its model provider pointed at this
     daemon, so Codex sessions are served by the pool's codex-kind
@@ -2091,7 +2095,7 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
     shaped. This never touches the shared Claude Code rotation pointer or
     writes anything under CODEX_HOME (see docs/ARCHITECTURE.md, "OpenAI-shaped
     ingress")."""
-    _banner()
+    _banner(quiet=quiet)
     # The which-check must look for the CONFIGURED executable, not a
     # hardcoded "codex" (mirrors code()'s own check), and must run before the
     # daemon starts so a missing binary never leaves one running for nothing.
@@ -2172,11 +2176,12 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
         print(f"Could not fetch the local credential from the daemon: {exc}", file=sys.stderr)
         return 1
 
-    if forced_profile is not None:
-        print(f"Routing Codex through Tokenwell at {LOOPBACK_HOST}:{port}, pinned to "
-              f"{forced_profile.name} — launching codex…\n")
-    else:
-        print(f"Routing Codex through Tokenwell at {LOOPBACK_HOST}:{port} — launching codex…\n")
+    if not quiet:
+        if forced_profile is not None:
+            print(f"Routing Codex through Tokenwell at {LOOPBACK_HOST}:{port}, pinned to "
+                  f"{forced_profile.name} — launching codex…\n")
+        else:
+            print(f"Routing Codex through Tokenwell at {LOOPBACK_HOST}:{port} — launching codex…\n")
 
     # Child env only: a copy of the current environment plus the one token
     # Codex needs to authenticate to this daemon (env_key="TOKENWELL_TOKEN"
@@ -2199,8 +2204,8 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
 
 def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
          distribute: bool = False, no_launcher_args: bool = False,
-         accounts_arg: Optional[str] = None) -> int:
-    _banner()
+         accounts_arg: Optional[str] = None, quiet: bool = False) -> int:
+    _banner(quiet=quiet)
     # Self-heal the CLI launchers on every `code` run. This is the RELIABLE
     # trigger: unlike the daemon-startup heal (which only fires if an update
     # actually restarts the daemon — older updaters didn't), this runs the
@@ -2326,17 +2331,18 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
     # forward-compatible for any id the built-in table lacks. setdefault so a
     # user who exports 0 can opt out.
     os.environ.setdefault("CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY", "1")
-    _apply_one_million_context(pool, enabled_profiles, forced_profile)
+    _apply_one_million_context(pool, enabled_profiles, forced_profile, quiet=quiet)
     _apply_model_labels(forced_profile, enabled_profiles,
                         host=LOOPBACK_HOST, port=port, token=token)
-    if forced_profile is not None:
-        print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port}, pinned to {forced_profile.name} "
-              f"— launching claude…\n")
-    elif distribute:
-        print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port}, rotating new branches (including subagents) in pool order "
-              f"for this session — launching claude…\n")
-    else:
-        print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port} — launching claude…\n")
+    if not quiet:
+        if forced_profile is not None:
+            print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port}, pinned to {forced_profile.name} "
+                  f"— launching claude…\n")
+        elif distribute:
+            print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port}, rotating new branches (including subagents) in pool order "
+                  f"for this session — launching claude…\n")
+        else:
+            print(f"Routing through Tokenwell at {LOOPBACK_HOST}:{port} — launching claude…\n")
     # execvp replaces this process image outright: it never returns and
     # never runs Python's exit-time flush, so anything still sitting in
     # stdout's buffer (whenever stdout isn't a TTY) would vanish.
@@ -3200,12 +3206,12 @@ def main(argv=None) -> int:
     if args.cmd == "code":
         return code(_resolve_port_or_exit(args.port), unknown, profile_arg=args.profile,
                     distribute=args.distribute, no_launcher_args=args.no_launcher_args,
-                    accounts_arg=args.accounts)
+                    accounts_arg=args.accounts, quiet=args.quiet)
     if args.cmd == "codex":
         # `unknown` is always empty here: argparse only saw `tw`'s own options.
         return codex(_resolve_port_or_exit(args.port), unknown + codex_verbatim,
                      profile_arg=args.account, no_launcher_args=args.no_launcher_args,
-                     accounts_arg=args.accounts)
+                     accounts_arg=args.accounts, quiet=args.quiet)
     if args.cmd == "desktop":
         return desktop_revert() if args.revert else desktop(_resolve_port_or_exit(args.port))
     if args.cmd == "install":
