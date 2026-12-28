@@ -61,15 +61,27 @@ def test_configured_claude_launcher_args_are_honoured_without_no_launcher_args(
 
 
 def test_quiet_code_launch_keeps_stdout_empty(monkeypatch, capsys, code_launch_env):
-    save_pool(_configured_claude_pool())
+    pool = _configured_claude_pool()
+    pool.profiles.append(Profile(id="b", name="Bob", kind="oauth", enabled=True))
+    pool.settings.rotation_pools["claude"]["order"].append("b")
+    save_pool(pool)
     child_output = '{"ok":true}\n'
     monkeypatch.setattr(cli, "_ensure_daemon",
                         lambda port, *, quiet=False: quiet or pytest.fail("quiet was not propagated"))
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(cli, "_fetch_live_profiles", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "_settings_files_pinning_routing",
+                        lambda: [("settings.json", ["ANTHROPIC_BASE_URL"])])
+    monkeypatch.setattr("builtins.input", lambda: "3")
     monkeypatch.setattr(cli.os, "execvp", lambda *a: print(child_output, end=""))
 
-    assert cli.main(["--quiet", "code", "--profile", "Alice", "-p", "x",
-                     "--output-format", "json"]) == 0
-    assert capsys.readouterr().out == child_output
+    assert cli.main(["--quiet", "code", "-p", "x", "--output-format", "json"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == child_output
+    assert "Which Profile" in captured.err
+    assert "Choice [1-3" in captured.err
+    assert "overriding it for this session" in captured.err
+    assert cli.os.environ["ANTHROPIC_AUTH_TOKEN"] == "session-tok-for-b"
 
 
 def test_quiet_context_warning_goes_to_stderr(monkeypatch, capsys):
@@ -167,7 +179,10 @@ def test_code_help_advertises_no_launcher_args(capsys):
     with pytest.raises(SystemExit) as exc:
         cli.main(["code", "--help"])
     assert exc.value.code == 0
-    assert "--no-launcher-args" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "--no-launcher-args" in output
+    assert "Global --quiet must come before the subcommand" in output
+    assert "child's output only" in output
 
 
 

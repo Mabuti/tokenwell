@@ -12,7 +12,6 @@ goes through the Dashboard, over the same config.py and secret_store.
 from __future__ import annotations
 
 import argparse
-import contextlib
 import http.client
 import errno
 import ipaddress
@@ -742,7 +741,12 @@ def _prompt_profile_choice(profiles: list, live: Optional[list] = None, *, quiet
     for i, p in enumerate(profiles, start=2):
         print(f"  [{i}] {p.name}{_profile_state_suffix(live_by_id.get(p.id))}", file=output)
     print(file=output)
-    raw = input(f"Choice [1-{len(profiles) + 1}, default 1]: ").strip()
+    prompt = f"Choice [1-{len(profiles) + 1}, default 1]: "
+    if quiet:
+        print(prompt, end="", file=output, flush=True)
+        raw = input().strip()
+    else:
+        raw = input(prompt).strip()
     if not raw or raw == "1":
         return None
     try:
@@ -2162,7 +2166,7 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
         if refusal:
             print(refusal, file=sys.stderr)
             return 1
-        if len(codex_profiles) > 1 and sys.stdin.isatty() and not quiet:
+        if len(codex_profiles) > 1 and sys.stdin.isatty():
             # Short timeout deliberately, same reasoning as code(): the picker
             # must never stall on an unreachable daemon.
             live_profiles = _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
@@ -2305,7 +2309,7 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
         # the flag.
         pass
     elif (not profile_arg and selected_accounts is None and len(picker_profiles) > 1
-          and sys.stdin.isatty() and not quiet):
+          and sys.stdin.isatty()):
         # Short timeout deliberately: this is the interactive launch path,
         # and an unreachable daemon must not stall the picker — it just
         # renders bare names (see _fetch_live_profiles' own None fallback).
@@ -2369,13 +2373,8 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
     combined = [*extra, *claude_args]
     if no_launcher_args:
         status_line_args = []
-    elif quiet:
-        # Keep the established helper call shape for callers and test doubles.
-        # Its only output is diagnostic, so redirect it away from child stdout.
-        with contextlib.redirect_stdout(sys.stderr):
-            status_line_args = _status_line_args(port, combined)
     else:
-        status_line_args = _status_line_args(port, combined)
+        status_line_args = _status_line_args(port, combined, quiet=quiet)
     argv = [exe, *status_line_args, *combined]
     if os.name == "nt":
         # Windows has no real exec: os.execvp spawns a child and exits the
@@ -3150,7 +3149,9 @@ def main(argv=None) -> int:
     desktop_p.add_argument("--revert", action="store_true",
                             help="restore the desktop app's previous configuration and exit")
 
-    code_p = sub.add_parser("code", help="start the daemon if needed, then launch `claude` routed through it")
+    quiet_help = "Global --quiet must come before the subcommand; it keeps stdout for the child's output only."
+    code_p = sub.add_parser("code", help="start the daemon if needed, then launch `claude` routed through it",
+                            epilog=quiet_help)
     code_p.add_argument("--port", type=int, default=None)
     code_pin = code_p.add_mutually_exclusive_group()
     code_pin.add_argument("--profile", metavar="NAME_OR_ID", default=None,
@@ -3173,7 +3174,8 @@ def main(argv=None) -> int:
                               description="`tw`'s own options are read only right after `codex`, before "
                                           "any other argument. From the first other argument on, "
                                           "everything goes to codex verbatim and in order; a `--` "
-                                          "right after `tw`'s options is dropped.")
+                                          "right after `tw`'s options is dropped.",
+                              epilog=quiet_help)
     codex_p.add_argument("--port", type=int, default=None)
     # --account, not --profile: `-p/--profile` is the Codex CLI's own flag
     # (it selects $CODEX_HOME/<name>.config.toml), so it must reach codex

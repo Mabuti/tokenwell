@@ -261,7 +261,7 @@ def test_code_status_line_args_receives_exactly_the_users_args_when_unconfigured
     monkeypatch.setattr(cli, "_fetch_placeholder_token", lambda host, port: "tok-abc")
     captured_combined = []
 
-    def fake_status_line_args(port, combined):
+    def fake_status_line_args(port, combined, *, quiet=False):
         captured_combined.append(list(combined))
         return ["--settings", '{"fake":true}']
 
@@ -287,7 +287,7 @@ def test_code_merges_configured_extra_args_ahead_of_the_users_own(monkeypatch):
     monkeypatch.setattr(cli, "_fetch_placeholder_token", lambda host, port: "tok-abc")
     captured_combined = []
 
-    def fake_status_line_args(port, combined):
+    def fake_status_line_args(port, combined, *, quiet=False):
         captured_combined.append(list(combined))
         return []  # simulate the configured extra args already containing --settings
 

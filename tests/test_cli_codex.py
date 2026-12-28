@@ -13,6 +13,8 @@ import pytest
 import tokenwell.cli as cli
 from tokenwell.config import Pool, Profile, Settings, save_pool
 
+_REAL_ENSURE_DAEMON = cli._ensure_daemon
+
 
 def _codex_profile(pid="c", name="ChatGPT", **kw):
     return Profile(id=pid, name=name, kind="codex", priority=1, automatic=True, enabled=True, **kw)
@@ -96,13 +98,25 @@ def test_full_argv_order_pinned_profile(monkeypatch, codex_env):
 
 def test_quiet_codex_launch_keeps_stdout_empty(monkeypatch, capsys, codex_env):
     save_pool(Pool(profiles=[_codex_profile()]))
-    monkeypatch.setattr(cli, "_ensure_daemon",
-                        lambda port, *, quiet=False: quiet or pytest.fail("quiet was not propagated"))
+    monkeypatch.setattr(cli, "_ensure_daemon", _REAL_ENSURE_DAEMON)
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+    health = iter([False, True])
+    monkeypatch.setattr(cli, "_probe_health", lambda _host, _port: next(health))
+    monkeypatch.setattr(cli.daemon_installer, "status",
+                        lambda: {"installed": False, "running": False,
+                                 "manager_reachable": False})
+    monkeypatch.setattr(cli.daemon_installer, "import_display_environment", lambda: None)
+    monkeypatch.setattr(cli, "_spawn_background_daemon", lambda _port: None)
+    monkeypatch.setattr("tokenwell.secret_store.store_status_detail",
+                        lambda: ("available", ""), raising=False)
     monkeypatch.setattr(cli, "_fetch_session_token",
                         lambda host, port, profile_id, timeout=2.0: f"session-tok-for-{profile_id}")
+    monkeypatch.setattr(cli.os, "execvpe", lambda *a: print('{"ok":true}', end=""))
 
     assert cli.main(["--quiet", "codex", "--account", "ChatGPT", "exec", "x"]) == 0
-    assert capsys.readouterr().out == ""
+    captured = capsys.readouterr()
+    assert captured.out == '{"ok":true}'
+    assert "Warning: starting outside the service manager." in captured.err
 
 
 def test_argv_matches_the_shared_overrides_helper(monkeypatch, codex_env):
@@ -254,7 +268,10 @@ def test_codex_help_advertises_no_launcher_args(capsys):
     with pytest.raises(SystemExit) as exc:
         cli.main(["codex", "--help"])
     assert exc.value.code == 0
-    assert "--no-launcher-args" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "--no-launcher-args" in output
+    assert "Global --quiet must come before the subcommand" in output
+    assert "child's output only" in output
 
 
 # ---- passthrough of flag-looking args ----
