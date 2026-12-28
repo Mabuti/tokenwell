@@ -12,6 +12,7 @@ goes through the Dashboard, over the same config.py and secret_store.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import http.client
 import errno
 import ipaddress
@@ -2366,7 +2367,15 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
     exe = base[0]
     extra = [] if no_launcher_args else base[1:]
     combined = [*extra, *claude_args]
-    status_line_args = [] if no_launcher_args else _status_line_args(port, combined, quiet=quiet)
+    if no_launcher_args:
+        status_line_args = []
+    elif quiet:
+        # Keep the established helper call shape for callers and test doubles.
+        # Its only output is diagnostic, so redirect it away from child stdout.
+        with contextlib.redirect_stdout(sys.stderr):
+            status_line_args = _status_line_args(port, combined)
+    else:
+        status_line_args = _status_line_args(port, combined)
     argv = [exe, *status_line_args, *combined]
     if os.name == "nt":
         # Windows has no real exec: os.execvp spawns a child and exits the
