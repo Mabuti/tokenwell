@@ -18,7 +18,7 @@ def code_launch_env(monkeypatch, tmp_path):
         return original_save_pool(pool)
     monkeypatch.setattr(__import__(__name__), "save_pool", save_with_claude_pool)
     monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(cli, "_ensure_daemon", lambda port: True)
+    monkeypatch.setattr(cli, "_ensure_daemon", lambda port, **kwargs: True)
     monkeypatch.setattr(cli, "_request_models_refresh", lambda *a, **kw: None)
     monkeypatch.setattr(cli, "_fetch_parity_labels", lambda *a, **kw: {})
     monkeypatch.setattr(cli.updater, "ensure_cli_aliases", lambda *a, **kw: None)
@@ -63,6 +63,8 @@ def test_configured_claude_launcher_args_are_honoured_without_no_launcher_args(
 def test_quiet_code_launch_keeps_stdout_empty(monkeypatch, capsys, code_launch_env):
     save_pool(_configured_claude_pool())
     child_output = '{"ok":true}\n'
+    monkeypatch.setattr(cli, "_ensure_daemon",
+                        lambda port, *, quiet=False: quiet or pytest.fail("quiet was not propagated"))
     monkeypatch.setattr(cli.os, "execvp", lambda *a: print(child_output, end=""))
 
     assert cli.main(["--quiet", "code", "--profile", "Alice", "-p", "x",
@@ -79,11 +81,41 @@ def test_quiet_context_warning_goes_to_stderr(monkeypatch, capsys):
     assert "Context window stays at 200K" in captured.err
 
 
+def test_quiet_daemon_start_suppresses_narration_but_keeps_warning(monkeypatch, capsys):
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+    health = iter([False, True])
+    monkeypatch.setattr(cli, "_probe_health", lambda _host, _port: next(health))
+    monkeypatch.setattr(cli.daemon_installer, "status",
+                        lambda: {"installed": False, "running": False,
+                                 "manager_reachable": False})
+    monkeypatch.setattr(cli.daemon_installer, "import_display_environment", lambda: None)
+    monkeypatch.setattr(cli, "_spawn_background_daemon", lambda _port: None)
+    monkeypatch.setattr("tokenwell.secret_store.store_status_detail",
+                        lambda: ("available", ""), raising=False)
+
+    assert cli._ensure_daemon(4317, quiet=True) is True
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "Warning: starting outside the service manager." in captured.err
+
+
 def test_nonquiet_code_launch_keeps_routing_line(monkeypatch, capsys, code_launch_env):
     save_pool(_configured_claude_pool())
 
     assert cli.main(["code", "--profile", "Alice"]) == 0
     assert "Routing through Tokenwell at 127.0.0.1:4317" in capsys.readouterr().out
+
+
+def test_quiet_settings_override_note_goes_to_stderr(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(cli, "_settings_files_pinning_routing",
+                        lambda: [(tmp_path / "settings.json", ["ANTHROPIC_BASE_URL"])])
+    monkeypatch.setattr(cli.os, "environ", {"ANTHROPIC_BASE_URL": "http://127.0.0.1:4317",
+                                             "ANTHROPIC_AUTH_TOKEN": "placeholder"})
+
+    cli._status_line_args(4317, [], quiet=True)
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "overriding it for this session" in captured.err
 
 
 @pytest.mark.parametrize("kind,expected", [
@@ -103,8 +135,10 @@ def test_code_spawn_warning_uses_typed_shell_probe(monkeypatch, capsys, kind, ex
     monkeypatch.setattr("tokenwell.secret_store.store_status_detail",
                         lambda: (kind, "Secret Service not reachable (no session bus?)"), raising=False)
 
-    assert cli._ensure_daemon(4317) is True
-    assert expected in capsys.readouterr().err
+    assert cli._ensure_daemon(4317, quiet=True) is True
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert expected in captured.err
 
 
 def test_code_no_launcher_args_drops_configured_args_and_status_line(

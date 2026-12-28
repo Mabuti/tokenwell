@@ -33,7 +33,7 @@ def codex_env(monkeypatch, tmp_path):
         return original_save_pool(pool)
     monkeypatch.setattr(__import__(__name__), "save_pool", save_with_tool_pools)
     monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(cli, "_ensure_daemon", lambda port: True)
+    monkeypatch.setattr(cli, "_ensure_daemon", lambda port, **kwargs: True)
     # Isolate load_pool()/save_pool() (used by both cli.py and config.launch_argv)
     # to a throwaway directory -- never the real ~/.tokenwell config.
     monkeypatch.setattr("tokenwell.config.APP_DIR", tmp_path)
@@ -92,6 +92,17 @@ def test_full_argv_order_pinned_profile(monkeypatch, codex_env):
     ]
     assert argv == expected
     assert env["TOKENWELL_TOKEN"] == "session-tok-for-c"
+
+
+def test_quiet_codex_launch_keeps_stdout_empty(monkeypatch, capsys, codex_env):
+    save_pool(Pool(profiles=[_codex_profile()]))
+    monkeypatch.setattr(cli, "_ensure_daemon",
+                        lambda port, *, quiet=False: quiet or pytest.fail("quiet was not propagated"))
+    monkeypatch.setattr(cli, "_fetch_session_token",
+                        lambda host, port, profile_id, timeout=2.0: f"session-tok-for-{profile_id}")
+
+    assert cli.main(["--quiet", "codex", "--account", "ChatGPT", "exec", "x"]) == 0
+    assert capsys.readouterr().out == ""
 
 
 def test_argv_matches_the_shared_overrides_helper(monkeypatch, codex_env):

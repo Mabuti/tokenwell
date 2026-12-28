@@ -716,7 +716,7 @@ def _profile_state_suffix(entry: Optional[dict]) -> str:
         return ""
 
 
-def _prompt_profile_choice(profiles: list, live: Optional[list] = None):
+def _prompt_profile_choice(profiles: list, live: Optional[list] = None, *, quiet: bool = False):
     """Interactive "[1] Rotation pool (default) / [2] <name> / ..." picker.
 
     `live` is the optional GET /api/profiles snapshot from
@@ -735,24 +735,25 @@ def _prompt_profile_choice(profiles: list, live: Optional[list] = None):
     except TypeError:  # a snapshot that is not a list of entries means bare names
         live_by_id = {}
 
-    print("Which Profile should this session use?\n")
-    print("  [1] Rotation pool (default)")
+    output = sys.stderr if quiet else sys.stdout
+    print("Which Profile should this session use?\n", file=output)
+    print("  [1] Rotation pool (default)", file=output)
     for i, p in enumerate(profiles, start=2):
-        print(f"  [{i}] {p.name}{_profile_state_suffix(live_by_id.get(p.id))}")
-    print()
+        print(f"  [{i}] {p.name}{_profile_state_suffix(live_by_id.get(p.id))}", file=output)
+    print(file=output)
     raw = input(f"Choice [1-{len(profiles) + 1}, default 1]: ").strip()
     if not raw or raw == "1":
         return None
     try:
         idx = int(raw)
     except ValueError:
-        print(f"Not a number: {raw!r} — using Rotation pool.")
+        print(f"Not a number: {raw!r} — using Rotation pool.", file=output)
         return None
     if idx == 1:
         return None
     if 2 <= idx <= len(profiles) + 1:
         return profiles[idx - 2]
-    print(f"{idx} isn't one of the choices — using Rotation pool.")
+    print(f"{idx} isn't one of the choices — using Rotation pool.", file=output)
     return None
 
 
@@ -994,7 +995,7 @@ def _settings_files_pinning_routing() -> list:
     return conflicting
 
 
-def _status_line_args(port: int, claude_args: list[str]) -> list[str]:
+def _status_line_args(port: int, claude_args: list[str], *, quiet: bool = False) -> list[str]:
     """`claude` arguments adding a status line that shows the Dashboard URL,
     so it stays visible for the whole session instead of scrolling away with
     the launch banner.
@@ -1020,7 +1021,8 @@ def _status_line_args(port: int, claude_args: list[str]) -> list[str]:
         }
         for path, keys in conflicting:
             print(f"Note: {path} sets {', '.join(keys)} — overriding it for this "
-                  f"session so requests go through Tokenwell.")
+                  f"session so requests go through Tokenwell.",
+                  file=sys.stderr if quiet else sys.stdout)
 
     if not _user_already_has_a_status_line():
         label = f"\u26a1 Tokenwell \u00b7 http://{LOOPBACK_HOST}:{port}"
@@ -1275,12 +1277,13 @@ def purge(port: int = DEFAULT_PORT, assume_yes: bool = False) -> int:
     return 0
 
 
-def _ensure_daemon(port: int) -> bool:
+def _ensure_daemon(port: int, *, quiet: bool = False) -> bool:
     """Starts the daemon if it is not already answering. Shared by `code` and
     `ui` so the two cannot drift apart on how routing is set up."""
     if _probe_health(LOOPBACK_HOST, port):
         return True
-    print(f"Daemon isn't running on {LOOPBACK_HOST}:{port} yet — starting it now…")
+    if not quiet:
+        print(f"Daemon isn't running on {LOOPBACK_HOST}:{port} yet — starting it now…")
     if sys.platform == "linux":
         try:
             daemon_installer.import_display_environment()
@@ -1310,7 +1313,8 @@ def _ensure_daemon(port: int) -> bool:
                     daemon_installer.start()
                     for _ in range(30):
                         if _probe_health(LOOPBACK_HOST, port):
-                            print("Started the installed service.")
+                            if not quiet:
+                                print("Started the installed service.")
                             return True
                         time.sleep(0.2)
                     print(f"Installed service did not answer /health on port {port} within 6s.", file=sys.stderr)
@@ -1337,9 +1341,11 @@ def _ensure_daemon(port: int) -> bool:
     for _ in range(30):
         if _probe_health(LOOPBACK_HOST, port):
             if sys.platform == "linux" and service.get("installed") and service.get("manager_reachable") is False:
-                print("Started outside the service manager because it is unreachable.")
+                if not quiet:
+                    print("Started outside the service manager because it is unreachable.")
             else:
-                print("Started (not installed for auto-start — run `tokenwell install` for that).")
+                if not quiet:
+                    print("Started (not installed for auto-start — run `tokenwell install` for that).")
             return True
         time.sleep(0.2)
     print(f"Daemon didn't come up on {LOOPBACK_HOST}:{port} within 6s — "
@@ -2107,7 +2113,7 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
               "https://github.com/openai/codex", file=sys.stderr)
         return 1
 
-    if not _ensure_daemon(port):
+    if not _ensure_daemon(port, quiet=quiet):
         return 1
 
     try:
@@ -2155,12 +2161,12 @@ def codex(port: int, codex_args: list[str], profile_arg: Optional[str] = None,
         if refusal:
             print(refusal, file=sys.stderr)
             return 1
-        if len(codex_profiles) > 1 and sys.stdin.isatty():
+        if len(codex_profiles) > 1 and sys.stdin.isatty() and not quiet:
             # Short timeout deliberately, same reasoning as code(): the picker
             # must never stall on an unreachable daemon.
             live_profiles = _fetch_live_profiles(LOOPBACK_HOST, port, timeout=1.0)
             try:
-                forced_profile = _prompt_profile_choice(codex_picker_profiles, live_profiles)
+                forced_profile = _prompt_profile_choice(codex_picker_profiles, live_profiles, quiet=quiet)
             except (KeyboardInterrupt, EOFError):
                 print("\nCancelled.", file=sys.stderr)
                 return 1
@@ -2228,7 +2234,7 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
         print("Claude Code CLI (`claude`) not found on PATH. Install/update Claude Code first.", file=sys.stderr)
         return 1
 
-    if not _ensure_daemon(port):
+    if not _ensure_daemon(port, quiet=quiet):
         return 1
 
     # A daemon can run for weeks while providers ship models mid-day; a
@@ -2297,12 +2303,13 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
         # one per branch". Prompting would pin the session and silently undo
         # the flag.
         pass
-    elif not profile_arg and selected_accounts is None and len(picker_profiles) > 1 and sys.stdin.isatty():
+    elif (not profile_arg and selected_accounts is None and len(picker_profiles) > 1
+          and sys.stdin.isatty() and not quiet):
         # Short timeout deliberately: this is the interactive launch path,
         # and an unreachable daemon must not stall the picker — it just
         # renders bare names (see _fetch_live_profiles' own None fallback).
         try:
-            forced_profile = _prompt_profile_choice(picker_profiles, live_profiles)
+            forced_profile = _prompt_profile_choice(picker_profiles, live_profiles, quiet=quiet)
         except (KeyboardInterrupt, EOFError):
             print("\nCancelled.", file=sys.stderr)
             return 1
@@ -2359,7 +2366,7 @@ def code(port: int, claude_args: list[str], profile_arg: Optional[str] = None,
     exe = base[0]
     extra = [] if no_launcher_args else base[1:]
     combined = [*extra, *claude_args]
-    status_line_args = [] if no_launcher_args else _status_line_args(port, combined)
+    status_line_args = [] if no_launcher_args else _status_line_args(port, combined, quiet=quiet)
     argv = [exe, *status_line_args, *combined]
     if os.name == "nt":
         # Windows has no real exec: os.execvp spawns a child and exits the
@@ -3094,7 +3101,8 @@ def main(argv=None) -> int:
         prog="tokenwell", add_help=True,
         epilog="Short command: `tw` (e.g. `tw code`, `tw status`, `tw doctor`).")
     parser.add_argument("--version", action="version", version=__version__)
-    parser.add_argument("--quiet", action="store_true", help="suppress the interactive launch mark")
+    parser.add_argument("--quiet", action="store_true",
+                        help="keep launch narration off stdout for clean child output")
     sub = parser.add_subparsers(dest="cmd")
     # Every --port below defaults to None, not DEFAULT_PORT: argparse's own
     # default can't tell "flag omitted" from "flag given but happened to
