@@ -282,7 +282,7 @@ def test_the_settings_endpoint_publishes_the_decision_reason(monkeypatch, tmp_pa
     assert entry["id"] == "c" and entry["name"] == "C"
     assert entry["window"] == 272_000 and entry["budget"] == 226_400
     assert entry["assumed"] is False and preview["guard"]["assumed"] is False
-    assert "gpt-5.6-terra" in entry["models"]
+    assert "gpt-6.1-terra" in entry["models"]
     assert entry["model_budgets"]
 
     claude_only = Pool(profiles=[Profile(id="a", name="A", kind="oauth", automatic=True)],
@@ -326,7 +326,7 @@ def test_the_launch_note_names_each_codex_account_and_its_window():
                     auth_mode="chatgpt_subscription")
     pool = Pool(profiles=[_OAUTH, codex], settings=pool_settings([_OAUTH, codex]))
     [line] = cli._codex_guard_lines(pool, pool.profiles, None)
-    assert "Work ChatGPT" in line and "~226K" in line and "gpt-5.6-terra" in line
+    assert "Work ChatGPT" in line and "~443K" in line and "gpt-6.1-terra" in line
     assert "assumed" not in line
     assert cli._codex_guard_lines(Pool(profiles=[_OAUTH], settings=pool_settings([_OAUTH])), [_OAUTH], None) == []
 

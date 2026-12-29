@@ -98,7 +98,7 @@ def test_grid_order_indices_follow_clamping_and_suppression():
     assert len(grid) == 12
     assert [r["requested_effort"] for r in grid[:6]] == list(EFFORTS)
     assert grid[0] == {"claude_model": "claude-opus-4-6", "requested_effort": None,
-                       "row_index": 2, "source_effort": "*", "model": "gpt-5.6-terra", "effort": "high",
+                       "row_index": 2, "source_effort": "*", "model": "gpt-6.1-terra", "effort": "high",
                        "claude_effort": None, "configured_claude_effort": None, "note": "follows"}
     assert grid[5] == {"claude_model": "claude-opus-4-6", "requested_effort": "max",
                        "row_index": 0, "source_effort": "max", "model": "custom", "effort": "max",
@@ -136,7 +136,7 @@ def test_defaults_follow_but_missing_saved_effort_is_concrete():
 LEGACY_ROWS = [
     row("claude-mythos-5-1", model="gpt-6-astra", effort="xhigh"),
     row("claude-fable-5-1", model="gpt-6-astra", effort="high"),
-    row("claude-opus-5-5", model="gpt-5.6-sol", effort="high"),
+    row("claude-opus-5-5", model="gpt-6.2-sol", effort="high"),
     row("claude-sonnet-5-5", model="gpt-6-sol", effort="medium"),
     row("claude-haiku-5-5", model="gpt-6-luna", effort="low"),
 ]
@@ -152,6 +152,38 @@ def test_live_five_rows_remain_identical_for_all_thirty_pairs(legacy, effort):
     assert models.map_model(legacy["claude_model"], parity=rows, requested_effort=effort) == models.OpenAIModelTarget(
         legacy["model"], legacy["effort"])
     assert models.claude_effort_for(legacy["claude_model"], rows, requested_effort=effort) is None
+
+
+def test_load_migrates_retired_saved_models_once_and_records_one_event(tmp_path, monkeypatch):
+    import tokenwell.activity as activity
+
+    config_file = tmp_path / "config.json"
+    raw_rows = [
+        row("claude-opus-5-5", model="gpt-5.6-terra", effort="high"),
+        row("claude-sonnet-5", model="gpt-5.6-sol", effort="medium"),
+        row("claude-haiku-5-5", model="gpt-5.6-luna", effort="low"),
+        row("claude-fable-5-1", model="gpt-6.2-sol", effort="medium"),
+    ]
+    config_file.write_text(json.dumps({"settings": {"model_parity": raw_rows}}))
+    monkeypatch.setattr(config, "CONFIG_FILE", config_file)
+    monkeypatch.setattr(config, "APP_DIR", tmp_path)
+    events = []
+    monkeypatch.setattr(activity, "record", lambda category, text: events.append((category, text)))
+
+    pool = config.load_pool()
+    expected = [dict(r) for r in raw_rows]
+    expected[0]["model"] = "gpt-6.1-terra"
+    expected[1]["model"] = "gpt-6.2-sol"
+    saved = json.loads(config_file.read_text())["settings"]["model_parity"]
+    assert saved == expected
+    assert [r["model"] for r in pool.settings.model_parity[:4]] == [r["model"] for r in expected]
+    assert len(events) == 1
+    assert events[0][0] == "config"
+    assert "gpt-5.6-terra → gpt-6.1-terra" in events[0][1]
+    assert "gpt-5.6-sol → gpt-6.2-sol" in events[0][1]
+
+    config.load_pool()
+    assert len(events) == 1
 
 
 def test_profile_window_summary_includes_override_targets():
@@ -177,7 +209,7 @@ def test_legacy_spellings_pin_ad6ef5f_results(effort, shape, stem, date, overlay
         expected_base = expected_dated = ("gpt-6-astra", "low")
     else:
         expected_base = ("gpt-6-astra", "xhigh")
-        expected_dated = ("gpt-6-luna" if "mythos" in stem else "gpt-5.6-terra", "low")
+        expected_dated = ("gpt-6-luna" if "mythos" in stem else "gpt-6.1-terra", "low")
     for requested, expected in [(stem, expected_base), (dated, expected_dated),
                                 (stem + "-20261201", expected_base)]:
         assert models.map_model(requested, parity=raw, requested_effort=effort) == models.OpenAIModelTarget(*expected)
@@ -215,16 +247,16 @@ def test_whitespace_duplicate_keys_pin_ad6ef5f_results(shape):
     cleaned = config._validated_model_parity(raw)
     assert cleaned == {"claude-opus-5": {"effort": "low"}}
     target = [r for r in models.normalize_parity(cleaned) if r["claude_model"] == "claude-opus-5"]
-    assert target == [{"claude_model": "claude-opus-5", "model": "gpt-5.6-terra",
+    assert target == [{"claude_model": "claude-opus-5", "model": "gpt-6.1-terra",
                        "effort": "low", "claude_effort": None}]
 
 
-# Executed against ad6ef5f without a loaded catalogue: all empty shapes yield
-# these exact rows; every incoming effort keeps each concrete target unchanged.
+# Without a loaded catalogue, empty shapes yield current curated rows; every
+# incoming effort keeps each concrete target unchanged.
 LEGACY_EMPTY_ROWS = [
-    row('claude-fable-5', model='gpt-5.6-sol', effort='medium', claude_effort=None),
-    row('claude-opus-5-5', model='gpt-5.6-terra', effort='high', claude_effort=None),
-    row('claude-sonnet-5', model='gpt-5.6-terra', effort='medium', claude_effort=None),
+    row('claude-fable-5', model='gpt-6.1-terra', effort='medium', claude_effort=None),
+    row('claude-opus-5-5', model='gpt-6.1-terra', effort='high', claude_effort=None),
+    row('claude-sonnet-5', model='gpt-6.1-terra', effort='medium', claude_effort=None),
     row('claude-haiku-4-5-20251001', model='gpt-5.6-luna', effort='low', claude_effort=None),
 ]
 
@@ -392,7 +424,7 @@ def test_grid_missing_base_uses_curated_fallback():
             assert (cell["model"], cell["effort"], cell["row_index"]) == ("custom", "max", 0)
             assert cell["note"] == "override"
         else:
-            assert (cell["model"], cell["effort"]) == ("gpt-5.6-terra", "medium")
+            assert (cell["model"], cell["effort"]) == ("gpt-6.1-terra", "medium")
             assert cell["note"] == "no base row (fallback)"
             assert cell["row_index"] is None
             assert cell["source_effort"] is None
@@ -424,7 +456,7 @@ def test_native_tier_seeds_survive_catalogue_deprecation(day, loaded, action, mo
     saved = config.load_pool().settings.model_parity
     assert [r['claude_model'] for r in saved] == [v.removesuffix('[1m]') for v in cli._MODEL_TIER_IDS.values()]
     assert [r['claude_model'] for r in saved] == DOCUMENTED_DEFAULT_IDS
-    assert [r['model'] for r in saved] == ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-terra', 'gpt-5.6-luna']
+    assert [r['model'] for r in saved] == ['gpt-6.1-terra', 'gpt-6.1-terra', 'gpt-6.1-terra', 'gpt-5.6-luna']
     assert all(r['effort'] == 'follow' for r in saved)
     assert models.default_parity_rows(cat) == models.normalize_parity(saved, cat)
 

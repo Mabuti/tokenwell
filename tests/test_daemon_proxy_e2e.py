@@ -122,6 +122,7 @@ def test_the_capacity_guards_400_reaches_the_client_in_anthropics_exact_shape(mo
     monkeypatch.setattr("tokenwell.gateway.secret_store", FakeSecretStore({"c": "tok"}))
     monkeypatch.setattr("tokenwell.gateway.runtime_state.RUNTIME_STATE_FILE", tmp_path / "runtime_state.json")
     save_pool(Pool(profiles=[Profile(id="c", name="C", kind="codex", auth_mode="chatgpt_subscription",
+                                     codex_model="gpt-6.1-terra-272k",
                                      automatic=True, enabled=True)]))
     monkeypatch.setattr("tokenwell.gateway.openai_bridge.run",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not reach OpenAI")))

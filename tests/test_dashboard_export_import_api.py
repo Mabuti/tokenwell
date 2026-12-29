@@ -150,8 +150,8 @@ def test_import_preview_wrong_passphrase(running_server):
 def test_import_invalidates_both_substitution_caches_only_when_parity_changes(running_server, monkeypatch, change):
     from tokenwell import config, openai_bridge as bridge
     base, csrf = running_server
-    initial = [{'claude_model': 'claude-fable-5-1', 'model': 'gpt-5.6-terra', 'effort': 'high'}]
-    desired = [{'claude_model': 'claude-fable-5-1', 'model': 'gpt-5.6-sol', 'effort': 'max'}]
+    initial = [{'claude_model': 'claude-fable-5-1', 'model': 'gpt-6.1-terra', 'effort': 'high'}]
+    desired = [{'claude_model': 'claude-fable-5-1', 'model': 'gpt-6.2-sol', 'effort': 'max'}]
     config.update_settings(model_parity=initial)
     model_cache = {'gpt-5.6-sol': 'gpt-5.6-terra'}
     effort_cache = {('fixture.invalid', 'gpt-5.6-sol', 'max'): 'high'}
@@ -170,7 +170,8 @@ def test_import_invalidates_both_substitution_caches_only_when_parity_changes(ru
                          {'bundle': bundle, 'import_settings': change != 'disabled'},
                          {'X-CSRF-Token': csrf})
     assert status == (400 if change == 'invalid' else 200)
-    assert config.load_pool().settings.model_parity == (desired if change == 'changed' else initial)
+    migrated = desired if change == 'changed' else initial
+    assert config.load_pool().settings.model_parity == migrated
     assert bridge._MODEL_SUBSTITUTIONS == ({} if change == 'changed' else model_cache)
     assert bridge._EFFORT_SUBSTITUTIONS == ({} if change == 'changed' else effort_cache)
 
@@ -182,8 +183,8 @@ def test_model_map_serves_curated_reference_even_with_custom_saved_rows(running_
     status, data = _request(f'{base}/api/codex/model-map')
     assert status == 200
     assert [(r['claude_model'], r['model'], r['effort']) for r in data['curated_defaults']] == [
-        ('claude-fable-5-1', 'gpt-5.6-sol', 'medium'),
-        ('claude-opus-5-5', 'gpt-5.6-terra', 'high'),
-        ('claude-sonnet-5', 'gpt-5.6-terra', 'medium'),
+        ('claude-fable-5-1', 'gpt-6.1-terra', 'medium'),
+        ('claude-opus-5-5', 'gpt-6.1-terra', 'high'),
+        ('claude-sonnet-5', 'gpt-6.1-terra', 'medium'),
         ('claude-haiku-4-5', 'gpt-5.6-luna', 'low'),
     ]

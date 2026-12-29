@@ -137,13 +137,38 @@ def test_a_rejected_model_falls_back_to_the_next_one(monkeypatch):
         _ok(),
     ])
     body = json.dumps({"model": "claude-fable-5", "messages": [{"role": "user", "content": "hi"}]}).encode()
+    parity = [{"claude_model": "claude-fable-5", "model": "gpt-5.6-sol", "effort": "medium"}]
 
-    result = run(_subscription_profile(), _cred(), body)
+    result = run(_subscription_profile(), _cred(), body, parity=parity)
     list(result.body_chunks)
 
     assert result.status == 200
     assert _sent_model(conns[0]) == "gpt-5.6-sol"       # Fable's default target
-    assert _sent_model(conns[1]) == "gpt-5.6-terra"     # first rung below it
+    assert _sent_model(conns[1]) == "gpt-6.2-sol"       # same-tier successor
+
+
+def test_rejected_retired_terra_retries_supported_successor_not_luna(monkeypatch):
+    conns = _install_fake_connections(monkeypatch, [
+        FakeHTTPResponse(400, {}, json.dumps({"error": {
+            "type": "model_not_found",
+            "code": "model_not_found",
+            "param": "model",
+            "message": "The 'gpt-5.6-terra' model is not supported when using Codex with a ChatGPT account.",
+            "subreason": "model_not_in_accessible_catalog",
+        }}).encode()),
+        _ok(),
+    ])
+    parity = [
+        {"claude_model": "claude-sonnet-5", "model": "gpt-5.6-terra", "effort": "medium"},
+    ]
+    body = json.dumps({"model": "claude-sonnet-5", "messages": [{"role": "user", "content": "hi"}]}).encode()
+
+    result = run(_subscription_profile(), _cred(), body, parity=parity)
+    list(result.body_chunks)
+
+    assert result.status == 200
+    assert _sent_model(conns[0]) == "gpt-5.6-terra"
+    assert _sent_model(conns[1]) == "gpt-6.1-terra"
 
 
 def test_a_working_substitution_is_reused_on_the_next_request(monkeypatch):
@@ -151,15 +176,16 @@ def test_a_working_substitution_is_reused_on_the_next_request(monkeypatch):
         _model_error("The model `gpt-5.6-sol` does not exist."), _ok(), _ok(),
     ])
     body = json.dumps({"model": "claude-fable-5", "messages": [{"role": "user", "content": "hi"}]}).encode()
+    parity = [{"claude_model": "claude-fable-5", "model": "gpt-5.6-sol", "effort": "medium"}]
 
-    list(run(_subscription_profile(), _cred(), body).body_chunks)
-    list(run(_subscription_profile(), _cred(), body).body_chunks)
+    list(run(_subscription_profile(), _cred(), body, parity=parity).body_chunks)
+    list(run(_subscription_profile(), _cred(), body, parity=parity).body_chunks)
 
     # The third connection is the second request: it must skip the model
     # already known to be rejected (sol) rather than pay for that failure
     # again — going straight to the learned working substitute.
     assert len(conns) == 3
-    assert _sent_model(conns[2]) == "gpt-5.6-terra"
+    assert _sent_model(conns[2]) == "gpt-6.2-sol"
 
 
 def test_a_non_model_error_is_returned_without_retrying(monkeypatch):
@@ -178,15 +204,16 @@ def test_a_non_model_error_is_returned_without_retrying(monkeypatch):
 
 def test_when_every_model_is_rejected_the_last_error_is_returned(monkeypatch):
     rejection = "model is not supported"
-    # Opus maps to gpt-5.6-terra; its full walk is terra -> luna -> astra -> sol.
-    conns = _install_fake_connections(monkeypatch, [_model_error(rejection) for _ in range(4)])
+    # A retired saved Terra target walks its full ladder and returns final rejection.
+    conns = _install_fake_connections(monkeypatch, [_model_error(rejection) for _ in range(9)])
     body = json.dumps({"model": "claude-opus-5", "messages": [{"role": "user", "content": "hi"}]}).encode()
+    parity = [{"claude_model": "claude-opus-5", "model": "gpt-5.6-terra", "effort": "high"}]
 
-    result = run(_subscription_profile(), _cred(), body)
+    result = run(_subscription_profile(), _cred(), body, parity=parity)
     chunks = b"".join(result.body_chunks)
 
     assert result.status == 400
-    assert len(conns) == 4
+    assert len(conns) == 9
     assert b"not supported" in chunks
 
 
@@ -529,13 +556,13 @@ def test_a_context_length_refusal_retries_once_without_replayed_reasoning(monkey
     for, so it is the first thing to drop when the model says the prompt is
     too long — not the conversation."""
     codex_state.clear()
-    codex_state.remember_reasoning("p1", "gpt-5.6-terra", ["call:toolu_1"],
+    codex_state.remember_reasoning("p1", "gpt-6.1-terra", ["call:toolu_1"],
                                    [{"type": "reasoning", "id": "rs_1", "encrypted_content": "x" * 64}])
     responses = [
         FakeHTTPResponse(400, {"content-type": "application/json"},
                          json.dumps({"error": {"message": "Your input exceeds the maximum context length"}}).encode()),
         FakeHTTPResponse(200, {"content-type": "text/event-stream"}, _sse_body([
-            {"type": "response.created", "response": {"id": "r1", "model": "gpt-5.6-terra"}},
+            {"type": "response.created", "response": {"id": "r1", "model": "gpt-6.1-terra"}},
             {"type": "response.completed", "response": {"usage": {"input_tokens": 1, "output_tokens": 1}}},
         ])),
     ]

@@ -270,7 +270,7 @@ def test_codex_profile_windows_reports_the_tightest_budget_across_targets():
     summary = openai_models.codex_profile_windows(p, parity=None)
     assert summary["window"] == 272_000 and summary["budget"] == 226_400
     assert summary["assumed"] is False
-    assert "gpt-5.6-terra" in summary["models"]
+    assert "gpt-6.1-terra" in summary["models"]
     assert summary["model_budgets"]
     assert summary["assumptions"] == []
 

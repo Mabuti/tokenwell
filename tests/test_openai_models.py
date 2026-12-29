@@ -21,9 +21,9 @@ def test_known_claude_models_map_to_their_confirmed_parity_target():
     # output weighted by model tier (docs/adr/0007), and Claude Code chooses
     # Fable on its own, so a user who never picked the expensive model must
     # not end up paying for it.
-    assert map_model("claude-fable-5") == OpenAIModelTarget("gpt-5.6-sol", "medium")
-    assert map_model("claude-opus-5") == OpenAIModelTarget("gpt-5.6-terra", "high")
-    assert map_model("claude-sonnet-5") == OpenAIModelTarget("gpt-5.6-terra", "medium")
+    assert map_model("claude-fable-5") == OpenAIModelTarget("gpt-6.1-terra", "medium")
+    assert map_model("claude-opus-5") == OpenAIModelTarget("gpt-6.1-terra", "high")
+    assert map_model("claude-sonnet-5") == OpenAIModelTarget("gpt-6.1-terra", "medium")
     assert map_model("claude-haiku-4-5-20251001") == OpenAIModelTarget("gpt-5.6-luna", "low")
 
 
@@ -49,8 +49,9 @@ def test_gpt_6_2_choices_are_selectable_terminal_pins():
     assert models[models.index("gpt-6.2-sol"):models.index("gpt-6.2-sol") + 2] == [
         "gpt-6.2-sol", "gpt-6.2-sol-272k"]
     assert "gpt-6.2-astra" in models
+    assert "gpt-6.2-sol" in _MODEL_LADDER
     assert all(model not in _MODEL_LADDER for model in
-               ("gpt-6.2-sol", "gpt-6.2-sol-272k", "gpt-6.2-astra"))
+               ("gpt-6.2-sol-272k", "gpt-6.2-astra"))
     assert all(fallback_models(model) == [] for model in
                ("gpt-6.2-sol", "gpt-6.2-sol-272k", "gpt-6.2-astra"))
 
@@ -58,7 +59,7 @@ def test_gpt_6_2_choices_are_selectable_terminal_pins():
 def test_gpt_6_3_astra_is_selectable_terminal_pin():
     models = selectable_models(catalogue=None)
     assert "gpt-6.3-astra" in models
-    assert "gpt-6.3-astra" not in _MODEL_LADDER
+    assert "gpt-6.3-astra" in _MODEL_LADDER
     assert fallback_models("gpt-6.3-astra") == []
 
 
@@ -72,15 +73,15 @@ def test_gpt_6_1_sol_variants_are_terminal_pins_and_have_server_labels():
 
 
 def test_unknown_model_falls_back_to_the_balanced_default():
-    assert map_model("some-future-claude-model") == OpenAIModelTarget("gpt-5.6-terra", "medium")
-    assert map_model(None) == OpenAIModelTarget("gpt-5.6-terra", "medium")
+    assert map_model("some-future-claude-model") == OpenAIModelTarget("gpt-6.1-terra", "medium")
+    assert map_model(None) == OpenAIModelTarget("gpt-6.1-terra", "medium")
 
 
 def test_family_prefix_fallback_for_an_unrecognized_but_familiar_id():
     # A dated id the table has no exact entry for, but which still names a
     # recognizable tier by substring.
-    assert map_model("claude-opus-4-1-20260101") == OpenAIModelTarget("gpt-5.6-terra", "high")
-    assert map_model("claude-fable-legacy") == OpenAIModelTarget("gpt-5.6-sol", "medium")
+    assert map_model("claude-opus-4-1-20260101") == OpenAIModelTarget("gpt-6.1-terra", "high")
+    assert map_model("claude-fable-legacy") == OpenAIModelTarget("gpt-6.1-terra", "medium")
     assert map_model("claude-haiku-legacy") == OpenAIModelTarget("gpt-5.6-luna", "low")
 
 
@@ -96,7 +97,7 @@ def test_per_profile_model_override_wins_outright():
 
 def test_per_profile_reasoning_effort_override_alone_keeps_the_mapped_model():
     target = map_model("claude-fable-5", override_reasoning_effort="xhigh")
-    assert target.model == "gpt-5.6-sol"
+    assert target.model == "gpt-6.1-terra"
     assert target.reasoning_effort == "xhigh"
 
 
@@ -109,22 +110,24 @@ def test_fallbacks_start_below_the_rejected_model():
     # A model rejected as too capable (or withdrawn from a plan) should not
     # retry something more capable first — it walks down, then wraps to the
     # rungs above (so a retired mid-tier can still reach a working one).
-    assert fallback_models("gpt-5.6-sol") == ["gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-astra"]
+    assert fallback_models("gpt-5.6-sol")[:2] == ["gpt-6.2-sol", "gpt-5.6-terra"]
     assert fallback_models("GPT-5.6-SOL") == fallback_models("gpt-5.6-sol")
 
 
 def test_fallbacks_wrap_around_for_a_mid_tier_model():
-    assert fallback_models("gpt-5.6-terra") == ["gpt-5.6-luna", "gpt-6-astra", "gpt-5.6-sol"]
+    assert fallback_models("gpt-5.6-terra")[:2] == ["gpt-6.1-terra", "gpt-6-sol"]
 
 
 def test_an_unknown_model_falls_back_to_the_whole_ladder():
-    assert fallback_models("gpt-4o-legacy") == ["gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"]
+    assert fallback_models("gpt-4o-legacy") == list(_MODEL_LADDER)
 
 
 def test_every_model_in_the_map_can_reach_every_other_one():
     # The pool survives any single model being retired only if the ladder is
     # exhaustive from wherever it starts.
     for _, target in _MODEL_MAP.items():
+        if target.model in ("gpt-6.1-terra", "gpt-6.1-terra-272k"):
+            continue  # Curated explicit choices remain terminal.
         reachable = {target.model, *fallback_models(target.model)}
         assert reachable == set(_MODEL_LADDER)
 

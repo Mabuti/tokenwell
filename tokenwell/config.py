@@ -793,6 +793,20 @@ def load_pool() -> Pool:
     ]
     profiles = normalize_forced_subagents(profiles)
     settings_data = data.get("settings", {})
+    parity_before = settings_data.get("model_parity")
+    parity_after, replacements = _upgrade_retired_codex_models(parity_before)
+    if parity_after != parity_before:
+        settings_data["model_parity"] = parity_after
+        tmp = CONFIG_FILE.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(data, indent=2) + "\n")
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        tmp.replace(CONFIG_FILE)
+        from . import activity
+        changes = ", ".join(f"{old} → {new}" for old, new in replacements)
+        activity.record("config", f"Updated saved Codex model targets: {changes}")
     old_profiles = data.get("profiles", [])
     migration = "rotation_pools" not in settings_data
     if migration:
@@ -1001,6 +1015,30 @@ def _validated_launchers(raw) -> dict:
 def upgrade_reasoning_effort(effort):
     from .openai_models import upgrade_reasoning_effort as upgrade
     return upgrade(effort)
+
+
+def _upgrade_retired_codex_models(raw):
+    successors = {"gpt-5.6-terra": "gpt-6.1-terra", "gpt-5.6-sol": "gpt-6.2-sol"}
+    replacements = []
+    if isinstance(raw, list):
+        upgraded = []
+        for row in raw:
+            if isinstance(row, dict) and row.get("model") in successors:
+                old = row["model"]
+                row = {**row, "model": successors[old]}
+                replacements.append((old, successors[old]))
+            upgraded.append(row)
+        return upgraded, replacements
+    if isinstance(raw, dict):
+        upgraded = {}
+        for key, row in raw.items():
+            if isinstance(row, dict) and row.get("model") in successors:
+                old = row["model"]
+                row = {**row, "model": successors[old]}
+                replacements.append((old, successors[old]))
+            upgraded[key] = row
+        return upgraded, replacements
+    return raw, replacements
 
 
 def _upgrade_parity_efforts(raw):

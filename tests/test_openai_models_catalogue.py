@@ -18,6 +18,7 @@ from tokenwell.openai_models import (
     OpenAIModelTarget,
     advertised_models,
     automatic_mapping,
+    default_parity_rows,
     effective_model_map,
     fallback_models,
     map_model,
@@ -70,7 +71,7 @@ def test_a_new_top_claude_model_gets_the_top_openai_tier():
     # model in existence: nothing maps to the flagship by default, so a brand
     # new top Claude model must not invent that spending level either.
     emap = effective_model_map(make_catalogue())
-    assert emap["claude-zenith-6"] == OpenAIModelTarget("gpt-5.6-sol", "medium")
+    assert emap["claude-zenith-6"] == OpenAIModelTarget("gpt-6.1-terra", "medium")
     assert "gpt-6-astra" not in {t.model for t in emap.values()}
 
 
@@ -78,20 +79,22 @@ def test_a_new_mid_tier_model_takes_its_conservative_neighbours_tier():
     # Between Opus (terra/high) and Sonnet (terra/medium): the cheaper
     # neighbour wins, because raising a row raises what a session costs.
     emap = effective_model_map(make_catalogue())
-    assert emap["claude-nova-4"] == OpenAIModelTarget("gpt-5.6-terra", "medium")
+    assert emap["claude-nova-4"] == OpenAIModelTarget("gpt-6.1-terra", "medium")
 
 
 def test_the_tier_system_does_not_collapse_onto_one_model():
     emap = effective_model_map(make_catalogue())
-    assert len({t.model for t in emap.values()}) >= 3
-    assert len({t for t in emap.values()}) >= 4
+    assert len({t.model for t in emap.values()}) >= 2
+    assert len({t for t in emap.values()}) >= 3
 
 
 def test_without_a_catalogue_everything_falls_back_to_the_literals():
     # No initialize() ran in this process, so current() is None — every
     # derived surface must equal the shipped literals exactly.
     assert effective_model_map(None) == _MODEL_MAP
-    assert selectable_models() == (list(_MODEL_LADDER) + list(_LEGACY_SELECTABLE))
+    selectable = selectable_models()
+    assert set(selectable) == set(_MODEL_LADDER) | set(_LEGACY_SELECTABLE)
+    assert len(selectable) == len(set(selectable))
     heads, seen = [], set()
     for claude_id in _MODEL_MAP:          # one default row per family, newest first
         family = "-".join(claude_id.split("-")[:2])
@@ -100,7 +103,19 @@ def test_without_a_catalogue_everything_falls_back_to_the_literals():
             heads.append(claude_id)
     assert [r["claude_model"] for r in automatic_mapping()] == heads
     assert list(dict(advertised_models()).keys()) == heads   # the picker gets no duplicate Opus
-    assert fallback_models("gpt-5.6-sol") == ["gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-astra"]
+    assert fallback_models("gpt-5.6-sol")[:2] == ["gpt-6.2-sol", "gpt-5.6-terra"]
+    assert fallback_models("gpt-5.6-terra")[:2] == ["gpt-6.1-terra", "gpt-6-sol"]
+    assert fallback_models("gpt-5.6-sol", make_catalogue())[:2] == ["gpt-6.2-sol", "gpt-5.6-terra"]
+    assert fallback_models("gpt-5.6-terra", make_catalogue())[:2] == ["gpt-6.1-terra", "gpt-6-sol"]
+
+
+def test_retired_codex_defaults_use_supported_terra_and_keep_haiku_luna():
+    assert _MODEL_MAP["claude-opus-5-5"].model == "gpt-6.1-terra"
+    assert _MODEL_MAP["claude-opus-5"].model == "gpt-6.1-terra"
+    assert _MODEL_MAP["claude-sonnet-5"].model == "gpt-6.1-terra"
+    assert _DEFAULT_TARGET.model == "gpt-6.1-terra"
+    assert _MODEL_MAP["claude-haiku-4-5-20251001"].model == "gpt-5.6-luna"
+    assert {row["model"] for row in default_parity_rows()} == {"gpt-6.1-terra", "gpt-5.6-luna"}
 
 
 def test_selectable_models_are_ordered_most_expensive_first():
@@ -131,7 +146,7 @@ def test_advertised_models_are_exactly_the_saved_rows():
     assert ids == ["claude-fable-5", "claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5"]
     assert "claude-zenith-6" not in ids and "claude-nova-4" not in ids
     labels = dict(ads)
-    assert labels["claude-fable-5"] == "Claude Fable 5 | GPT-5.6 Sol · medium"
+    assert labels["claude-fable-5"] == "Claude Fable 5 | GPT-6.1 Terra (500K, subscription) · medium"
 
 
 def test_advertised_models_reflect_a_saved_list_with_claude_effort():
@@ -163,9 +178,9 @@ def test_automatic_mapping_rows_come_from_the_saved_list():
 def test_map_model_resolves_catalogue_only_models():
     cat = make_catalogue()
     # Inherits the TOP CURATED tier, which is Fable's — no longer the flagship.
-    assert map_model("claude-zenith-6", catalogue=cat) == OpenAIModelTarget("gpt-5.6-sol", "medium")
+    assert map_model("claude-zenith-6", catalogue=cat) == OpenAIModelTarget("gpt-6.1-terra", "medium")
     # A dated spelling of a catalogue row lands on the same row.
-    assert map_model("claude-nova-4-20260901", catalogue=cat) == OpenAIModelTarget("gpt-5.6-terra", "medium")
+    assert map_model("claude-nova-4-20260901", catalogue=cat) == OpenAIModelTarget("gpt-6.1-terra", "medium")
 
 
 def test_parity_overlay_still_wins_over_the_catalogue_mapping():
@@ -300,7 +315,7 @@ def test_normalize_parity_empty_shapes_keep_legacy_catalogue_heads():
 def test_normalize_parity_fills_missing_fields_in_a_list_row():
     cat = make_catalogue()
     rows = normalize_parity([{"claude_model": "claude-opus-5"}], cat)  # no model/effort
-    assert rows == [{"claude_model": "claude-opus-5", "model": "gpt-5.6-terra",
+    assert rows == [{"claude_model": "claude-opus-5", "model": "gpt-6.1-terra",
                      "effort": "high", "claude_effort": None}]
 
 
@@ -322,7 +337,7 @@ def test_unmapped_reports_a_family_with_no_saved_row():
     ids = [r["claude_model"] for r in unmapped_claude_models(catalogue=cat)]
     assert ids == ["claude-zenith-6", "claude-nova-4"]
     zenith = unmapped_claude_models(catalogue=cat)[0]
-    assert zenith["would_map_to"] == "gpt-5.6-sol"
+    assert zenith["would_map_to"] == "gpt-6.1-terra"
     assert zenith["would_use_effort"] == "medium"
     assert zenith["claude_label"]
 

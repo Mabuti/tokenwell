@@ -705,7 +705,7 @@ def _unavailable(gpt_model, resets_at=None):
 
 
 def test_a_codex_profile_counts_as_spent_when_fables_gpt_target_is_unavailable(pool_env):
-    """The whole point: claude-fable-5 maps to gpt-5.6-sol, and if OpenAI says
+    """The whole point: claude-fable-5 maps to gpt-6.1-terra, and if OpenAI says
     that model is unavailable on this account the account has spent its
     Fable week — the Codex counterpart of Anthropic's Fable bucket."""
     from datetime import datetime, timedelta, timezone
@@ -719,7 +719,7 @@ def test_a_codex_profile_counts_as_spent_when_fables_gpt_target_is_unavailable(p
     gw.runtime_snapshot()   # prime
     later = datetime.now(timezone.utc) + timedelta(hours=3)
     with gw._lock:
-        gw._runtime["c"].model_usage = _unavailable("gpt-5.6-sol", later)
+        gw._runtime["c"].model_usage = _unavailable("gpt-6.1-terra", later)
     gw.runtime_snapshot()   # re-sync recomputes blocked_models
 
     assert "claude-fable-5" in gw._runtime["c"].blocked_models
@@ -730,9 +730,8 @@ def test_a_codex_profile_counts_as_spent_when_fables_gpt_target_is_unavailable(p
     assert must_leave(gw._runtime["c"], now) is True
 
 
-def test_an_unavailable_non_fable_target_does_not_count_as_fable_spent(pool_env):
-    """Only the Fable bucket drives the rule. Opus maps to a different GPT
-    target; that one being unavailable is not a spent Fable week."""
+def test_an_unavailable_shared_default_target_counts_as_fable_spent(pool_env):
+    """Fable and Opus now share GPT-6.1 Terra, so unavailable target blocks both."""
     from datetime import datetime, timedelta, timezone
     from tokenwell import openai_models
 
@@ -741,15 +740,16 @@ def test_an_unavailable_non_fable_target_does_not_count_as_fable_spent(pool_env)
     gw.runtime_snapshot()
     opus_target = openai_models.map_model("claude-opus-5-5").model
     fable_target = openai_models.map_model("claude-fable-5").model
-    assert opus_target != fable_target, "the default parity must keep them apart for this test"
+    assert opus_target == fable_target == "gpt-6.1-terra"
     later = datetime.now(timezone.utc) + timedelta(hours=3)
     with gw._lock:
         gw._runtime["c"].model_usage = _unavailable(opus_target, later)
     gw.runtime_snapshot()
 
     from tokenwell.router import fable_spent
-    assert "claude-opus-5-5" in gw._runtime["c"].blocked_models   # the default Opus row
-    assert fable_spent(gw._runtime["c"], datetime.now(timezone.utc)) is False
+    assert "claude-opus-5-5" in gw._runtime["c"].blocked_models
+    assert "claude-fable-5" in gw._runtime["c"].blocked_models
+    assert fable_spent(gw._runtime["c"], datetime.now(timezone.utc)) is True
 
 
 def test_an_available_codex_model_does_not_block(pool_env):
@@ -776,7 +776,7 @@ def test_an_expired_availability_window_stops_blocking(pool_env):
     gw.runtime_snapshot()
     past = datetime.now(timezone.utc) - timedelta(minutes=1)
     with gw._lock:
-        gw._runtime["c"].model_usage = _unavailable("gpt-5.6-sol", past)
+        gw._runtime["c"].model_usage = _unavailable("gpt-6.1-terra", past)
     gw.runtime_snapshot()
     assert gw._runtime["c"].blocked_models == frozenset()
 
@@ -846,7 +846,7 @@ def test_blocked_models_survives_the_per_tick_runtime_rebuild(pool_env):
     gw.runtime_snapshot()
     later = datetime.now(timezone.utc) + timedelta(hours=2)
     with gw._lock:
-        gw._runtime["c"].model_usage = _unavailable("gpt-5.6-sol", later)
+        gw._runtime["c"].model_usage = _unavailable("gpt-6.1-terra", later)
 
     for _ in range(3):        # several ticks, as an open dashboard would cause
         gw.runtime_snapshot()
@@ -907,7 +907,7 @@ def test_a_real_session_leaves_a_codex_account_whose_fable_target_is_unavailable
     gw = Gateway(transport=transport)
     gw.runtime_snapshot()
     with gw._lock:
-        gw._runtime["c"].model_usage = _unavailable("gpt-5.6-sol", later)
+        gw._runtime["c"].model_usage = _unavailable("gpt-6.1-terra", later)
     for model in (b'{"model": "claude-fable-5"}', b'{"model": "claude-opus-5"}'):
         result = gw.handle("POST", "/v1/messages", {}, model)
         if result.body_chunks:
@@ -926,7 +926,7 @@ def test_a_real_session_leaves_a_codex_account_whose_fable_target_is_unavailable
     fresh.runtime_snapshot()
     with fresh._lock:
         fresh._current_profile_id = None
-        fresh._runtime["c"].model_usage = _unavailable("gpt-5.6-sol", later)
+        fresh._runtime["c"].model_usage = _unavailable("gpt-6.1-terra", later)
     result2 = fresh.handle("POST", "/v1/messages", {}, b'{"model": "claude-opus-5"}')
     if result2.body_chunks:
         list(result2.body_chunks)
@@ -959,7 +959,7 @@ def test_an_explicit_pin_still_reaches_a_codex_account_with_an_unavailable_model
     gw.runtime_snapshot()
     later = datetime.now(timezone.utc) + timedelta(hours=3)
     with gw._lock:
-        gw._runtime["c"].model_usage = _unavailable("gpt-5.6-sol", later)
+        gw._runtime["c"].model_usage = _unavailable("gpt-6.1-terra", later)
 
     result = gw.handle("POST", "/v1/messages", {}, b'{"model": "claude-fable-5"}',
                        forced_profile_id="c")
@@ -1051,7 +1051,7 @@ def test_a_conversation_that_outgrew_the_codex_window_moves_to_the_claude_accoun
     over its window — the request is served by the Claude account, the codex
     bridge is never asked, and the Activity line says why (not "rotated",
     which reads as ran out). Smaller turns still go to codex."""
-    save_pool(Pool(profiles=[_codex_profile(priority=1), _oauth()]))
+    save_pool(Pool(profiles=[_codex_profile(priority=1, codex_model="gpt-6.1-terra-272k"), _oauth()]))
     served = _codex_recorder(monkeypatch)
     gw = Gateway(transport=_anthropic_ok)
 
@@ -1090,7 +1090,7 @@ def test_bodies_under_the_byte_floor_are_never_parsed_for_the_guard(pool_env, mo
 def test_the_guard_never_sizes_an_oauth_or_api_account(pool_env):
     """Claude Code sizes those windows itself. Every kind in one pool: only
     the codex id is ever over capacity."""
-    save_pool(Pool(profiles=[_codex_profile(priority=1), _oauth(),
+    save_pool(Pool(profiles=[_codex_profile(priority=1, codex_model="gpt-6.1-terra-272k"), _oauth(),
                              Profile(id="k", name="K", kind="api", priority=3, automatic=True, enabled=True),
                              Profile(id="x", name="X", kind="api", priority=4, automatic=True, enabled=True,
                                      base_url="https://llm.example.com/v1")]))
@@ -1119,7 +1119,7 @@ def test_when_no_eligible_account_can_hold_it_the_answer_is_the_exact_prompt_too
     """D1: capacity exists but nothing can HOLD the conversation. Not a 503
     (Claude Code would hold ten minutes and retry the same body) but the one
     error it reactively compacts on, with real numbers."""
-    save_pool(Pool(profiles=[_codex_profile(priority=1)]))
+    save_pool(Pool(profiles=[_codex_profile(priority=1, codex_model="gpt-6.1-terra-272k")]))
     served = _codex_recorder(monkeypatch)
     gw = Gateway(transport=_anthropic_ok)
     body = _big_body()
@@ -1164,7 +1164,7 @@ def test_an_explicit_profile_pin_over_capacity_gets_the_400_not_a_substitution(p
     """D2: `cu code --profile <codex>` is honoured — the Claude account beside
     it is NOT used — but a request known to overflow is not sent either: the
     session is asked to compact and stays on its account."""
-    save_pool(Pool(profiles=[_codex_profile(priority=1), _oauth()]))
+    save_pool(Pool(profiles=[_codex_profile(priority=1, codex_model="gpt-6.1-terra-272k"), _oauth()]))
     served = _codex_recorder(monkeypatch)
     gw = Gateway(transport=_anthropic_ok)
     result = gw.handle("POST", "/v1/messages", {}, _big_body(), forced_profile_id="c")
@@ -1176,7 +1176,7 @@ def test_an_explicit_profile_pin_over_capacity_gets_the_400_not_a_substitution(p
 
 
 def test_a_standing_take_over_on_codex_over_capacity_gets_the_400(pool_env, monkeypatch):
-    save_pool(Pool(profiles=[_codex_profile(priority=1), _oauth()]))
+    save_pool(Pool(profiles=[_codex_profile(priority=1, codex_model="gpt-6.1-terra-272k"), _oauth()]))
     served = _codex_recorder(monkeypatch)
     gw = Gateway(transport=_anthropic_ok)
     assert gw.force_active("c", tool="claude")
@@ -1191,7 +1191,7 @@ def test_a_branch_pinned_to_codex_moves_for_good_when_the_conversation_outgrows_
     """Distribute mode pins each branch to an account. A pin on codex whose
     conversation no longer fits is re-assigned — and the move is reported
     with its real cause."""
-    save_pool(Pool(profiles=[_codex_profile(priority=1), _oauth()],
+    save_pool(Pool(profiles=[_codex_profile(priority=1, codex_model="gpt-6.1-terra-272k"), _oauth()],
                    settings=Settings(distribute_sessions_default=True)))
     served = _codex_recorder(monkeypatch)
     gw = Gateway(transport=_anthropic_ok)
@@ -1210,7 +1210,8 @@ def test_forced_for_subagents_falls_through_when_the_subagent_outgrows_codex(poo
     """The flag documents "falls back when unavailable"; a backend that
     cannot hold the conversation is exactly that."""
     save_pool(Pool(profiles=[_oauth(priority=1),
-                             _codex_profile(priority=9, automatic=False, forced_for_subagents=True)],
+                             _codex_profile(priority=9, automatic=False, forced_for_subagents=True,
+                                            codex_model="gpt-6.1-terra-272k")],
                    settings=Settings(rotation_pools={"claude": {"order": ["c", "a"], "strategy": "fill_first"},
                                                    "codex": {"order": ["c"], "strategy": "fill_first"}})))
     served = _codex_recorder(monkeypatch)
@@ -1239,7 +1240,7 @@ def test_an_unknown_gpt_id_is_assumed_at_the_floor_and_said_once(pool_env, monke
 
 
 def test_an_api_key_codex_profile_is_budgeted_at_the_public_api_window(pool_env, monkeypatch):
-    save_pool(Pool(profiles=[_codex_profile(priority=1, auth_mode="api_key"), _oauth()]))
+    save_pool(Pool(profiles=[_codex_profile(priority=1, auth_mode="api_key", codex_model="gpt-6-astra"), _oauth()]))
     served = _codex_recorder(monkeypatch)
     gw = Gateway(transport=_anthropic_ok)
     assert _drain(gw.handle("POST", "/v1/messages", {}, _big_body(tokens_over=400_000))).profile_id == "c"
@@ -1358,7 +1359,7 @@ def test_a_failing_estimator_degrades_to_todays_routing(pool_env, monkeypatch):
 def test_an_unparsable_oversized_body_is_still_sized_and_kept_off_codex(pool_env, monkeypatch):
     """No parse → bytes alone, which only over-estimates: codex is excluded,
     the Claude account takes it, and nothing raises."""
-    save_pool(Pool(profiles=[_codex_profile(priority=1), _oauth()]))
+    save_pool(Pool(profiles=[_codex_profile(priority=1, codex_model="gpt-6.1-terra-272k"), _oauth()]))
     served = _codex_recorder(monkeypatch)
     gw = Gateway(transport=_anthropic_ok)
     body = b"{" + b"x" * (_gw.CERTAINLY_FITS_BYTES + 10_000)
@@ -1414,9 +1415,9 @@ def test_capacity_guard_maps_requested_effort_override(pool_env):
     ("gpt-6-astra", "max", "a"),
     ("gpt-6-astra", "low", "c"),
     ("gpt-6-astra", None, "c"),
-    ("gpt-5.6-sol", "max", "c"),
-    ("gpt-5.6-sol", "low", "a"),
-    ("gpt-5.6-sol", None, "a"),
+    ("gpt-6.1-terra", "max", "c"),
+    ("gpt-6.1-terra", "low", "a"),
+    ("gpt-6.1-terra", None, "a"),
 ])
 @pytest.mark.parametrize("branch", [False, True])
 @pytest.mark.parametrize("dated", [False, True])
@@ -1424,7 +1425,7 @@ def test_fable_spent_uses_request_effort(pool_env, monkeypatch, spent_model, eff
     from tokenwell.observation import ModelWindow
     from tokenwell.upstream import UpstreamResponse
     rows = [
-        {"claude_model": "claude-fable-5-1", "model": "gpt-5.6-sol", "effort": "high"},
+        {"claude_model": "claude-fable-5-1", "model": "gpt-6.1-terra", "effort": "high"},
         {"claude_model": "claude-fable-5-1", "source_effort": "max",
          "model": "gpt-6-astra", "effort": "high"},
     ]
@@ -1437,7 +1438,7 @@ def test_fable_spent_uses_request_effort(pool_env, monkeypatch, spent_model, eff
         rows = [
             {"claude_model": "claude-fable-5-1", "model": "gpt-6-astra", "effort": "high"},
             {"claude_model": "claude-fable-5-1", "source_effort": "max",
-             "model": "gpt-5.6-sol", "effort": "high"},
+             "model": "gpt-6.1-terra", "effort": "high"},
         ] + rows
     save_pool(Pool(profiles=[_codex_profile(leave_on_fable_limit=True),
                             Profile(id="a", name="A", kind="oauth", priority=2, automatic=True)],
@@ -1451,7 +1452,7 @@ def test_fable_spent_uses_request_effort(pool_env, monkeypatch, spent_model, eff
     gw.runtime_snapshot()
     gw._runtime["c"].model_usage = tuple(
         ModelWindow(name=m, percent=100 if m == spent_model else 10, resets_at=None, active=True)
-        for m in ("gpt-5.6-sol", "gpt-6-astra"))
+        for m in ("gpt-6.1-terra", "gpt-6-astra"))
     body = {"model": requested, "messages": []}
     if effort is not None:
         body["output_config"] = {"effort": effort}
@@ -1464,7 +1465,7 @@ def test_fable_spent_uses_request_effort(pool_env, monkeypatch, spent_model, eff
 
 
 @pytest.mark.parametrize('requested', ['claude-opus-5-5', 'claude-sonnet-5', 'claude-fable-5-1'])
-@pytest.mark.parametrize('spent', ['gpt-6-astra', 'gpt-5.6-sol'])
+@pytest.mark.parametrize('spent', ['gpt-6-astra', 'gpt-6.1-terra'])
 def test_fable_spent_effort_does_not_leak_from_other_models(pool_env, monkeypatch, requested, spent):
     from datetime import datetime, timezone
     from tokenwell.observation import ModelWindow
@@ -1472,16 +1473,16 @@ def test_fable_spent_effort_does_not_leak_from_other_models(pool_env, monkeypatc
     from tokenwell.upstream import UpstreamResponse
 
     rows = [
-        {'claude_model': 'claude-fable-5-1', 'model': 'gpt-5.6-sol', 'effort': 'follow'},
+        {'claude_model': 'claude-fable-5-1', 'model': 'gpt-6.1-terra', 'effort': 'follow'},
         {'claude_model': 'claude-fable-5-1', 'source_effort': 'max', 'model': 'gpt-6-astra', 'effort': 'follow'},
-        {'claude_model': 'claude-opus-5-5', 'model': 'gpt-5.6-terra', 'effort': 'follow'},
-        {'claude_model': 'claude-sonnet-5', 'model': 'gpt-5.6-terra', 'effort': 'follow'},
+        {'claude_model': 'claude-opus-5-5', 'model': 'gpt-6.2-sol', 'effort': 'follow'},
+        {'claude_model': 'claude-sonnet-5', 'model': 'gpt-6.2-sol', 'effort': 'follow'},
     ]
     profile = _codex_profile(leave_on_fable_limit=True)
     settings = Settings(model_parity=rows)
     windows = tuple(ModelWindow(name=m, percent=100 if m == spent else 10, resets_at=None, active=True)
-                    for m in ('gpt-5.6-sol', 'gpt-6-astra'))
-    should_leave = spent == ('gpt-6-astra' if 'fable' in requested else 'gpt-5.6-sol')
+                    for m in ('gpt-6.1-terra', 'gpt-6-astra'))
+    should_leave = spent == ('gpt-6-astra' if 'fable' in requested else 'gpt-6.1-terra')
     blocked = gateway_module._blocked_models_for(profile, windows, settings, datetime.now(timezone.utc),
                                                   requested_model=requested, requested_effort='max')
     assert ('claude-fable-5-1' in blocked) is should_leave
@@ -1526,7 +1527,7 @@ def test_model_listing_and_picker_honor_independent_profile_pins(
     from tokenwell import cli, openai_models
 
     profile = _codex_profile(codex_model=model_pin, codex_reasoning_effort=effort_pin)
-    rows = [{"claude_model": "claude-sonnet-5", "model": "gpt-5.6-terra", "effort": row_effort}]
+    rows = [{"claude_model": "claude-sonnet-5", "model": "gpt-6.1-terra", "effort": row_effort}]
     save_pool(Pool(profiles=[profile], settings=Settings(model_parity=rows)))
     gw = Gateway(transport=lambda req: pytest.fail("models listing must stay local"))
     result = gw.handle("GET", "/v1/models", {}, b"", forced_profile_id=profile.id if pinned else None)
@@ -1536,7 +1537,7 @@ def test_model_listing_and_picker_honor_independent_profile_pins(
     target = openai_models.map_model("claude-sonnet-5", parity=rows,
                                     override_model=model_pin, override_reasoning_effort=effort_pin)
     expected_effort = "follows Claude Code" if row_effort == "follow" and effort_pin is None else target.reasoning_effort
-    expected_name = f"Claude Sonnet 5 | {openai_models._OPENAI_DISPLAY_NAMES[target.model]}"
+    expected_name = f"Claude Sonnet 5 | {openai_models.model_labels()[target.model]}"
     assert entry["display_name"] == f"{expected_name} · {expected_effort}"
 
     # Exercise CLI parsing of the actual gateway response, with no network.

@@ -352,3 +352,4 @@ def test_a_retired_codex_effort_in_a_saved_config_loads_as_its_equivalent(tmp_pa
     pool = load_pool()
     assert pool.profiles[0].codex_reasoning_effort == "max"
     assert pool.settings.model_parity[0]["effort"] == "max"
+    assert pool.settings.model_parity[0]["model"] == "gpt-6.1-terra"
