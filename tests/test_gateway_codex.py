@@ -254,7 +254,7 @@ def test_codex_profile_answers_models_listing_with_its_own_mapped_models(pool_en
     ids = [m["id"] for m in payload["data"]]
     # Anthropic-shaped ids on purpose: Claude Code sends the picked id back
     # in /v1/messages and openai_models.map_model is keyed on exactly these.
-    assert "claude-sonnet-5" in ids
+    assert "claude-sonnet-5-6" in ids
     # ...but every display name must name the backing model.
     assert all("GPT" in m["display_name"] for m in payload["data"])
 
@@ -265,9 +265,12 @@ def test_codex_models_retrieve_form_returns_one_model(pool_env):
     save_pool(Pool(profiles=[_codex_profile()]))
     gw = Gateway(transport=lambda req: (_ for _ in ()).throw(AssertionError("no transport expected")))
 
-    result = gw.handle("GET", "/v1/models/claude-sonnet-5", {}, b"")
+    result = gw.handle("GET", "/v1/models/claude-sonnet-5-6", {}, b"")
     assert result.status == 200
-    assert json.loads(b"".join(result.body_chunks))["id"] == "claude-sonnet-5"
+    assert json.loads(b"".join(result.body_chunks))["id"] == "claude-sonnet-5-6"
+
+    legacy = gw.handle("GET", "/v1/models/claude-sonnet-5", {}, b"")
+    assert legacy.status == 404
 
     missing = gw.handle("GET", "/v1/models/gpt-does-not-exist", {}, b"")
     assert missing.status == 404

@@ -446,14 +446,14 @@ not copy it to the Claude side or inject a Claude effort.
 - **Matching:** exact Claude id → dated/undated base id → first matching family group.
   Within that group, an exact requested-effort override wins; otherwise its Any row wins.
   Absent effort uses the Any row. An unmatched model uses its curated fallback from the
-  loaded catalogue. The generic `gpt-6.2-sol` / medium fallback is only for ids outside
+  loaded catalogue. The generic `gpt-6.1-terra` / medium fallback is only for ids outside
   that catalogue with no recognized base or family. Per-profile Codex overrides win.
 - **First launch with no config → Follow; Reset → Follow; import never writes Follow defaults.**
   First launch with no `config.json` seeds explicit
   follow default rows for the four native tiers: `claude-fable-5-2`, `claude-opus-5-6`,
   `claude-sonnet-5-6`, and `claude-haiku-5-5`, even when catalogue filtering removes
   a tier or no live catalogue is loaded. Follow rows match via base id or family: for example,
-  `claude-fable-5-1-20260101` matches the `claude-fable-5-1` Follow row through its
+  `claude-fable-5-2-20260101` matches the `claude-fable-5-2` Follow row through its
   base id and follows incoming effort. Two curated cases differ: **a Follow row with
   no effort sent** uses the model's curated effort; **no matching row at all**, such
   as `claude-mythos-5-1`, uses a fixed curated target, does not follow incoming effort,

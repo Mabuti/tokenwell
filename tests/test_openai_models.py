@@ -88,6 +88,15 @@ def test_follow_row_equal_to_curated_default_is_not_explicit():
     assert not target_is_explicit("claude-opus-5-6", parity=rows)
 
 
+def test_effort_override_with_nondefault_model_is_explicit():
+    rows = [
+        {"claude_model": "claude-opus-5-6", "model": "gpt-6.1-terra", "effort": "follow"},
+        {"claude_model": "claude-opus-5-6", "source_effort": "high",
+         "model": "gpt-6.2-sol", "effort": "low"},
+    ]
+    assert target_is_explicit("claude-opus-5-6", parity=rows, requested_effort="high")
+
+
 def test_family_prefix_fallback_for_an_unrecognized_but_familiar_id():
     # A dated id the table has no exact entry for, but which still names a
     # recognizable tier by substring.
@@ -120,9 +129,16 @@ def test_both_overrides_together():
 def test_fallbacks_start_below_the_rejected_model():
     # A model rejected as too capable (or withdrawn from a plan) should not
     # retry something more capable first — it walks down, then wraps to the
-    # rungs above (so a retired mid-tier can still reach a working one).
-    assert fallback_models("gpt-5.6-sol")[:2] == ["gpt-6.2-sol", "gpt-5.6-terra"]
+    # rungs above, skipping retired ids.
+    assert fallback_models("gpt-5.6-sol")[:2] == ["gpt-6.2-sol", "gpt-6.1-terra"]
     assert fallback_models("GPT-5.6-SOL") == fallback_models("gpt-5.6-sol")
+
+
+def test_retired_models_are_never_retried_and_start_at_same_tier_successor():
+    candidates = fallback_models("gpt-6.2-sol", allow_terminal=True)
+    assert candidates[0] == "gpt-6.1-terra"
+    assert not ({"gpt-5.6-terra", "gpt-5.6-sol"} & set(candidates))
+    assert fallback_models("gpt-5.6-terra", allow_terminal=True)[0] == "gpt-6.1-terra"
 
 
 def test_fallbacks_wrap_around_for_a_mid_tier_model():
@@ -130,7 +146,8 @@ def test_fallbacks_wrap_around_for_a_mid_tier_model():
 
 
 def test_an_unknown_model_falls_back_to_the_whole_ladder():
-    assert fallback_models("gpt-4o-legacy") == list(_MODEL_LADDER)
+    assert fallback_models("gpt-4o-legacy") == [
+        model for model in _MODEL_LADDER if model not in {"gpt-5.6-sol", "gpt-5.6-terra"}]
 
 
 def test_every_model_in_the_map_can_reach_every_other_one():
@@ -138,7 +155,7 @@ def test_every_model_in_the_map_can_reach_every_other_one():
     # exhaustive from wherever it starts.
     for _, target in _MODEL_MAP.items():
         reachable = {target.model, *fallback_models(target.model, allow_terminal=True)}
-        assert reachable == set(_MODEL_LADDER)
+        assert reachable == set(_MODEL_LADDER) - {"gpt-5.6-sol", "gpt-5.6-terra"}
 
 
 def _one_per_family(ids):
@@ -245,6 +262,13 @@ def test_advertised_models_reflect_parity():
     parity = {"claude-opus-5": {"model": "gpt-5.6-sol", "effort": "max"}}
     labels = dict(advertised_models(parity))
     assert "Sol" in labels["claude-opus-5"] and "max" in labels["claude-opus-5"]
+
+
+def test_advertised_models_do_not_append_legacy_claude_ids():
+    ids = {model_id for model_id, _ in advertised_models()}
+    assert {"claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"} <= ids
+    assert not ({"claude-fable-5-1", "claude-fable-5", "claude-opus-5-5",
+                 "claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5"} & ids)
 
 
 def test_automatic_mapping_marks_overridden_rows():

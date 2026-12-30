@@ -137,10 +137,6 @@ _MODEL_MAP: dict[str, OpenAIModelTarget] = {
 # Any unrecognized Claude model id falls back to the balanced, mid-tier pick
 # rather than guessing at a specific match.
 _DEFAULT_TARGET = OpenAIModelTarget("gpt-6.1-terra", "medium")
-_LEGACY_ADVERTISED_IDS = (
-    "claude-fable-5-1", "claude-fable-5", "claude-opus-5-5", "claude-opus-5",
-    "claude-sonnet-5", "claude-haiku-4-5",
-)
 
 # Family-prefix fallback for a model id that isn't an exact match above but
 # still names a recognizable tier (e.g. a dated Sonnet id this table hasn't
@@ -534,13 +530,14 @@ def is_terminal_model(model: str) -> bool:
 
 def target_is_explicit(requested_claude_model: Optional[str], *, parity=None,
                        override_model: Optional[str] = None,
+                       requested_effort: Optional[str] = None,
                        catalogue: Optional[Catalogue] = None) -> bool:
     """Whether a saved model differs from its tier default, or is overridden."""
     if override_model is not None:
         return True
     if requested_claude_model and parity:
         row = _match_row(normalize_parity(parity, _catalogue_or_current(catalogue)),
-                         requested_claude_model)
+                         requested_claude_model, requested_effort)
         if row is not None:
             return row.get("model") != map_model(requested_claude_model, catalogue=catalogue).model
     return False
@@ -581,19 +578,27 @@ def fallback_models(model: str, catalogue: Optional[Catalogue] = None, *,
 
     Starts one rung below `model` so a downgrade never re-tries something more
     capable that is likely rejected for the same reason, then wraps to the
-    rungs above so a retired mid-tier model can still reach a working one. A
-    model outside the ladder (a Profile override, or a lineup this build has
-    never heard of) falls back to the whole ladder. Curated choices are
+    rungs above. A retired id starts at its same-tier successor; retired ids
+    are never retried. A model outside the ladder (a Profile override, or a
+    lineup this build has never heard of) falls back to the whole ladder. Curated choices are
     terminal unless the caller marks their source as a default or Follow row."""
     normalized = model.strip().lower()
     if normalized in _CURATED_SELECTABLE and not allow_terminal:
         return []
     ladder = model_ladder(catalogue)
+    retired_successors = {"gpt-5.6-terra": "gpt-6.1-terra", "gpt-5.6-sol": "gpt-6.2-sol"}
+    retired = set(retired_successors)
+    retired_successor = retired_successors.get(normalized)
+    if retired_successor:
+        normalized = retired_successor
     ladder_index = next((index for index, rung in enumerate(ladder)
                          if rung.strip().lower() == normalized), None)
     if ladder_index is None:
-        return ladder
-    return ladder[ladder_index + 1:] + ladder[:ladder_index]
+        return [rung for rung in ladder if rung not in retired]
+    walked = ladder[ladder_index + 1:] + ladder[:ladder_index]
+    if retired_successor:
+        walked.insert(0, retired_successor)
+    return [rung for rung in walked if rung not in retired]
 
 
 _CLAUDE_DISPLAY_NAMES: dict[str, str] = {
@@ -828,7 +833,6 @@ def advertised_models(parity=None,
     cat = _catalogue_or_current(catalogue)
     out: list[tuple[str, str]] = []
     groups = _parity_groups(normalize_parity(parity, cat))
-    listed = set()
     for group in groups:
         claude_id = group[0]["claude_model"]
         row = _match_row(group, claude_id) or {}
@@ -844,15 +848,6 @@ def advertised_models(parity=None,
         effort = ("follows Claude Code" if row.get("effort") == "follow"
                   and override_reasoning_effort is None else target.reasoning_effort)
         out.append((claude_id, f"{lead} | {backing} · {effort}"))
-        listed.add(claude_id)
-    # Keep concrete older ids available to clients that still pin them.
-    # Each id has its own curated mapping above; no request is rewritten.
-    for claude_id in _LEGACY_ADVERTISED_IDS:
-        if claude_id in listed:
-            continue
-        target = map_model(claude_id, catalogue=cat, override_model=override_model,
-                           override_reasoning_effort=override_reasoning_effort)
-        out.append((claude_id, f"{_claude_label(claude_id, cat)} | {_openai_label(target.model, cat)} · {target.reasoning_effort}"))
     return out
 
 

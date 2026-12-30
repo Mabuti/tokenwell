@@ -105,8 +105,8 @@ def test_model_map_endpoint_returns_the_wire_keys_the_dashboard_reads(running_se
 def test_parity_grid_endpoint_matches_saved_settings(running_server):
     from tokenwell.config import update_settings
     from tokenwell.openai_models import parity_grid
-    rows = [{"claude_model": "claude-fable-5-1", "effort": "follow"},
-            {"claude_model": "claude-fable-5-1", "source_effort": "max", "effort": "low"}]
+    rows = [{"claude_model": "claude-fable-5-2", "effort": "follow"},
+            {"claude_model": "claude-fable-5-2", "source_effort": "max", "effort": "low"}]
     update_settings(model_parity=rows)
     status, body = _get(f"{running_server}/api/model-parity/grid")
     assert status == 200

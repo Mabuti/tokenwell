@@ -198,6 +198,20 @@ def test_follow_row_with_user_chosen_curated_model_fails_closed(monkeypatch):
     assert _sent_model(conns[0]) == "gpt-6.2-sol"
 
 
+def test_effort_override_with_user_chosen_curated_model_fails_closed(monkeypatch):
+    conns = _install_fake_connections(monkeypatch, [_model_error("model is not supported")])
+    body = json.dumps({"model": "claude-opus-5-6", "messages": [],
+                       "output_config": {"effort": "high"}}).encode()
+    result = run(_subscription_profile(), _cred(), body, parity=[
+        {"claude_model": "claude-opus-5-6", "model": "gpt-6.1-terra", "effort": "follow"},
+        {"claude_model": "claude-opus-5-6", "source_effort": "high",
+         "model": "gpt-6.2-sol", "effort": "low"},
+    ])
+    list(result.body_chunks)
+    assert len(conns) == 1
+    assert _sent_model(conns[0]) == "gpt-6.2-sol"
+
+
 def test_follow_row_matching_curated_default_walks_ladder(monkeypatch):
     conns = _install_fake_connections(monkeypatch, [_model_error("model is not supported"), _ok()])
     body = json.dumps({"model": "claude-opus-5-6", "messages": []}).encode()
@@ -240,8 +254,8 @@ def test_a_non_model_error_is_returned_without_retrying(monkeypatch):
 
 def test_when_every_model_is_rejected_the_last_error_is_returned(monkeypatch):
     rejection = "model is not supported"
-    # A retired saved Terra target walks its full ladder and returns final rejection.
-    conns = _install_fake_connections(monkeypatch, [_model_error(rejection) for _ in range(9)])
+    # A retired saved Terra target walks every live ladder rung and returns final rejection.
+    conns = _install_fake_connections(monkeypatch, [_model_error(rejection) for _ in range(8)])
     body = json.dumps({"model": "claude-opus-5", "messages": [{"role": "user", "content": "hi"}]}).encode()
     parity = [{"claude_model": "claude-opus-5", "model": "gpt-5.6-terra", "effort": "high"}]
 
@@ -249,7 +263,7 @@ def test_when_every_model_is_rejected_the_last_error_is_returned(monkeypatch):
     chunks = b"".join(result.body_chunks)
 
     assert result.status == 400
-    assert len(conns) == 9
+    assert len(conns) == 8
     assert b"not supported" in chunks
 
 

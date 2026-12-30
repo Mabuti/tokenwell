@@ -375,9 +375,8 @@ def apply_import(
         # legacy match that resolves to a DIFFERENT organization,
         # resolve_legacy_oauth_match() backfills the EXISTING Profile's own
         # org fields via profiles.update_profile(), which takes CONFIG_LOCK
-        # itself. CONFIG_LOCK is a plain, non-reentrant Lock, so calling
-        # that while already holding it here would deadlock. A fresh
-        # load_pool() per item still sees every earlier item's already-saved
+        # itself. CONFIG_LOCK is reentrant, so nested lock acquisition is safe.
+        # A fresh load_pool() per item still sees every earlier item's already-saved
         # effect, so cross-item matching within one bundle is unaffected.
         for item in parsed.profiles:
             source_id = item.get("id")

@@ -461,7 +461,7 @@ base row. Codex `effort: "follow"` copies the requested level name; when none is
 it uses the curated effort below. A fixed row effort ignores the requested level.
 Per-profile Codex model and effort overrides take precedence independently.
 Unmatched model ids use their curated fallback from the loaded catalogue. The generic
-`gpt-6.2-sol` / medium fallback is only for ids outside that catalogue with no recognized
+`gpt-6.1-terra` / medium fallback is only for ids outside that catalogue with no recognized
 base or family.
 
 | Claude family | Curated Codex model | Curated effort |
@@ -480,8 +480,8 @@ defaults. Loading a missing `config.json` seeds an explicit follow default list.
 Its four native tier ids are `claude-fable-5-2`, `claude-opus-5-6`, `claude-sonnet-5-6`, and
 `claude-haiku-5-5`, shared with the CLI picker. Catalogue expiry or missing families
 cannot remove a fresh/Reset tier. Follow rows match via base id or family:
-`claude-fable-5-1-20260101` matches
-the `claude-fable-5-1` Follow row through its base id and follows incoming effort.
+`claude-fable-5-2-20260101` matches
+the `claude-fable-5-2` Follow row through its base id and follows incoming effort.
 The two curated cases are distinct: a Follow row with no effort sent uses the model's
 curated effort; no matching row at all, such as `claude-mythos-5-1`, uses a fixed
 curated target, does not follow, and does not appear on the grid until you add a row.

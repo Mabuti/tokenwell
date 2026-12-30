@@ -1026,8 +1026,8 @@ def test_leave_on_fable_limit_survives_an_export_import_round_trip(env, monkeypa
 def test_effort_parity_settings_round_trip(env):
     from tokenwell.config import update_settings
     rows = [
-        {"claude_model": "claude-fable-5-1", "source_effort": "*", "effort": "follow"},
-        {"claude_model": "claude-fable-5-1", "source_effort": "max", "model": "gpt-6-astra",
+        {"claude_model": "claude-fable-5-2", "source_effort": "*", "effort": "follow"},
+        {"claude_model": "claude-fable-5-2", "source_effort": "max", "model": "gpt-6-astra",
          "effort": "high", "claude_effort": "low"},
     ]
     update_settings(model_parity=rows)

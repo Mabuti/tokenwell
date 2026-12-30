@@ -811,7 +811,8 @@ def load_pool() -> Pool:
                 _write_config(latest)
                 from . import activity
                 changes = [f"{old} → {new}" for old, new in latest_replacements + latest_tier_changes]
-                skipped = [f"{tier} (ambiguous saved rows)" for tier in latest_tier_skipped]
+                skipped = [f"{predecessors} (left unchanged: successor already saved or multiple predecessor ids)"
+                           for predecessors in latest_tier_skipped]
                 details = "; ".join(filter(None, [", ".join(changes),
                                                   "skipped " + ", ".join(skipped) if skipped else ""]))
                 activity.record("config", f"Updated saved model settings: {details}")
@@ -1080,14 +1081,14 @@ def _upgrade_claude_tier_rows(raw):
     changes, skipped = [], []
     replacements = {}
     for predecessor, successor in successors.items():
-        old_rows = [value for value in ids if value and base_id(value) == predecessor]
-        if not old_rows:
+        old_ids = {value for value in ids if value and base_id(value) == predecessor}
+        if not old_ids:
             continue
         successor_present = any(value and base_id(value) == successor for value in ids)
-        if successor_present or len(old_rows) != 1:
-            skipped.append(successor)
+        if successor_present or len(old_ids) != 1:
+            skipped.append(", ".join(sorted(old_ids)))
             continue
-        old = old_rows[0]
+        old = next(iter(old_ids))
         replacements[old] = successor
         changes.append((old, successor))
 

@@ -568,7 +568,8 @@ def run(profile: Profile, stored_credential: str, body: bytes,
     # backend would otherwise be applied to a same-named model on a completely
     # different server.
     explicit_target = target_is_explicit(
-        anthropic_body.get("model"), parity=parity, override_model=profile.codex_model)
+        anthropic_body.get("model"), parity=parity, override_model=profile.codex_model,
+        requested_effort=requested_effort(anthropic_body))
     first_choice = (upstream_model if (not fmt.uses_model_ladder or
                                        (explicit_target and is_terminal_model(upstream_model)))
                     else _substitute_model(upstream_model))

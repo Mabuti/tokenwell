@@ -118,9 +118,7 @@ def test_models_listing_dedupes_and_uses_base_label_even_when_override_first():
     rows = [row(source_effort="low", model="override", effort="none"),
             row("claude-sonnet-5", effort="high"), row(model="base", effort="follow")]
     listing = connectors.models_listing("codex", rows)
-    assert [m for m, _ in listing] == ["claude-fable-5-1", "claude-sonnet-5",
-                                      "claude-fable-5", "claude-opus-5-5",
-                                      "claude-opus-5", "claude-haiku-4-5"]
+    assert [m for m, _ in listing] == ["claude-fable-5-1", "claude-sonnet-5"]
     assert listing[0][1].endswith("| base · follows Claude Code")
     assert listing[1][1].endswith(" · high")
 
@@ -276,7 +274,7 @@ def test_claude_tier_migration_skips_ambiguous_tier_without_dropping_rows(tmp_pa
         expected = dict(raw)
         expected["claude-fable-5-2"] = expected.pop("claude-fable-5-1")
     assert json.loads(config_file.read_text())["settings"]["model_parity"] == expected
-    assert len(events) == 1 and "claude-opus-5-6" in events[0][1] and "skipped" in events[0][1]
+    assert len(events) == 1 and "claude-opus-5-5" in events[0][1] and "skipped" in events[0][1]
 
 
 def test_claude_tier_migration_leaves_non_predecessor_ids_untouched(tmp_path, monkeypatch):

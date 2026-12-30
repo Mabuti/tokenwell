@@ -357,6 +357,47 @@ def test_a_retired_codex_effort_in_a_saved_config_loads_as_its_equivalent(tmp_pa
     assert pool.settings.model_parity[0]["model"] == "gpt-6.1-terra"
 
 
+def test_tier_migration_moves_base_and_effort_override_rows_as_one_group(tmp_path, monkeypatch):
+    import tokenwell.config as config
+
+    monkeypatch.setattr(config, "APP_DIR", tmp_path)
+    cfg_file = tmp_path / "config.json"
+    monkeypatch.setattr(config, "CONFIG_FILE", cfg_file)
+    cfg_file.write_text(json.dumps({"profiles": [], "settings": {"model_parity": [
+        {"claude_model": "claude-opus-5-5", "model": "gpt-6.1-terra", "effort": "high"},
+        {"claude_model": "claude-opus-5-5", "source_effort": "low", "model": "gpt-6.2-sol", "effort": "low"},
+    ]}}))
+
+    pool = config.load_pool()
+
+    assert [row["claude_model"] for row in pool.settings.model_parity] == [
+        "claude-opus-5-6", "claude-opus-5-6"]
+    assert [row.get("source_effort", "*") for row in pool.settings.model_parity] == ["*", "low"]
+    saved = json.loads(cfg_file.read_text())["settings"]["model_parity"]
+    assert [row["claude_model"] for row in saved] == ["claude-opus-5-6", "claude-opus-5-6"]
+
+
+def test_skipped_tier_activity_names_saved_predecessors(tmp_path, monkeypatch):
+    import tokenwell.activity as activity
+    import tokenwell.config as config
+
+    monkeypatch.setattr(config, "APP_DIR", tmp_path)
+    cfg_file = tmp_path / "config.json"
+    monkeypatch.setattr(config, "CONFIG_FILE", cfg_file)
+    cfg_file.write_text(json.dumps({"profiles": [], "settings": {"model_parity": [
+        {"claude_model": "claude-opus-5-5", "model": "gpt-5.6-terra", "effort": "high"},
+        {"claude_model": "claude-opus-5-5-20250101", "model": "gpt-6.2-sol", "effort": "low"},
+    ]}}))
+    events = []
+    monkeypatch.setattr(activity, "record", lambda kind, message: events.append((kind, message)))
+
+    config.load_pool()
+
+    message = next(message for kind, message in events if kind == "config")
+    assert "claude-opus-5-5" in message
+    assert "claude-opus-5-5-20250101" in message
+
+
 @pytest.mark.parametrize("settings_writer", ["update_settings", "set_port"])
 def test_settings_writers_reenter_config_lock_and_save_migrations_once(tmp_path, monkeypatch, settings_writer):
     import tokenwell.config as config
