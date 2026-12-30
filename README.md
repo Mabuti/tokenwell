@@ -460,12 +460,18 @@ not copy it to the Claude side or inject a Claude effort.
   and does not appear on the grid until you add a row.
   Existing files with absent parity, `{}`, or `[]` resolve to concrete curated rows
   at read time, with no rewrite and no following of incoming effort: one fixed effort
-  per family head. Existing explicit rows retain their behavior.
-  On load, saved settings are rewritten once: retired GPT targets become their
-  successors, and rows for the previous Claude tier ids (`claude-fable-5-1`,
-  `claude-opus-5-5`, `claude-sonnet-5`, and `claude-haiku-4-5`) move to the new
-  tier ids. A tier stays unchanged if its successor row already exists or its
-  predecessor was saved under multiple ids, avoiding a collision.
+  per family head. Existing explicit rows keep their model and effort, with two
+  one-time exceptions applied the first time the settings are loaded after upgrading:
+  - a saved target of the retired `gpt-5.6-terra` becomes `gpt-6.1-terra`, and a saved
+    target of `gpt-5.6-sol` becomes `gpt-6.2-sol`;
+  - a saved row for a previous Claude tier id moves to the current one:
+    `claude-fable-5-1` to `claude-fable-5-2`, `claude-opus-5-5` to `claude-opus-5-6`,
+    `claude-sonnet-5` to `claude-sonnet-5-6`, and `claude-haiku-4-5` to `claude-haiku-5-5`.
+    A tier is left as saved when a row for the new id already exists, or when the old
+    tier was saved under more than one id (for example a bare and a dated id), so no
+    two rows are merged.
+  Each rewrite is saved and recorded once in the activity log. A per-profile model
+  override is not rewritten; a retired one is redirected to its successor when used.
   **Import:** missing, `null`, `{}`, or `[]` parity on a new machine writes fixed
   curated efforts. Explicit empty/null parity also writes fixed curated efforts on
   an existing config. An import without the key

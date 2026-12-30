@@ -474,7 +474,12 @@ base or family.
 Existing files with absent parity, `{}`, or `[]` resolve to concrete curated rows
 at read time, with no rewrite and no following of incoming effort: one fixed effort
 per family head. Legacy sparse dicts overlay those concrete defaults; explicit saved
-rows preserve their behavior.
+rows preserve their behavior, except for two one-time rewrites in `load_pool`, taken
+under `CONFIG_LOCK` and written through the guarded config writer: retired GPT targets
+move to `RETIRED_MODEL_SUCCESSORS` in `openai_models.py`, and rows for the previous
+Claude tier ids move to the current tier ids unless that would collide (successor row
+already saved, or the old tier saved under more than one id). Activity is recorded only
+when a load writes a change.
 First launch with no config → Follow; Reset → Follow; import never writes Follow
 defaults. Loading a missing `config.json` seeds an explicit follow default list.
 Its four native tier ids are `claude-fable-5-2`, `claude-opus-5-6`, `claude-sonnet-5-6`, and
