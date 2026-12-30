@@ -1249,7 +1249,10 @@ def _blocked_models_for(profile: Profile, model_usage, settings, now: datetime,
     requested_row = (openai_models._match_row(rows, requested_model, requested_effort)
                      if requested_model else None)
     requested_group = requested_row["claude_model"] if requested_row else None
-    claude_models = dict.fromkeys(row.get("claude_model") for row in rows)
+    # The blocked set covers every separately mapped Claude id, including
+    # legacy ids which remain valid for clients pinning them directly.
+    claude_models = dict.fromkeys([row.get("claude_model") for row in rows] +
+                                  list(openai_models._MODEL_MAP))
     if requested_model and openai_models.bucket_matches(requested_model, "fable"):
         # Exact dated spellings can have different targets. A Fable request
         # is blocked only if its own mapped model is spent. For other turns,

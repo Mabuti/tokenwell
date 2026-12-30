@@ -119,18 +119,28 @@ class OpenAIModelTarget:
 
 # Ordered most-capable-first — used only for the substring-match fallback below.
 _MODEL_MAP: dict[str, OpenAIModelTarget] = {
+    "claude-fable-5-2": OpenAIModelTarget("gpt-6.2-sol", "medium"),
+    "claude-fable-5-1": OpenAIModelTarget("gpt-6.2-sol", "medium"),
     "claude-fable-5": OpenAIModelTarget("gpt-6.2-sol", "medium"),
+    "claude-opus-5-6": OpenAIModelTarget("gpt-6.1-terra", "high"),
     "claude-opus-5-5": OpenAIModelTarget("gpt-6.1-terra", "high"),
     # Kept beside 5.5, not replaced by it: a saved parity row naming Opus 5
     # with no effort of its own takes its effort from here.
     "claude-opus-5": OpenAIModelTarget("gpt-6.1-terra", "high"),
+    "claude-sonnet-5-6": OpenAIModelTarget("gpt-6.1-terra", "medium"),
     "claude-sonnet-5": OpenAIModelTarget("gpt-6.1-terra", "medium"),
+    "claude-haiku-5-5": OpenAIModelTarget("gpt-5.6-luna", "low"),
+    "claude-haiku-4-5": OpenAIModelTarget("gpt-5.6-luna", "low"),
     "claude-haiku-4-5-20251001": OpenAIModelTarget("gpt-5.6-luna", "low"),
 }
 
 # Any unrecognized Claude model id falls back to the balanced, mid-tier pick
 # rather than guessing at a specific match.
 _DEFAULT_TARGET = OpenAIModelTarget("gpt-6.2-sol", "medium")
+_LEGACY_ADVERTISED_IDS = (
+    "claude-fable-5-1", "claude-fable-5", "claude-opus-5-5", "claude-opus-5",
+    "claude-sonnet-5", "claude-haiku-4-5",
+)
 
 # Family-prefix fallback for a model id that isn't an exact match above but
 # still names a recognizable tier (e.g. a dated Sonnet id this table hasn't
@@ -247,10 +257,10 @@ def _curated_fallback(requested_claude_model: Optional[str],
 
 
 CLAUDE_TIER_IDS = {
-    "FABLE": "claude-fable-5-1",
-    "OPUS": "claude-opus-5-5",
-    "SONNET": "claude-sonnet-5",
-    "HAIKU": "claude-haiku-4-5",
+    "FABLE": "claude-fable-5-2",
+    "OPUS": "claude-opus-5-6",
+    "SONNET": "claude-sonnet-5-6",
+    "HAIKU": "claude-haiku-5-5",
 }
 
 
@@ -588,6 +598,12 @@ def fallback_models(model: str, catalogue: Optional[Catalogue] = None, *,
 
 
 _CLAUDE_DISPLAY_NAMES: dict[str, str] = {
+    "claude-fable-5-2": "Claude Fable 5.2",
+    "claude-fable-5-1": "Claude Fable 5.1",
+    "claude-opus-5-6": "Claude Opus 5.6",
+    "claude-sonnet-5-6": "Claude Sonnet 5.6",
+    "claude-haiku-5-5": "Claude Haiku 5.5",
+    "claude-haiku-4-5": "Claude Haiku 4.5",
     "claude-fable-5": "Claude Fable 5",
     "claude-opus-5-5": "Claude Opus 5.5",
     "claude-opus-5": "Claude Opus 5",
@@ -812,7 +828,9 @@ def advertised_models(parity=None,
     Claude-side effort when the row sets one and the model accepts it)."""
     cat = _catalogue_or_current(catalogue)
     out: list[tuple[str, str]] = []
-    for group in _parity_groups(normalize_parity(parity, cat)):
+    groups = _parity_groups(normalize_parity(parity, cat))
+    listed = set()
+    for group in groups:
         claude_id = group[0]["claude_model"]
         row = _match_row(group, claude_id) or {}
         target = map_model(claude_id, parity=parity, catalogue=cat,
@@ -827,6 +845,15 @@ def advertised_models(parity=None,
         effort = ("follows Claude Code" if row.get("effort") == "follow"
                   and override_reasoning_effort is None else target.reasoning_effort)
         out.append((claude_id, f"{lead} | {backing} · {effort}"))
+        listed.add(claude_id)
+    # Keep concrete older ids available to clients that still pin them.
+    # Each id has its own curated mapping above; no request is rewritten.
+    for claude_id in _LEGACY_ADVERTISED_IDS:
+        if claude_id in listed:
+            continue
+        target = map_model(claude_id, catalogue=cat, override_model=override_model,
+                           override_reasoning_effort=override_reasoning_effort)
+        out.append((claude_id, f"{_claude_label(claude_id, cat)} | {_openai_label(target.model, cat)} · {target.reasoning_effort}"))
     return out
 
 

@@ -772,34 +772,15 @@ def _prompt_profile_choice(profiles: list, live: Optional[list] = None, *, quiet
 # because openai_models.map_model() is keyed on them; the label is where the
 # backing model is surfaced.
 #
-# Opus and Sonnet carry the `[1m]` suffix so the picker's default slots ARE
-# the 1M-context variants. Fable and Haiku keep bare ids because the binary
-# has no `[1m]` variant for them -- re-measured against 2.1.281, which has
-# claude-opus-5-5[1m] and claude-sonnet-5[1m] but neither
-# claude-fable-5-1[1m] nor claude-haiku-4-5[1m]. Suffixing a tier whose 1M
-# variant does not exist is what produces the duplicate picker entry
-# described below, so this list is only ever extended from the binary. Measured 2026-09-21 against a local stub server capturing what `claude`
-# 2.1.278 actually sends: with the bare id (`claude-opus-5`) and `--model
-# opus`, Claude Code reports `modelUsage: claude-opus-5` and sends no
-# `context-1m` beta, so the session is capped to the 200k window
-# (`/autocompact` says "capped to model limit of 200k"). With
-# `claude-opus-5[1m]`, Claude Code reports `modelUsage: claude-opus-5[1m]`,
-# but the WIRE body still sends the bare `model: claude-opus-5` and the
-# request headers add `anthropic-beta: claude-code-20250219,
-# context-1m-2025-08-07,...` — so the daemon, `openai_models.map_model()`, the
-# `/v1/models` parity rows and `proxy._STRIPPED_INBOUND_HEADERS` (which does
-# not strip `anthropic-beta`) are all unaffected; only Claude Code's own
-# picker and its outbound beta header change. Identical behaviour for
-# `claude-sonnet-5[1m]` / `claude-fable-5-1[1m]`.
-#
 # These MUST be the same ids Claude Code uses as each tier's native default,
-# or our override lands as an EXTRA picker entry beside the native one instead
-# of replacing it (v2.1.263 showed both a relabelled Fable and a native "Fable
-# 5.1"). Read out of the binary's model table (2.1.280, where the opus tier
-# moved from claude-opus-5 to claude-opus-5-5): fable->claude-fable-5-1,
-# opus->claude-opus-5-5, sonnet->claude-sonnet-5, haiku->claude-haiku-4-5. This
-# is upstream-coupled — see the "Claude Code upstream watch" note; a Claude
-# Code release that moves a tier default can reintroduce the duplicate.
+# or our override lands as an EXTRA picker entry beside the native one. The
+# 2026-12-29 measurement against Claude Code 2.1.358 (stub server, Tokenwell
+# env removed) saw bare wire ids claude-fable-5-2, claude-opus-5-6,
+# claude-sonnet-5-6, claude-haiku-5-5; Opus 5.6 was also the no --model
+# default. The wire model ids stay bare. Keep the Opus and Sonnet [1m] picker
+# slot suffixes from earlier measured behaviour; 2.1.358 no longer sends the
+# context-1m beta, even for Opus 5.5[1m].
+# A release that moves a tier default can reintroduce duplicate picker entries.
 _MODEL_TIER_IDS = {tier: model + ("[1m]" if tier in ("OPUS", "SONNET") else "")
                    for tier, model in CLAUDE_TIER_IDS.items()}
 
@@ -833,17 +814,17 @@ def _tier_live_label(live: dict, tier_id: str, family: str):
 # Offline labels cannot know the saved parity or effective account overrides.
 # Keep both model and effort neutral until GET /v1/models succeeds.
 _CODEX_MODEL_LABELS = {
-    "FABLE": ("Fable 5.1", "Served by Codex · mapping unavailable"),
-    "OPUS": ("Opus 5.5", "1M context · Served by Codex · mapping unavailable"),
-    "SONNET": ("Sonnet 5", "1M context · Served by Codex · mapping unavailable"),
-    "HAIKU": ("Haiku 4.5", "Served by Codex · mapping unavailable"),
+    "FABLE": ("Fable 5.2", "Served by Codex · mapping unavailable"),
+    "OPUS": ("Opus 5.6", "[1m] picker slot · Served by Codex · mapping unavailable"),
+    "SONNET": ("Sonnet 5.6", "[1m] picker slot · Served by Codex · mapping unavailable"),
+    "HAIKU": ("Haiku 5.5", "Served by Codex · mapping unavailable"),
 }
 
 _MIXED_MODEL_LABELS = {
-    "FABLE": ("Fable 5.1", "Whichever account is active · mapping unavailable"),
-    "OPUS": ("Opus 5.5", "1M context · Whichever account is active · mapping unavailable"),
-    "SONNET": ("Sonnet 5", "1M context · Whichever account is active · mapping unavailable"),
-    "HAIKU": ("Haiku 4.5", "Whichever account is active · mapping unavailable"),
+    "FABLE": ("Fable 5.2", "Whichever account is active · mapping unavailable"),
+    "OPUS": ("Opus 5.6", "[1m] picker slot · Whichever account is active · mapping unavailable"),
+    "SONNET": ("Sonnet 5.6", "[1m] picker slot · Whichever account is active · mapping unavailable"),
+    "HAIKU": ("Haiku 5.5", "Whichever account is active · mapping unavailable"),
 }
 
 
@@ -923,7 +904,7 @@ def _apply_model_labels(forced_profile, enabled_profiles=None,
         if match is not None:
             name, effort = match
             lead = "Served by Codex" if codex_pinned else "Whichever account is active · Codex"
-            prefix = "1M context · " if tier_id.endswith("[1m]") else ""
+            prefix = "[1m] picker slot · " if tier_id.endswith("[1m]") else ""
             description = f"{prefix}{lead} · reasoning: {effort}" if effort else f"{prefix}{lead}"
         elif live:
             # Fetch succeeded but the user's parity list has no row for this

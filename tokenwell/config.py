@@ -266,7 +266,10 @@ def accounts_roots() -> tuple:
 # /api/profiles/* can both load the same old state and drop one change, and
 # their save_pool() calls can collide on the shared ".json.tmp" path and
 # raise FileNotFoundError out of tmp.replace().
-CONFIG_LOCK = threading.Lock()
+# Settings mutations load the pool while holding this lock; load_pool may do
+# its one-time guarded migration under the same lock, so nested acquisition is
+# intentional.
+CONFIG_LOCK = threading.RLock()
 
 DEFAULT_SWITCH_THRESHOLD = 98.0
 
@@ -795,18 +798,25 @@ def load_pool() -> Pool:
     settings_data = data.get("settings", {})
     parity_before = settings_data.get("model_parity")
     parity_after, replacements = _upgrade_retired_codex_models(parity_before)
+    tier_after, tier_changes, tier_skipped = _upgrade_claude_tier_rows(parity_after)
+    if tier_after != parity_after:
+        parity_after = tier_after
     if parity_after != parity_before:
         with CONFIG_LOCK:
             latest = json.loads(CONFIG_FILE.read_text())
             latest_settings = latest.setdefault("settings", {})
             latest_before = latest_settings.get("model_parity")
             latest_after, latest_replacements = _upgrade_retired_codex_models(latest_before)
+            latest_after, latest_tier_changes, latest_tier_skipped = _upgrade_claude_tier_rows(latest_after)
             if latest_after != latest_before:
                 latest_settings["model_parity"] = latest_after
                 _write_config(latest)
                 from . import activity
-                changes = ", ".join(f"{old} → {new}" for old, new in latest_replacements)
-                activity.record("config", f"Updated saved Codex model targets: {changes}")
+                changes = [f"{old} → {new}" for old, new in latest_replacements + latest_tier_changes]
+                skipped = [f"{tier} (ambiguous saved rows)" for tier in latest_tier_skipped]
+                details = "; ".join(filter(None, [", ".join(changes),
+                                                  "skipped " + ", ".join(skipped) if skipped else ""]))
+                activity.record("config", f"Updated saved model settings: {details}")
             settings_data["model_parity"] = latest_after
             replacements = latest_replacements
     old_profiles = data.get("profiles", [])
@@ -1049,6 +1059,49 @@ def _upgrade_retired_codex_models(raw):
             upgraded[key] = row
         return upgraded, replacements
     return raw, replacements
+
+
+def _upgrade_claude_tier_rows(raw):
+    """One-time, ambiguity-safe migration of saved native Claude tier rows."""
+    from .model_catalogue import base_id
+
+    successors = {
+        "claude-fable-5-1": "claude-fable-5-2",
+        "claude-opus-5-5": "claude-opus-5-6",
+        "claude-sonnet-5": "claude-sonnet-5-6",
+        "claude-haiku-4-5": "claude-haiku-5-5",
+    }
+    if isinstance(raw, list):
+        get_id = lambda item: item.get("claude_model") if isinstance(item, dict) else None
+        ids = [get_id(item) for item in raw]
+    elif isinstance(raw, dict):
+        ids = list(raw)
+    else:
+        return raw, [], []
+
+    changes, skipped = [], []
+    replacements = {}
+    for predecessor, successor in successors.items():
+        old_rows = [value for value in ids if value and base_id(value) == predecessor]
+        if not old_rows:
+            continue
+        successor_present = any(value and base_id(value) == successor for value in ids)
+        if successor_present or len(old_rows) != 1:
+            skipped.append(successor)
+            continue
+        old = old_rows[0]
+        replacements[old] = successor
+        changes.append((old, successor))
+
+    if isinstance(raw, list):
+        upgraded = [({**entry, "claude_model": replacements[entry["claude_model"]]}
+                     if isinstance(entry, dict) and entry.get("claude_model") in replacements else entry)
+                    for entry in raw]
+    else:
+        upgraded = {}
+        for key, value in raw.items():
+            upgraded[replacements.get(key, key)] = value
+    return upgraded, changes, skipped
 
 
 def _upgrade_parity_efforts(raw):

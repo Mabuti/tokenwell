@@ -1516,6 +1516,27 @@ def test_blocked_effort_applies_to_only_requested_group(pool_env, requested):
     assert blocked == {'claude-opus-5-5'}
 
 
+def test_new_claude_tier_ids_route_and_models_retrieve(pool_env):
+    from tokenwell import openai_models
+    save_pool(Pool(profiles=[_codex_profile()]))
+    ids = ("claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5")
+    expected = ("gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.1-terra", "gpt-5.6-luna")
+    for model_id, target in zip(ids, expected):
+        assert openai_models.map_model(model_id).model == target
+        from datetime import datetime, timezone
+        blocked = gateway_module._blocked_models_for(
+            _codex_profile(), _unavailable(target), Settings(model_parity=[
+                {"claude_model": model_id, "model": target, "effort": "medium"}
+            ]), datetime.now(timezone.utc))
+        assert model_id in blocked
+        listed = Gateway(transport=lambda req: None).handle("GET", "/v1/models", {}, b"")
+        entries = json.loads(b"".join(listed.body_chunks))["data"]
+        assert model_id in {entry["id"] for entry in entries}
+        retrieved = Gateway(transport=lambda req: None).handle("GET", f"/v1/models/{model_id}", {}, b"")
+        assert retrieved.status == 200
+        assert json.loads(b"".join(retrieved.body_chunks))["id"] == model_id
+
+
 @pytest.mark.parametrize("pinned", [False, True])
 @pytest.mark.parametrize("model_pin,effort_pin", [
     (None, None), ("gpt-6-astra", None), (None, "low"), ("gpt-6-astra", "low"),
@@ -1538,7 +1559,7 @@ def test_model_listing_and_picker_honor_independent_profile_pins(
     target = openai_models.map_model("claude-sonnet-5", parity=rows,
                                     override_model=model_pin, override_reasoning_effort=effort_pin)
     expected_effort = "follows Claude Code" if row_effort == "follow" and effort_pin is None else target.reasoning_effort
-    expected_name = f"Claude Sonnet 5 | {openai_models.model_labels()[target.model]}"
+    expected_name = f"Claude Sonnet 5.6 | {openai_models.model_labels()[target.model]}"
     assert entry["display_name"] == f"{expected_name} · {expected_effort}"
 
     # Exercise CLI parsing of the actual gateway response, with no network.

@@ -477,8 +477,8 @@ per family head. Legacy sparse dicts overlay those concrete defaults; explicit s
 rows preserve their behavior.
 First launch with no config → Follow; Reset → Follow; import never writes Follow
 defaults. Loading a missing `config.json` seeds an explicit follow default list.
-Its four native tier ids are `claude-fable-5-1`, `claude-opus-5-5`, `claude-sonnet-5`, and
-`claude-haiku-4-5`, shared with the CLI picker. Catalogue expiry or missing families
+Its four native tier ids are `claude-fable-5-2`, `claude-opus-5-6`, `claude-sonnet-5-6`, and
+`claude-haiku-5-5`, shared with the CLI picker. Catalogue expiry or missing families
 cannot remove a fresh/Reset tier. Follow rows match via base id or family:
 `claude-fable-5-1-20260101` matches
 the `claude-fable-5-1` Follow row through its base id and follows incoming effort.

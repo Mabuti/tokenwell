@@ -390,10 +390,10 @@ def test_offline_fallback_labels_1m_prefix_only_on_opus_and_sonnet():
     for label_dict in (cli._CODEX_MODEL_LABELS, cli._MIXED_MODEL_LABELS):
         for tier in ("OPUS", "SONNET"):
             _name, description = label_dict[tier]
-            assert description.startswith("1M context · "), (label_dict, tier, description)
+            assert description.startswith("[1m] picker slot · "), (label_dict, tier, description)
         for tier in ("FABLE", "HAIKU"):
             _name, description = label_dict[tier]
-            assert not description.startswith("1M context · "), (label_dict, tier, description)
+            assert not description.startswith("[1m] picker slot · "), (label_dict, tier, description)
 
 
 # ---------------------------------------------------------------------------

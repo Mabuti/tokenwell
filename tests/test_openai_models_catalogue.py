@@ -102,7 +102,9 @@ def test_without_a_catalogue_everything_falls_back_to_the_literals():
             seen.add(family)
             heads.append(claude_id)
     assert [r["claude_model"] for r in automatic_mapping()] == heads
-    assert list(dict(advertised_models()).keys()) == heads   # the picker gets no duplicate Opus
+    legacy = ["claude-fable-5-1", "claude-fable-5", "claude-opus-5-5",
+              "claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5"]
+    assert list(dict(advertised_models()).keys()) == heads + [m for m in legacy if m not in heads]
     assert fallback_models("gpt-5.6-sol")[:2] == ["gpt-6.2-sol", "gpt-5.6-terra"]
     assert fallback_models("gpt-5.6-terra")[:2] == ["gpt-6.1-terra", "gpt-6-sol"]
     assert fallback_models("gpt-5.6-sol", make_catalogue())[:2] == ["gpt-6.2-sol", "gpt-5.6-terra"]
@@ -144,7 +146,8 @@ def test_advertised_models_are_exactly_the_saved_rows():
     # top model (zenith) and a mid model (nova) are NOT advertised until added.
     ads = advertised_models(catalogue=cat)
     ids = [claude_id for claude_id, _ in ads]
-    assert ids == ["claude-fable-5", "claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5"]
+    assert ids == ["claude-fable-5", "claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5",
+                   "claude-fable-5-1", "claude-opus-5-5"]
     assert "claude-zenith-6" not in ids and "claude-nova-4" not in ids
     labels = dict(ads)
     assert labels["claude-fable-5"] == "Claude Fable 5 | GPT-6.2 Sol (500K, subscription) · medium"
@@ -160,7 +163,8 @@ def test_advertised_models_reflect_a_saved_list_with_claude_effort():
     ]
     labels = dict(advertised_models(saved, catalogue=cat))
     ids = [cid for cid, _ in advertised_models(saved, catalogue=cat)]
-    assert ids == ["claude-fable-5", "claude-haiku-4-5"]  # exactly the saved rows, in order
+    assert ids == ["claude-fable-5", "claude-haiku-4-5", "claude-fable-5-1",
+                   "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5"]
     # fable accepts output_config.effort -> surfaced; codex effort stays last segment.
     assert labels["claude-fable-5"] == "Claude Fable 5 (effort xhigh) | GPT-5.6 Sol · high"
     # haiku rejects it (gate returns None) -> no effort annotation even if set.

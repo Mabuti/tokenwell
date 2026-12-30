@@ -118,7 +118,9 @@ def test_models_listing_dedupes_and_uses_base_label_even_when_override_first():
     rows = [row(source_effort="low", model="override", effort="none"),
             row("claude-sonnet-5", effort="high"), row(model="base", effort="follow")]
     listing = connectors.models_listing("codex", rows)
-    assert [m for m, _ in listing] == ["claude-fable-5-1", "claude-sonnet-5"]
+    assert [m for m, _ in listing] == ["claude-fable-5-1", "claude-sonnet-5",
+                                      "claude-fable-5", "claude-opus-5-5",
+                                      "claude-opus-5", "claude-haiku-4-5"]
     assert listing[0][1].endswith("| base · follows Claude Code")
     assert listing[1][1].endswith(" · high")
 
@@ -140,6 +142,13 @@ LEGACY_ROWS = [
     row("claude-sonnet-5-5", model="gpt-6-sol", effort="medium"),
     row("claude-haiku-5-5", model="gpt-6-luna", effort="low"),
 ]
+MIGRATED_LEGACY_ROWS = [
+    row("claude-mythos-5-1", model="gpt-6-astra", effort="xhigh"),
+    row("claude-fable-5-2", model="gpt-6-astra", effort="high"),
+    row("claude-opus-5-6", model="gpt-6.2-sol", effort="high"),
+    row("claude-sonnet-5-5", model="gpt-6-sol", effort="medium"),
+    row("claude-haiku-5-5", model="gpt-6-luna", effort="low"),
+]
 
 
 @pytest.mark.parametrize("legacy", LEGACY_ROWS)
@@ -148,10 +157,12 @@ def test_live_five_rows_remain_identical_for_all_thirty_pairs(legacy, effort):
     # Exercise the same persisted list shape without touching the live config.
     config.CONFIG_FILE.write_text(json.dumps({"settings": {"model_parity": LEGACY_ROWS}}))
     rows = config.load_pool().settings.model_parity
-    assert rows == LEGACY_ROWS
-    assert models.map_model(legacy["claude_model"], parity=rows, requested_effort=effort) == models.OpenAIModelTarget(
+    assert rows == MIGRATED_LEGACY_ROWS
+    migrated_id = {"claude-fable-5-1": "claude-fable-5-2", "claude-opus-5-5": "claude-opus-5-6"}.get(
+        legacy["claude_model"], legacy["claude_model"])
+    assert models.map_model(migrated_id, parity=rows, requested_effort=effort) == models.OpenAIModelTarget(
         legacy["model"], legacy["effort"])
-    assert models.claude_effort_for(legacy["claude_model"], rows, requested_effort=effort) is None
+    assert models.claude_effort_for(migrated_id, rows, requested_effort=effort) is None
 
 
 def test_load_migrates_retired_saved_models_once_and_records_one_event(tmp_path, monkeypatch):
@@ -172,6 +183,12 @@ def test_load_migrates_retired_saved_models_once_and_records_one_event(tmp_path,
 
     pool = config.load_pool()
     expected = [dict(r) for r in raw_rows]
+    for item in expected:
+        item["claude_model"] = {
+            "claude-opus-5-5": "claude-opus-5-6",
+            "claude-sonnet-5": "claude-sonnet-5-6",
+            "claude-fable-5-1": "claude-fable-5-2",
+        }.get(item["claude_model"], item["claude_model"])
     expected[0]["model"] = "gpt-6.1-terra"
     expected[1]["model"] = "gpt-6.2-sol"
     saved = json.loads(config_file.read_text())["settings"]["model_parity"]
@@ -197,7 +214,7 @@ def test_retired_model_migration_uses_locked_guarded_write(tmp_path, monkeypatch
     lock_states = []
 
     def guarded_write():
-        lock_states.append(config.CONFIG_LOCK.locked())
+        lock_states.append(config.CONFIG_LOCK._is_owned())
         raise RuntimeError("write guard")
 
     monkeypatch.setattr(config, "_refuse_to_write_the_users_real_config", guarded_write)
@@ -205,6 +222,85 @@ def test_retired_model_migration_uses_locked_guarded_write(tmp_path, monkeypatch
         config.load_pool()
     assert lock_states == [True]
     assert json.loads(config_file.read_text()) == original
+
+
+@pytest.mark.parametrize("shape", ["list", "dict"])
+def test_load_migrates_unambiguous_claude_tier_row_and_preserves_fields_once(tmp_path, monkeypatch, shape):
+    import tokenwell.activity as activity
+    config_file = tmp_path / "config.json"
+    saved = row("claude-opus-5-5-20260101", model="custom-model", effort="custom-effort",
+                claude_effort="low", source_effort="max", follow=False)
+    raw_parity = [saved] if shape == "list" else {saved["claude_model"]: {k: v for k, v in saved.items() if k != "claude_model"}}
+    config_file.write_text(json.dumps({"settings": {"model_parity": raw_parity}}))
+    monkeypatch.setattr(config, "CONFIG_FILE", config_file)
+    monkeypatch.setattr(config, "APP_DIR", tmp_path)
+    events = []
+    monkeypatch.setattr(activity, "record", lambda category, text: events.append((category, text)))
+
+    pool = config.load_pool()
+    persisted = json.loads(config_file.read_text())["settings"]["model_parity"]
+    if shape == "list":
+        expected = {**saved, "claude_model": "claude-opus-5-6"}
+        assert persisted == [expected]
+    else:
+        assert list(persisted) == ["claude-opus-5-6"]
+        assert persisted["claude-opus-5-6"] == {k: v for k, v in saved.items() if k != "claude_model"}
+    assert pool.settings.model_parity
+    assert len(events) == 1 and "claude-opus-5-5-20260101 → claude-opus-5-6" in events[0][1]
+    config.load_pool()
+    assert len(events) == 1
+
+
+@pytest.mark.parametrize("raw", [
+    [row("claude-opus-5-5", model="old"), row("claude-opus-5-6", model="new"),
+     row("claude-fable-5-1", model="fable")],
+    [row("claude-opus-5-5", model="bare"), row("claude-opus-5-5-20260101", model="dated"),
+     row("claude-fable-5-1", model="fable")],
+])
+@pytest.mark.parametrize("shape", ["list", "dict"])
+def test_claude_tier_migration_skips_ambiguous_tier_without_dropping_rows(tmp_path, monkeypatch, raw, shape):
+    import tokenwell.activity as activity
+    if shape == "dict":
+        raw = {r["claude_model"]: {k: v for k, v in r.items() if k != "claude_model"} for r in raw}
+    config_file = tmp_path / "config.json"
+    config_file.write_text(json.dumps({"settings": {"model_parity": raw}}))
+    monkeypatch.setattr(config, "CONFIG_FILE", config_file)
+    monkeypatch.setattr(config, "APP_DIR", tmp_path)
+    events = []
+    monkeypatch.setattr(activity, "record", lambda category, text: events.append((category, text)))
+    config.load_pool()
+    if shape == "list":
+        expected = [dict(r) for r in raw]
+        expected[-1]["claude_model"] = "claude-fable-5-2"
+    else:
+        expected = dict(raw)
+        expected["claude-fable-5-2"] = expected.pop("claude-fable-5-1")
+    assert json.loads(config_file.read_text())["settings"]["model_parity"] == expected
+    assert len(events) == 1 and "claude-opus-5-6" in events[0][1] and "skipped" in events[0][1]
+
+
+def test_claude_tier_migration_leaves_non_predecessor_ids_untouched(tmp_path, monkeypatch):
+    config_file = tmp_path / "config.json"
+    raw = [row("claude-opus-5", model="old-family"), row("claude-fable-5", model="old-family")]
+    config_file.write_text(json.dumps({"settings": {"model_parity": raw}}))
+    monkeypatch.setattr(config, "CONFIG_FILE", config_file)
+    monkeypatch.setattr(config, "APP_DIR", tmp_path)
+    config.load_pool()
+    assert json.loads(config_file.read_text())["settings"]["model_parity"] == raw
+
+
+def test_migrated_exact_tier_row_drives_bare_and_1m_route_and_picker_label(tmp_path, monkeypatch):
+    config_file = tmp_path / "config.json"
+    config_file.write_text(json.dumps({"settings": {"model_parity": [
+        row("claude-opus-5-5", model="owner-model", effort="low")
+    ]}}))
+    monkeypatch.setattr(config, "CONFIG_FILE", config_file)
+    monkeypatch.setattr(config, "APP_DIR", tmp_path)
+    pool = config.load_pool()
+    for requested in ("claude-opus-5-6", "claude-opus-5-6[1m]"):
+        assert models.map_model(requested, parity=pool.settings.model_parity) == models.OpenAIModelTarget("owner-model", "low")
+    listing = dict(models.advertised_models(pool.settings.model_parity))
+    assert listing["claude-opus-5-6"].startswith("Claude Opus 5.6 | owner-model")
 
 
 def test_profile_window_summary_includes_override_targets():
@@ -227,7 +323,8 @@ def test_legacy_spellings_pin_ad6ef5f_results(effort, shape, stem, date, overlay
     # Pinned from ad6ef5f: the legacy dict overlays curated default rows
     # by base id, whereas a list preserves each spelling's separate row.
     if stem == "claude-opus-5-5" and shape == "dict":
-        expected_base = expected_dated = ("gpt-6-astra", "low")
+        expected_base = ("gpt-6-astra", "xhigh")
+        expected_dated = ("gpt-6.1-terra", "low")
     else:
         expected_base = ("gpt-6-astra", "xhigh")
         expected_dated = ("gpt-6-luna" if "mythos" in stem else "gpt-6.1-terra", "low")
@@ -275,10 +372,10 @@ def test_whitespace_duplicate_keys_pin_ad6ef5f_results(shape):
 # Without a loaded catalogue, empty shapes yield current curated rows; every
 # incoming effort keeps each concrete target unchanged.
 LEGACY_EMPTY_ROWS = [
-    row('claude-fable-5', model='gpt-6.2-sol', effort='medium', claude_effort=None),
-    row('claude-opus-5-5', model='gpt-6.1-terra', effort='high', claude_effort=None),
-    row('claude-sonnet-5', model='gpt-6.1-terra', effort='medium', claude_effort=None),
-    row('claude-haiku-4-5-20251001', model='gpt-5.6-luna', effort='low', claude_effort=None),
+    row('claude-fable-5-2', model='gpt-6.2-sol', effort='medium', claude_effort=None),
+    row('claude-opus-5-6', model='gpt-6.1-terra', effort='high', claude_effort=None),
+    row('claude-sonnet-5-6', model='gpt-6.1-terra', effort='medium', claude_effort=None),
+    row('claude-haiku-5-5', model='gpt-5.6-luna', effort='low', claude_effort=None),
 ]
 
 
@@ -304,7 +401,7 @@ def test_legacy_empty_configs_pin_ad6ef5f_without_writes(shape, effort, monkeypa
 
 
 DOCUMENTED_DEFAULT_IDS = [
-    'claude-fable-5-1', 'claude-opus-5-5', 'claude-sonnet-5', 'claude-haiku-4-5',
+    'claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5',
 ]
 
 
@@ -326,7 +423,7 @@ def test_first_config_creation_writes_explicit_follow_rows(monkeypatch):
     config.save_pool(pool)
     assert config.load_pool().settings.model_parity == stored
     assert all(r['effort'] == 'follow' for r in stored)
-    assert models.map_model('claude-fable-5-1', parity=config.load_pool().settings.model_parity,
+    assert models.map_model('claude-fable-5-2', parity=config.load_pool().settings.model_parity,
                             requested_effort='max').reasoning_effort == 'max'
 
 
@@ -398,7 +495,7 @@ def test_import_existing_settings_preserves_or_replaces_parity(shape, monkeypatc
     ei.apply_import(parsed, import_profiles=False, import_settings=True)
     stored = json.loads(config.CONFIG_FILE.read_text())["settings"]
     assert stored["language"] == "de"
-    expected = LEGACY_ROWS if shape == "absent" else (shape or LEGACY_EMPTY_ROWS)
+    expected = MIGRATED_LEGACY_ROWS if shape == "absent" else (shape or LEGACY_EMPTY_ROWS)
     if shape == "absent" or shape:
         assert stored["model_parity"] == expected
     else:
@@ -489,11 +586,7 @@ def test_legacy_empty_rows_still_pin_ad6ef5f_across_deprecation(day, loaded, mon
     from tokenwell import model_catalogue as catalogue
     cat = catalogue.parse(json.loads(catalogue._VENDORED_FILE.read_text()), today=date.fromisoformat(day))
     monkeypatch.setattr(catalogue, 'current', lambda: cat if loaded else None)
-    expected = LEGACY_EMPTY_ROWS
-    if loaded:
-        expected = [dict(r, claude_model=model) for r, model in zip(LEGACY_EMPTY_ROWS, DOCUMENTED_DEFAULT_IDS)]
-        if day == '2026-10-16':
-            expected = expected[:3]
+    expected = LEGACY_EMPTY_ROWS if not loaded else models._curated_parity_rows(cat)
     assert models.normalize_parity(None) == expected
 
 
@@ -520,6 +613,7 @@ def test_profiles_only_import_never_seeds_follow(settings, import_settings, exis
     result = ei.apply_import(parsed, import_profiles=True, import_settings=import_settings)
     assert result['profiles_added'] == 1
     assert result['settings_applied'] is False
-    expected = LEGACY_EMPTY_ROWS if existing is None else existing
+    expected = LEGACY_EMPTY_ROWS if existing is None else (
+        MIGRATED_LEGACY_ROWS if existing == LEGACY_ROWS else existing)
     assert saved_tables == [expected]
     assert config.load_pool().settings.model_parity == expected

@@ -450,8 +450,8 @@ not copy it to the Claude side or inject a Claude effort.
   that catalogue with no recognized base or family. Per-profile Codex overrides win.
 - **First launch with no config → Follow; Reset → Follow; import never writes Follow defaults.**
   First launch with no `config.json` seeds explicit
-  follow default rows for the four native tiers: `claude-fable-5-1`, `claude-opus-5-5`,
-  `claude-sonnet-5`, and `claude-haiku-4-5`, even when catalogue filtering removes
+  follow default rows for the four native tiers: `claude-fable-5-2`, `claude-opus-5-6`,
+  `claude-sonnet-5-6`, and `claude-haiku-5-5`, even when catalogue filtering removes
   a tier or no live catalogue is loaded. Follow rows match via base id or family: for example,
   `claude-fable-5-1-20260101` matches the `claude-fable-5-1` Follow row through its
   base id and follows incoming effort. Two curated cases differ: **a Follow row with
@@ -503,16 +503,14 @@ one account’s model while letting its effort follow the list.
 > tiers (Fable, Opus, Sonnet, Haiku). Extra rows you add are still served and usable by id
 > (`/model <id>` or `--model <id>`), but may not appear in the picker itself.
 
-The Opus, Sonnet and Fable slots in that picker default to their **1M-context** ids, so a
-`tw code` session opens with the wider window already selected — no separate flag or `/model`
-switch needed. The standard 200k model is still one pick away: it's Claude Code's own entry,
-`/model claude-opus-5` (or `claude-sonnet-5` / `claude-fable-5-1`) instead of the default —
-the bare tier aliases (`/model opus`) resolve to the 1M slot. Haiku has no
-1M variant, so its slot is unchanged. One caveat: the 1M window is a Claude Code/Anthropic
-feature — when a Codex account actually serves a given request, it's the GPT model's own
-context window that applies instead, and a session that has grown past that window errors
-rather than compacting. If a session genuinely needs the full 1M window, pin it to a Claude
-profile (`tw code --profile <name>`) rather than leaving it on rotation.
+The Opus and Sonnet picker slots retain Tokenwell's `[1m]` suffix, while the Fable and Haiku
+slots stay bare. Claude Code 2.1.358 was measured sending the bare tier ids on the wire and
+no longer sending the context-1m beta, even for the earlier Opus 5.5 `[1m]` id. The suffix is
+kept for compatibility with the previously measured picker behavior; it does not establish a
+1M request window in that release. When a Codex account serves a request, the GPT model's own
+context window applies instead, and a session that has grown past that window errors rather
+than compacting. If a session needs a larger window, pin it to a Claude profile
+(`tw code --profile <name>`) rather than leaving it on rotation.
 
 ---
 

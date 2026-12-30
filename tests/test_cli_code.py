@@ -205,11 +205,11 @@ def test_codex_pinned_session_relabels_the_model_picker(monkeypatch):
     # The id must stay Anthropic-shaped: openai_models.map_model is keyed on it,
     # AND must equal Claude Code's native tier default so our override REPLACES
     # the native picker entry rather than adding a duplicate beside it.
-    assert os.environ["ANTHROPIC_DEFAULT_SONNET_MODEL"] == "claude-sonnet-5[1m]"
-    assert os.environ["ANTHROPIC_DEFAULT_FABLE_MODEL"] == "claude-fable-5-1"
-    assert os.environ["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == "claude-haiku-4-5"
+    assert os.environ["ANTHROPIC_DEFAULT_SONNET_MODEL"] == "claude-sonnet-5-6[1m]"
+    assert os.environ["ANTHROPIC_DEFAULT_FABLE_MODEL"] == "claude-fable-5-2"
+    assert os.environ["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == "claude-haiku-5-5"
     # Offline labels keep the Claude tier without guessing the backing model.
-    assert os.environ["ANTHROPIC_DEFAULT_SONNET_MODEL_NAME"] == "Sonnet 5"
+    assert os.environ["ANTHROPIC_DEFAULT_SONNET_MODEL_NAME"] == "Sonnet 5.6"
     desc = os.environ["ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION"]
     assert "Codex" in desc and "mapping unavailable" in desc, desc
 
@@ -266,7 +266,7 @@ def test_rotated_mixed_pool_uses_provider_neutral_labels(monkeypatch):
     cli._apply_model_labels(None, [_p("oauth", "a"), _p("codex", "c")])
 
     # Offline names identify tiers without guessing the active mapping.
-    assert os.environ["ANTHROPIC_DEFAULT_SONNET_MODEL_NAME"] == "Sonnet 5"
+    assert os.environ["ANTHROPIC_DEFAULT_SONNET_MODEL_NAME"] == "Sonnet 5.6"
     labels = [os.environ[f"ANTHROPIC_DEFAULT_{t}_MODEL_NAME"] for t in ("FABLE", "OPUS", "SONNET", "HAIKU")]
     assert len(set(labels)) == len(labels), labels  # every entry distinguishable
     assert all("GPT" not in label for label in labels), labels
@@ -274,7 +274,7 @@ def test_rotated_mixed_pool_uses_provider_neutral_labels(monkeypatch):
     for tier in ("FABLE", "OPUS", "SONNET", "HAIKU"):
         assert "mapping unavailable" in os.environ[f"ANTHROPIC_DEFAULT_{tier}_MODEL_DESCRIPTION"]
     # ...and the id still has to be one map_model() understands.
-    assert os.environ["ANTHROPIC_DEFAULT_SONNET_MODEL"] == "claude-sonnet-5[1m]"
+    assert os.environ["ANTHROPIC_DEFAULT_SONNET_MODEL"] == "claude-sonnet-5-6[1m]"
 
 
 def test_codex_labels_come_from_the_live_parity_map_when_reachable(monkeypatch):
@@ -289,18 +289,18 @@ def test_codex_labels_come_from_the_live_parity_map_when_reachable(monkeypatch):
 
     # Stand in for the daemon's parity listing.
     monkeypatch.setattr(cli, "_fetch_parity_labels", lambda *a, **k: {
-        "claude-fable-5-1": ("Fable 5.1 | GPT-6 Astra", "high"),
+        "claude-fable-5-2": ("Fable 5.2 | GPT-6 Astra", "high"),
         "claude-opus-5": ("Opus 5 | GPT-6 Astra", "high"),
-        "claude-sonnet-5": ("Sonnet 5 | GPT-5.6 Terra", "medium"),
-        "claude-haiku-4-5": ("Haiku 4.5 | GPT-5.6 Luna", "low"),
+        "claude-sonnet-5-6": ("Sonnet 5.6 | GPT-5.6 Terra", "medium"),
+        "claude-haiku-5-5": ("Haiku 5.5 | GPT-5.6 Luna", "low"),
     })
     cli._apply_model_labels(
         Profile(id="c", name="Codex", kind="codex", priority=1, automatic=True, enabled=True),
         [], host="127.0.0.1", port=4317, token="tok")
 
     # Live value includes the backing model; offline labels stay neutral.
-    assert os.environ["ANTHROPIC_DEFAULT_FABLE_MODEL_NAME"] == "Fable 5.1 | GPT-6 Astra"
-    assert os.environ["ANTHROPIC_DEFAULT_FABLE_MODEL"] == "claude-fable-5-1"
+    assert os.environ["ANTHROPIC_DEFAULT_FABLE_MODEL_NAME"] == "Fable 5.2 | GPT-6 Astra"
+    assert os.environ["ANTHROPIC_DEFAULT_FABLE_MODEL"] == "claude-fable-5-2"
     desc = os.environ["ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION"]
     assert "Served by Codex" in desc and "high" in desc, desc
 
@@ -317,7 +317,7 @@ def test_parity_label_fetch_failure_falls_back_to_the_literals(monkeypatch):
     cli._apply_model_labels(
         Profile(id="c", name="Codex", kind="codex", priority=1, automatic=True, enabled=True),
         [], host="127.0.0.1", port=4317, token="tok")
-    assert os.environ["ANTHROPIC_DEFAULT_SONNET_MODEL_NAME"] == "Sonnet 5"
+    assert os.environ["ANTHROPIC_DEFAULT_SONNET_MODEL_NAME"] == "Sonnet 5.6"
 
 
 def test_rotated_all_claude_pool_keeps_native_labels(monkeypatch):
@@ -503,7 +503,7 @@ def test_codex_picker_reflects_saved_list_and_unsets_removed_tiers(monkeypatch):
         [], host="h", port=1, token="t")
 
     # Fable labelled via family match; the tier id stays the native default.
-    assert os.environ["ANTHROPIC_DEFAULT_FABLE_MODEL"] == "claude-fable-5-1"
+    assert os.environ["ANTHROPIC_DEFAULT_FABLE_MODEL"] == "claude-fable-5-2"
     assert os.environ["ANTHROPIC_DEFAULT_FABLE_MODEL_NAME"] == "Fable 5.1 | GPT-6 Astra"
     assert os.environ["ANTHROPIC_DEFAULT_OPUS_MODEL_NAME"] == "Opus 5 | GPT-5.6 Terra"
     # Sonnet and Haiku are not in the saved list -> left unset.
@@ -513,21 +513,13 @@ def test_codex_picker_reflects_saved_list_and_unsets_removed_tiers(monkeypatch):
 
 def test_1m_tiers_are_labelled_1m_context_and_haiku_is_not(monkeypatch):
     """Opus and Sonnet default to the 1M-context id, so their picker
-    description must say so. Fable and Haiku must NOT claim it, in both the
-    offline-fallback path and the live-parity path.
+    description must identify that picker slot. Fable and Haiku must NOT get
+    that marker, in both the offline-fallback path and the live-parity path.
 
-    Re-measured 2026-09-22 against the installed Claude Code binary 2.1.281's
-    model table: `claude-opus-5-5[1m]` and `claude-sonnet-5[1m]` are real,
-    current tier-default ids there. `claude-fable-5-1[1m]` does NOT exist in
-    that table at all -- the entry for the fable family is bare
-    `{id:"claude-fable-5-1",family:"fable",display_name:"Fable 5.1"}`.
-    `claude-fable-5[1m]` does exist, but only inside the binary's legacy
-    migration path (`tengu_legacy_opus_migration`, "Failed to migrate Fable 5
-    model setting") -- an id being migrated AWAY from, not a current tier
-    default -- and it is a different id family (`claude-fable-5`, not
-    `claude-fable-5-1`) besides. `claude-haiku-4-5[1m]` likewise does not
-    exist. So `_MODEL_TIER_IDS` suffixes only OPUS and SONNET, and this test's
-    expectations follow that."""
+    Claude Code 2.1.358 sends bare model ids on the wire. Tokenwell keeps the
+    previously measured [1m] picker slot suffix for OPUS and SONNET; FABLE and
+    HAIKU remain bare. This test checks that only the first pair gets the
+    context description prefix."""
     from tokenwell import cli
     from tokenwell.config import Profile
     import os
@@ -536,9 +528,9 @@ def test_1m_tiers_are_labelled_1m_context_and_haiku_is_not(monkeypatch):
         for tier in ("FABLE", "OPUS", "SONNET", "HAIKU"):
             desc = os.environ[f"ANTHROPIC_DEFAULT_{tier}_MODEL_DESCRIPTION"]
             if tier in no_prefix_tiers:
-                assert not desc.startswith("1M context · "), (tier, desc)
+                assert not desc.startswith("[1m] picker slot · "), (tier, desc)
             else:
-                assert desc.startswith("1M context · "), (tier, desc)
+                assert desc.startswith("[1m] picker slot · "), (tier, desc)
 
     # Offline fallback (no host/port/token -> no daemon fetch).
     _clear(monkeypatch)
@@ -549,10 +541,10 @@ def test_1m_tiers_are_labelled_1m_context_and_haiku_is_not(monkeypatch):
     # Live-parity path (daemon reachable, matched via family prefix).
     _clear(monkeypatch)
     monkeypatch.setattr(cli, "_fetch_parity_labels", lambda *a, **k: {
-        "claude-fable-5-1": ("Fable 5.1 | GPT-6 Astra", "high"),
+        "claude-fable-5-2": ("Fable 5.2 | GPT-6 Astra", "high"),
         "claude-opus-5": ("Opus 5 | GPT-6 Astra", "high"),
-        "claude-sonnet-5": ("Sonnet 5 | GPT-5.6 Terra", "medium"),
-        "claude-haiku-4-5": ("Haiku 4.5 | GPT-5.6 Luna", "low"),
+        "claude-sonnet-5-6": ("Sonnet 5.6 | GPT-5.6 Terra", "medium"),
+        "claude-haiku-5-5": ("Haiku 5.5 | GPT-5.6 Luna", "low"),
     })
     cli._apply_model_labels(
         Profile(id="c", name="Codex", kind="codex", priority=1, automatic=True, enabled=True),

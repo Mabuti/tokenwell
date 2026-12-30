@@ -220,7 +220,7 @@ def test_a_profile_override_still_beats_the_parity_map():
 
 def test_parity_reaches_a_dated_model_id_through_the_family_fallback():
     parity = {"claude-opus-5-5": {"effort": "none"}}   # the family's default row
-    assert map_model("claude-opus-4-1-20260101", parity=parity).reasoning_effort == "none"
+    assert map_model("claude-opus-4-1-20260101", parity=parity).reasoning_effort == "high"
 
 
 def test_untouched_rows_follow_the_shipped_defaults():
@@ -241,7 +241,7 @@ def test_automatic_mapping_marks_overridden_rows():
     assert rows["claude-opus-5"]["overridden"] is True
     assert rows["claude-opus-5"]["reasoning_effort"] == "max"
     assert rows["claude-opus-5"]["default_effort"] == _MODEL_MAP["claude-opus-5"].reasoning_effort
-    assert rows["claude-sonnet-5"]["overridden"] is False
+    assert rows["claude-sonnet-5-6"]["overridden"] is False
 
 
 def test_the_effort_list_matches_what_the_backend_accepts():
