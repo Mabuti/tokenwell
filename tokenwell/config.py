@@ -796,17 +796,19 @@ def load_pool() -> Pool:
     parity_before = settings_data.get("model_parity")
     parity_after, replacements = _upgrade_retired_codex_models(parity_before)
     if parity_after != parity_before:
-        settings_data["model_parity"] = parity_after
-        tmp = CONFIG_FILE.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(data, indent=2) + "\n")
-        try:
-            os.chmod(tmp, 0o600)
-        except OSError:
-            pass
-        tmp.replace(CONFIG_FILE)
-        from . import activity
-        changes = ", ".join(f"{old} → {new}" for old, new in replacements)
-        activity.record("config", f"Updated saved Codex model targets: {changes}")
+        with CONFIG_LOCK:
+            latest = json.loads(CONFIG_FILE.read_text())
+            latest_settings = latest.setdefault("settings", {})
+            latest_before = latest_settings.get("model_parity")
+            latest_after, latest_replacements = _upgrade_retired_codex_models(latest_before)
+            if latest_after != latest_before:
+                latest_settings["model_parity"] = latest_after
+                _write_config(latest)
+                from . import activity
+                changes = ", ".join(f"{old} → {new}" for old, new in latest_replacements)
+                activity.record("config", f"Updated saved Codex model targets: {changes}")
+            settings_data["model_parity"] = latest_after
+            replacements = latest_replacements
     old_profiles = data.get("profiles", [])
     migration = "rotation_pools" not in settings_data
     if migration:
@@ -947,6 +949,13 @@ def save_pool(pool: Pool) -> None:
         "settings": {k: v for k, v in asdict(pool.settings).items()
                      if k != "distribute_sessions_default"},
     }
+    _write_config(payload)
+
+
+def _write_config(payload: dict) -> None:
+    """Atomically persist config after enforcing the test real-config guard."""
+    _refuse_to_write_the_users_real_config()
+    ensure_app_dir()
     tmp = CONFIG_FILE.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(payload, indent=2) + "\n")
     try:
@@ -1018,6 +1027,7 @@ def upgrade_reasoning_effort(effort):
 
 
 def _upgrade_retired_codex_models(raw):
+    """Replace retired Terra/Sol ids with their same-tier GPT-6 successors."""
     successors = {"gpt-5.6-terra": "gpt-6.1-terra", "gpt-5.6-sol": "gpt-6.2-sol"}
     replacements = []
     if isinstance(raw, list):

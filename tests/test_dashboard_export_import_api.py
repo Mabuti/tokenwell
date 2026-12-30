@@ -183,7 +183,7 @@ def test_model_map_serves_curated_reference_even_with_custom_saved_rows(running_
     status, data = _request(f'{base}/api/codex/model-map')
     assert status == 200
     assert [(r['claude_model'], r['model'], r['effort']) for r in data['curated_defaults']] == [
-        ('claude-fable-5-1', 'gpt-6.1-terra', 'medium'),
+        ('claude-fable-5-1', 'gpt-6.2-sol', 'medium'),
         ('claude-opus-5-5', 'gpt-6.1-terra', 'high'),
         ('claude-sonnet-5', 'gpt-6.1-terra', 'medium'),
         ('claude-haiku-4-5', 'gpt-5.6-luna', 'low'),

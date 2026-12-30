@@ -705,7 +705,7 @@ def _unavailable(gpt_model, resets_at=None):
 
 
 def test_a_codex_profile_counts_as_spent_when_fables_gpt_target_is_unavailable(pool_env):
-    """The whole point: claude-fable-5 maps to gpt-6.1-terra, and if OpenAI says
+    """The whole point: claude-fable-5 maps to gpt-6.2-sol, and if OpenAI says
     that model is unavailable on this account the account has spent its
     Fable week — the Codex counterpart of Anthropic's Fable bucket."""
     from datetime import datetime, timedelta, timezone
@@ -719,7 +719,7 @@ def test_a_codex_profile_counts_as_spent_when_fables_gpt_target_is_unavailable(p
     gw.runtime_snapshot()   # prime
     later = datetime.now(timezone.utc) + timedelta(hours=3)
     with gw._lock:
-        gw._runtime["c"].model_usage = _unavailable("gpt-6.1-terra", later)
+        gw._runtime["c"].model_usage = _unavailable("gpt-6.2-sol", later)
     gw.runtime_snapshot()   # re-sync recomputes blocked_models
 
     assert "claude-fable-5" in gw._runtime["c"].blocked_models
@@ -730,8 +730,8 @@ def test_a_codex_profile_counts_as_spent_when_fables_gpt_target_is_unavailable(p
     assert must_leave(gw._runtime["c"], now) is True
 
 
-def test_an_unavailable_shared_default_target_counts_as_fable_spent(pool_env):
-    """Fable and Opus now share GPT-6.1 Terra, so unavailable target blocks both."""
+def test_an_unavailable_terra_does_not_count_as_fable_spent(pool_env):
+    """Fable's Sol bucket stays independent from Opus's Terra bucket."""
     from datetime import datetime, timedelta, timezone
     from tokenwell import openai_models
 
@@ -740,7 +740,8 @@ def test_an_unavailable_shared_default_target_counts_as_fable_spent(pool_env):
     gw.runtime_snapshot()
     opus_target = openai_models.map_model("claude-opus-5-5").model
     fable_target = openai_models.map_model("claude-fable-5").model
-    assert opus_target == fable_target == "gpt-6.1-terra"
+    assert opus_target == "gpt-6.1-terra"
+    assert fable_target == "gpt-6.2-sol"
     later = datetime.now(timezone.utc) + timedelta(hours=3)
     with gw._lock:
         gw._runtime["c"].model_usage = _unavailable(opus_target, later)
@@ -748,8 +749,8 @@ def test_an_unavailable_shared_default_target_counts_as_fable_spent(pool_env):
 
     from tokenwell.router import fable_spent
     assert "claude-opus-5-5" in gw._runtime["c"].blocked_models
-    assert "claude-fable-5" in gw._runtime["c"].blocked_models
-    assert fable_spent(gw._runtime["c"], datetime.now(timezone.utc)) is True
+    assert "claude-fable-5" not in gw._runtime["c"].blocked_models
+    assert fable_spent(gw._runtime["c"], datetime.now(timezone.utc)) is False
 
 
 def test_an_available_codex_model_does_not_block(pool_env):
@@ -846,7 +847,7 @@ def test_blocked_models_survives_the_per_tick_runtime_rebuild(pool_env):
     gw.runtime_snapshot()
     later = datetime.now(timezone.utc) + timedelta(hours=2)
     with gw._lock:
-        gw._runtime["c"].model_usage = _unavailable("gpt-6.1-terra", later)
+        gw._runtime["c"].model_usage = _unavailable("gpt-6.2-sol", later)
 
     for _ in range(3):        # several ticks, as an open dashboard would cause
         gw.runtime_snapshot()
@@ -907,7 +908,7 @@ def test_a_real_session_leaves_a_codex_account_whose_fable_target_is_unavailable
     gw = Gateway(transport=transport)
     gw.runtime_snapshot()
     with gw._lock:
-        gw._runtime["c"].model_usage = _unavailable("gpt-6.1-terra", later)
+        gw._runtime["c"].model_usage = _unavailable("gpt-6.2-sol", later)
     for model in (b'{"model": "claude-fable-5"}', b'{"model": "claude-opus-5"}'):
         result = gw.handle("POST", "/v1/messages", {}, model)
         if result.body_chunks:

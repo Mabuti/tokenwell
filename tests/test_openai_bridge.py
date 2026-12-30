@@ -171,6 +171,23 @@ def test_rejected_retired_terra_retries_supported_successor_not_luna(monkeypatch
     assert _sent_model(conns[1]) == "gpt-6.1-terra"
 
 
+def test_rejected_curated_default_terra_walks_ladder_but_explicit_row_fails_closed(monkeypatch):
+    body = json.dumps({"model": "claude-opus-5-5", "messages": []}).encode()
+    conns = _install_fake_connections(monkeypatch, [
+        _model_error("model is not supported"), _ok(),
+    ])
+    result = run(_subscription_profile(), _cred(), body)
+    list(result.body_chunks)
+    assert [_sent_model(conn) for conn in conns] == ["gpt-6.1-terra", "gpt-6-sol"]
+
+    conns = _install_fake_connections(monkeypatch, [_model_error("model is not supported")])
+    parity = [{"claude_model": "claude-opus-5-5", "model": "gpt-6.1-terra", "effort": "high"}]
+    result = run(_subscription_profile(), _cred(), body, parity=parity)
+    list(result.body_chunks)
+    assert len(conns) == 1
+    assert _sent_model(conns[0]) == "gpt-6.1-terra"
+
+
 def test_a_working_substitution_is_reused_on_the_next_request(monkeypatch):
     conns = _install_fake_connections(monkeypatch, [
         _model_error("The model `gpt-5.6-sol` does not exist."), _ok(), _ok(),

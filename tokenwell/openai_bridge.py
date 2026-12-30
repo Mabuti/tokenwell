@@ -35,7 +35,7 @@ from . import openai_translate
 from .openai_translate import user_turn_index
 from .config import Profile
 from .gpt_windows import upstream_slug
-from .openai_models import fallback_models, is_terminal_model, map_model, requested_effort
+from .openai_models import fallback_models, is_terminal_model, map_model, requested_effort, target_is_explicit
 from . import wire_formats
 
 CHATGPT_BACKEND_URL = "https://chatgpt.com/backend-api/codex/responses"
@@ -560,23 +560,26 @@ def run(profile: Profile, stored_credential: str, body: bytes,
     upstream_model = upstream_slug(target.model)
 
     # Start from whatever this backend last accepted in place of the mapped
-    # model, then walk the ladder if that is rejected too. A Profile override
-    # is honoured as the first candidate but is not the only one for ordinary
-    # models: the four explicit gpt-6.1-sol and gpt-6.1-terra choices are
-    # terminal pins, so their backend rejection must reach the caller instead
-    # of becoming Astra.
+    # model, then walk the ladder if that is rejected too. Explicit saved
+    # targets and Profile overrides fail closed; defaults and Follow rows may
+    # use the ladder even when their target is also selectable in the UI.
     # Gated with the ladder, not before it: the memo is a process-global dict
     # keyed by model name alone, so a substitution learned against the Codex
     # backend would otherwise be applied to a same-named model on a completely
     # different server.
-    first_choice = (upstream_model if (not fmt.uses_model_ladder or is_terminal_model(upstream_model))
+    explicit_target = target_is_explicit(
+        target.model, anthropic_body.get("model"), parity=parity,
+        requested_effort=requested_effort(anthropic_body), override_model=profile.codex_model)
+    first_choice = (upstream_model if (not fmt.uses_model_ladder or
+                                       (explicit_target and is_terminal_model(upstream_model)))
                     else _substitute_model(upstream_model))
     candidates = [first_choice]
     if fmt.uses_model_ladder:
         # Scoped to formats served by the Codex backend, whose lineup the
         # ladder describes. A local server serves arbitrary model names, so
         # substituting a Codex model for a rejected one would be nonsense.
-        candidates += [m for m in fallback_models(first_choice) if m not in candidates]
+        candidates += [m for m in fallback_models(first_choice, allow_terminal=not explicit_target)
+                       if m not in candidates]
 
     # Only agent turns (requests offering tools) belong to the conversation.
     # Claude Code's side calls — the auto-mode safety classifier, titles —

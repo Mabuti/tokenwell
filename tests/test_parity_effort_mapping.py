@@ -186,6 +186,27 @@ def test_load_migrates_retired_saved_models_once_and_records_one_event(tmp_path,
     assert len(events) == 1
 
 
+def test_retired_model_migration_uses_locked_guarded_write(tmp_path, monkeypatch):
+    config_file = tmp_path / "config.json"
+    original = {"profiles": [], "settings": {"model_parity": [
+        row("claude-opus-5-5", model="gpt-5.6-terra", effort="high")
+    ]}}
+    config_file.write_text(json.dumps(original))
+    monkeypatch.setattr(config, "CONFIG_FILE", config_file)
+    monkeypatch.setattr(config, "APP_DIR", tmp_path)
+    lock_states = []
+
+    def guarded_write():
+        lock_states.append(config.CONFIG_LOCK.locked())
+        raise RuntimeError("write guard")
+
+    monkeypatch.setattr(config, "_refuse_to_write_the_users_real_config", guarded_write)
+    with pytest.raises(RuntimeError, match="write guard"):
+        config.load_pool()
+    assert lock_states == [True]
+    assert json.loads(config_file.read_text()) == original
+
+
 def test_profile_window_summary_includes_override_targets():
     profile = config.Profile(id="test", name="Test", kind="codex")
     rows = [row(model="gpt-6-astra"), row(source_effort="low", model="gpt-5.6-luna")]
@@ -254,7 +275,7 @@ def test_whitespace_duplicate_keys_pin_ad6ef5f_results(shape):
 # Without a loaded catalogue, empty shapes yield current curated rows; every
 # incoming effort keeps each concrete target unchanged.
 LEGACY_EMPTY_ROWS = [
-    row('claude-fable-5', model='gpt-6.1-terra', effort='medium', claude_effort=None),
+    row('claude-fable-5', model='gpt-6.2-sol', effort='medium', claude_effort=None),
     row('claude-opus-5-5', model='gpt-6.1-terra', effort='high', claude_effort=None),
     row('claude-sonnet-5', model='gpt-6.1-terra', effort='medium', claude_effort=None),
     row('claude-haiku-4-5-20251001', model='gpt-5.6-luna', effort='low', claude_effort=None),
@@ -456,7 +477,7 @@ def test_native_tier_seeds_survive_catalogue_deprecation(day, loaded, action, mo
     saved = config.load_pool().settings.model_parity
     assert [r['claude_model'] for r in saved] == [v.removesuffix('[1m]') for v in cli._MODEL_TIER_IDS.values()]
     assert [r['claude_model'] for r in saved] == DOCUMENTED_DEFAULT_IDS
-    assert [r['model'] for r in saved] == ['gpt-6.1-terra', 'gpt-6.1-terra', 'gpt-6.1-terra', 'gpt-5.6-luna']
+    assert [r['model'] for r in saved] == ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6.1-terra', 'gpt-5.6-luna']
     assert all(r['effort'] == 'follow' for r in saved)
     assert models.default_parity_rows(cat) == models.normalize_parity(saved, cat)
 

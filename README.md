@@ -438,15 +438,15 @@ not copy it to the Claude side or inject a Claude effort.
 
 | Claude family | Default Codex target | Curated effort when absent |
 |---|---|---|
-| Fable | `gpt-5.6-sol` | medium |
-| Opus | `gpt-5.6-terra` | high |
-| Sonnet | `gpt-5.6-terra` | medium |
+| Fable | `gpt-6.2-sol` | medium |
+| Opus | `gpt-6.1-terra` | high |
+| Sonnet | `gpt-6.1-terra` | medium |
 | Haiku | `gpt-5.6-luna` | low |
 
 - **Matching:** exact Claude id → dated/undated base id → first matching family group.
   Within that group, an exact requested-effort override wins; otherwise its Any row wins.
   Absent effort uses the Any row. An unmatched model uses its curated fallback from the
-  loaded catalogue. The generic `gpt-5.6-terra` / medium fallback is only for ids outside
+  loaded catalogue. The generic `gpt-6.2-sol` / medium fallback is only for ids outside
   that catalogue with no recognized base or family. Per-profile Codex overrides win.
 - **First launch with no config → Follow; Reset → Follow; import never writes Follow defaults.**
   First launch with no `config.json` seeds explicit

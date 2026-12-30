@@ -14,7 +14,7 @@ request (docs/adr/0007). `gpt-6-astra` is the flagship, and NO tier maps to it
 by default: Claude Code picks Fable on its own for ordinary work, so mapping
 Fable to the flagship meant a user who never chose the expensive model still
 had their Codex quota spent at the top tier. Fable therefore lands on
-`gpt-6.1-terra` with medium as its curated absent-effort fallback; fresh/Reset
+`gpt-6.2-sol` with medium as its curated absent-effort fallback; fresh/Reset
 rows follow explicit requested effort. Astra stays one explicit edit away in the
 parity table for anyone who wants it.
 Raising a row here raises what a session costs, so treat it as a spending
@@ -119,7 +119,7 @@ class OpenAIModelTarget:
 
 # Ordered most-capable-first — used only for the substring-match fallback below.
 _MODEL_MAP: dict[str, OpenAIModelTarget] = {
-    "claude-fable-5": OpenAIModelTarget("gpt-6.1-terra", "medium"),
+    "claude-fable-5": OpenAIModelTarget("gpt-6.2-sol", "medium"),
     "claude-opus-5-5": OpenAIModelTarget("gpt-6.1-terra", "high"),
     # Kept beside 5.5, not replaced by it: a saved parity row naming Opus 5
     # with no effort of its own takes its effort from here.
@@ -130,14 +130,14 @@ _MODEL_MAP: dict[str, OpenAIModelTarget] = {
 
 # Any unrecognized Claude model id falls back to the balanced, mid-tier pick
 # rather than guessing at a specific match.
-_DEFAULT_TARGET = OpenAIModelTarget("gpt-6.1-terra", "medium")
+_DEFAULT_TARGET = OpenAIModelTarget("gpt-6.2-sol", "medium")
 
 # Family-prefix fallback for a model id that isn't an exact match above but
 # still names a recognizable tier (e.g. a dated Sonnet id this table hasn't
 # been updated for). Checked in order, first match wins, before
 # _DEFAULT_TARGET.
 _FAMILY_FALLBACKS: list[tuple[str, OpenAIModelTarget]] = [
-    ("claude-fable", OpenAIModelTarget("gpt-6.1-terra", "medium")),
+    ("claude-fable", OpenAIModelTarget("gpt-6.2-sol", "medium")),
     ("claude-opus", OpenAIModelTarget("gpt-6.1-terra", "high")),
     ("claude-sonnet", OpenAIModelTarget("gpt-6.1-terra", "medium")),
     ("claude-haiku", OpenAIModelTarget("gpt-5.6-luna", "low")),
@@ -522,8 +522,24 @@ def is_terminal_model(model: str) -> bool:
     return model.strip().lower() in _CURATED_SELECTABLE
 
 
-# Ordered most- to least-capable. A model id is a moving target: OpenAI
-# retires them, and the Codex subscription backend refuses some outright
+def target_is_explicit(model: str, requested_claude_model: Optional[str], *, parity=None,
+                       requested_effort: Optional[str] = None,
+                       override_model: Optional[str] = None,
+                       catalogue: Optional[Catalogue] = None) -> bool:
+    """Whether target came from a user pin rather than a default or Follow row."""
+    if override_model is not None:
+        return True
+    if requested_claude_model and parity:
+        row = _match_row(normalize_parity(parity, _catalogue_or_current(catalogue)),
+                         requested_claude_model, requested_effort)
+        if row is not None:
+            return row.get("effort") != "follow"
+    return False
+
+
+# Retired ids sit immediately above their same-tier successors. A rejection
+# tries lower rungs first, then wraps to higher tiers. OpenAI retires model ids
+# and the Codex subscription backend refuses some outright
 # ("The 'gpt-5.6-codex' model is not supported when using Codex with a ChatGPT
 # account"). Rather than hardcode one id per tier and fail hard when it goes
 # away, a rejected model walks down this ladder, so the pool keeps working as
@@ -550,18 +566,18 @@ def model_ladder(catalogue: Optional[Catalogue] = None) -> list[str]:
     return ladder
 
 
-def fallback_models(model: str, catalogue: Optional[Catalogue] = None) -> list[str]:
+def fallback_models(model: str, catalogue: Optional[Catalogue] = None, *,
+                    allow_terminal: bool = False) -> list[str]:
     """Models to try, in order, after `model` was rejected.
 
     Starts one rung below `model` so a downgrade never re-tries something more
     capable that is likely rejected for the same reason, then wraps to the
     rungs above so a retired mid-tier model can still reach a working one. A
     model outside the ladder (a Profile override, or a lineup this build has
-    never heard of) falls back to the whole ladder. Explicit curated choices
-    are terminal: rejection is returned
-    to the caller."""
+    never heard of) falls back to the whole ladder. Curated choices are
+    terminal unless the caller marks their source as a default or Follow row."""
     normalized = model.strip().lower()
-    if normalized in _CURATED_SELECTABLE:
+    if normalized in _CURATED_SELECTABLE and not allow_terminal:
         return []
     ladder = model_ladder(catalogue)
     ladder_index = next((index for index, rung in enumerate(ladder)
