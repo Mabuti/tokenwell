@@ -266,9 +266,7 @@ def accounts_roots() -> tuple:
 # /api/profiles/* can both load the same old state and drop one change, and
 # their save_pool() calls can collide on the shared ".json.tmp" path and
 # raise FileNotFoundError out of tmp.replace().
-# Settings mutations load the pool while holding this lock; load_pool may do
-# its one-time guarded migration under the same lock, so nested acquisition is
-# intentional.
+# RLock is required because settings writers hold it while load_pool() reacquires it for migrations.
 CONFIG_LOCK = threading.RLock()
 
 DEFAULT_SWITCH_THRESHOLD = 98.0

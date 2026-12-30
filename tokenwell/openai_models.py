@@ -136,7 +136,7 @@ _MODEL_MAP: dict[str, OpenAIModelTarget] = {
 
 # Any unrecognized Claude model id falls back to the balanced, mid-tier pick
 # rather than guessing at a specific match.
-_DEFAULT_TARGET = OpenAIModelTarget("gpt-6.2-sol", "medium")
+_DEFAULT_TARGET = OpenAIModelTarget("gpt-6.1-terra", "medium")
 _LEGACY_ADVERTISED_IDS = (
     "claude-fable-5-1", "claude-fable-5", "claude-opus-5-5", "claude-opus-5",
     "claude-sonnet-5", "claude-haiku-4-5",
@@ -532,22 +532,21 @@ def is_terminal_model(model: str) -> bool:
     return model.strip().lower() in _CURATED_SELECTABLE
 
 
-def target_is_explicit(model: str, requested_claude_model: Optional[str], *, parity=None,
-                       requested_effort: Optional[str] = None,
+def target_is_explicit(requested_claude_model: Optional[str], *, parity=None,
                        override_model: Optional[str] = None,
                        catalogue: Optional[Catalogue] = None) -> bool:
-    """Whether target came from a user pin rather than a default or Follow row."""
+    """Whether a saved model differs from its tier default, or is overridden."""
     if override_model is not None:
         return True
     if requested_claude_model and parity:
         row = _match_row(normalize_parity(parity, _catalogue_or_current(catalogue)),
-                         requested_claude_model, requested_effort)
+                         requested_claude_model)
         if row is not None:
-            return row.get("effort") != "follow"
+            return row.get("model") != map_model(requested_claude_model, catalogue=catalogue).model
     return False
 
 
-# Retired ids sit immediately above their same-tier successors. A rejection
+# Each retired id sits directly above its same-tier successor. A rejection
 # tries lower rungs first, then wraps to higher tiers. OpenAI retires model ids
 # and the Codex subscription backend refuses some outright
 # ("The 'gpt-5.6-codex' model is not supported when using Codex with a ChatGPT
@@ -561,7 +560,7 @@ _MODEL_LADDER: tuple[str, ...] = (
 
 
 def model_ladder(catalogue: Optional[Catalogue] = None) -> list[str]:
-    """The fallback ladder in force, most-capable-first.
+    """The fallback ladder in force, with retired ids above same-tier successors.
 
     Start from the shipped current lineup so retired rungs keep their
     same-tier successor directly below them; append any effective target a

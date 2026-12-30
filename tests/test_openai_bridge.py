@@ -143,7 +143,7 @@ def test_a_rejected_model_falls_back_to_the_next_one(monkeypatch):
     list(result.body_chunks)
 
     assert result.status == 200
-    assert _sent_model(conns[0]) == "gpt-5.6-sol"       # Fable's default target
+    assert _sent_model(conns[0]) == "gpt-5.6-sol"       # saved retired target
     assert _sent_model(conns[1]) == "gpt-6.2-sol"       # same-tier successor
 
 
@@ -181,11 +181,30 @@ def test_rejected_curated_default_terra_walks_ladder_but_explicit_row_fails_clos
     assert [_sent_model(conn) for conn in conns] == ["gpt-6.1-terra", "gpt-6-sol"]
 
     conns = _install_fake_connections(monkeypatch, [_model_error("model is not supported")])
-    parity = [{"claude_model": "claude-opus-5-5", "model": "gpt-6.1-terra", "effort": "high"}]
+    parity = [{"claude_model": "claude-opus-5-5", "model": "gpt-6.2-sol", "effort": "high"}]
     result = run(_subscription_profile(), _cred(), body, parity=parity)
     list(result.body_chunks)
     assert len(conns) == 1
-    assert _sent_model(conns[0]) == "gpt-6.1-terra"
+    assert _sent_model(conns[0]) == "gpt-6.2-sol"
+
+
+def test_follow_row_with_user_chosen_curated_model_fails_closed(monkeypatch):
+    conns = _install_fake_connections(monkeypatch, [_model_error("model is not supported")])
+    body = json.dumps({"model": "claude-opus-5-6", "messages": []}).encode()
+    result = run(_subscription_profile(), _cred(), body, parity=[
+        {"claude_model": "claude-opus-5-6", "model": "gpt-6.2-sol", "effort": "follow"}])
+    list(result.body_chunks)
+    assert len(conns) == 1
+    assert _sent_model(conns[0]) == "gpt-6.2-sol"
+
+
+def test_follow_row_matching_curated_default_walks_ladder(monkeypatch):
+    conns = _install_fake_connections(monkeypatch, [_model_error("model is not supported"), _ok()])
+    body = json.dumps({"model": "claude-opus-5-6", "messages": []}).encode()
+    result = run(_subscription_profile(), _cred(), body, parity=[
+        {"claude_model": "claude-opus-5-6", "model": "gpt-6.1-terra", "effort": "follow"}])
+    list(result.body_chunks)
+    assert [_sent_model(conn) for conn in conns] == ["gpt-6.1-terra", "gpt-6-sol"]
 
 
 def test_a_working_substitution_is_reused_on_the_next_request(monkeypatch):

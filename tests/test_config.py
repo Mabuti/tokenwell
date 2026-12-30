@@ -1,4 +1,6 @@
 import json
+import threading
+import pytest
 
 from tokenwell.config import (
     Pool, Profile, Settings, save_pool, load_pool, DEFAULT_SWITCH_THRESHOLD, CONFIG_FILE, _default_port,
@@ -353,3 +355,41 @@ def test_a_retired_codex_effort_in_a_saved_config_loads_as_its_equivalent(tmp_pa
     assert pool.profiles[0].codex_reasoning_effort == "max"
     assert pool.settings.model_parity[0]["effort"] == "max"
     assert pool.settings.model_parity[0]["model"] == "gpt-6.1-terra"
+
+
+@pytest.mark.parametrize("settings_writer", ["update_settings", "set_port"])
+def test_settings_writers_reenter_config_lock_and_save_migrations_once(tmp_path, monkeypatch, settings_writer):
+    import tokenwell.config as config
+
+    config_path = tmp_path / "config.json"
+    monkeypatch.setattr(config, "APP_DIR", tmp_path)
+    monkeypatch.setattr(config, "CONFIG_FILE", config_path)
+    config_path.write_text(json.dumps({
+        "profiles": [],
+        "settings": {"model_parity": [
+            {"claude_model": "claude-fable-5", "model": "gpt-5.6-terra", "effort": "medium"},
+            {"claude_model": "claude-opus-5-5", "model": "gpt-6.1-terra", "effort": "high"},
+        ]},
+    }))
+
+    errors = []
+    def invoke():
+        try:
+            if settings_writer == "update_settings":
+                config.update_settings(language="en")
+            else:
+                config.set_port(4318)
+        except BaseException as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=invoke, daemon=True)
+    worker.start()
+    worker.join(timeout=3)
+    assert not worker.is_alive(), f"{settings_writer} hung acquiring CONFIG_LOCK during load_pool migration"
+    assert not errors, errors
+
+    saved = json.loads(config_path.read_text())
+    rows = saved["settings"]["model_parity"]
+    assert [row["model"] for row in rows] == ["gpt-6.1-terra", "gpt-6.1-terra"]
+    assert [row["claude_model"] for row in rows] == ["claude-fable-5", "claude-opus-5-6"]
+    assert not any(row["model"] == "gpt-5.6-terra" or row["claude_model"] == "claude-opus-5-5" for row in rows)

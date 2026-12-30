@@ -116,7 +116,8 @@ def test_retired_codex_defaults_use_supported_models_and_keep_haiku_luna():
     assert _MODEL_MAP["claude-opus-5-5"].model == "gpt-6.1-terra"
     assert _MODEL_MAP["claude-opus-5"].model == "gpt-6.1-terra"
     assert _MODEL_MAP["claude-sonnet-5"].model == "gpt-6.1-terra"
-    assert _DEFAULT_TARGET.model == "gpt-6.2-sol"
+    assert _DEFAULT_TARGET.model == "gpt-6.1-terra"
+    assert _DEFAULT_TARGET.reasoning_effort == "medium"
     assert _MODEL_MAP["claude-haiku-4-5-20251001"].model == "gpt-5.6-luna"
     assert {row["model"] for row in default_parity_rows()} == {"gpt-6.2-sol", "gpt-6.1-terra", "gpt-5.6-luna"}
 

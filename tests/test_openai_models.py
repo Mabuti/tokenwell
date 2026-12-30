@@ -13,6 +13,7 @@ from tokenwell.openai_models import (
     model_labels,
     map_model,
     selectable_models,
+    target_is_explicit,
 )
 
 
@@ -73,8 +74,18 @@ def test_gpt_6_1_sol_variants_are_terminal_pins_and_have_server_labels():
 
 
 def test_unknown_model_falls_back_to_the_balanced_default():
-    assert map_model("some-future-claude-model") == OpenAIModelTarget("gpt-6.2-sol", "medium")
-    assert map_model(None) == OpenAIModelTarget("gpt-6.2-sol", "medium")
+    assert map_model("some-future-claude-model") == OpenAIModelTarget("gpt-6.1-terra", "medium")
+    assert map_model(None) == OpenAIModelTarget("gpt-6.1-terra", "medium")
+
+
+def test_follow_row_with_user_chosen_model_is_explicit():
+    rows = [{"claude_model": "claude-opus-5-6", "model": "gpt-6.2-sol", "effort": "follow"}]
+    assert target_is_explicit("claude-opus-5-6", parity=rows)
+
+
+def test_follow_row_equal_to_curated_default_is_not_explicit():
+    rows = [{"claude_model": "claude-opus-5-6", "model": "gpt-6.1-terra", "effort": "follow"}]
+    assert not target_is_explicit("claude-opus-5-6", parity=rows)
 
 
 def test_family_prefix_fallback_for_an_unrecognized_but_familiar_id():

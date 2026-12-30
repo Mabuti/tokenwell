@@ -559,17 +559,16 @@ def run(profile: Profile, stored_credential: str, body: bytes,
     parts = _backend_parts(profile, is_subscription, fmt.endpoint_path)
     upstream_model = upstream_slug(target.model)
 
-    # Start from whatever this backend last accepted in place of the mapped
-    # model, then walk the ladder if that is rejected too. Explicit saved
-    # targets and Profile overrides fail closed; defaults and Follow rows may
-    # use the ladder even when their target is also selectable in the UI.
+    # Start from this backend's known working substitute, then walk the ladder
+    # after rejection. Only explicitly saved or overridden selectable models
+    # fail closed; defaults, retired saved targets, and nonselectable overrides
+    # may walk the ladder.
     # Gated with the ladder, not before it: the memo is a process-global dict
     # keyed by model name alone, so a substitution learned against the Codex
     # backend would otherwise be applied to a same-named model on a completely
     # different server.
     explicit_target = target_is_explicit(
-        target.model, anthropic_body.get("model"), parity=parity,
-        requested_effort=requested_effort(anthropic_body), override_model=profile.codex_model)
+        anthropic_body.get("model"), parity=parity, override_model=profile.codex_model)
     first_choice = (upstream_model if (not fmt.uses_model_ladder or
                                        (explicit_target and is_terminal_model(upstream_model)))
                     else _substitute_model(upstream_model))
