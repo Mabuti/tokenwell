@@ -393,9 +393,28 @@ def test_skipped_tier_activity_names_saved_predecessors(tmp_path, monkeypatch):
 
     config.load_pool()
 
-    message = next(message for kind, message in events if kind == "config")
-    assert "claude-opus-5-5" in message
-    assert "claude-opus-5-5-20250101" in message
+    messages = [message for kind, message in events if kind == "config"]
+    assert len(messages) == 2
+    assert messages[0].startswith("Updated saved GPT targets:")
+    assert "gpt-5.6-terra → gpt-6.1-terra" in messages[0]
+    assert messages[1].startswith("Updated saved Claude tier ids:")
+    assert "claude-opus-5-5" in messages[1]
+    assert "claude-opus-5-5-20250101" in messages[1]
+
+
+def test_retired_model_successors_are_shared_with_config_migration():
+    from tokenwell.openai_models import RETIRED_MODEL_SUCCESSORS
+    from tokenwell.config import _upgrade_retired_codex_models
+
+    assert RETIRED_MODEL_SUCCESSORS == {
+        "gpt-5.6-terra": "gpt-6.1-terra",
+        "gpt-5.6-sol": "gpt-6.2-sol",
+    }
+    upgraded, replacements = _upgrade_retired_codex_models([
+        {"claude_model": "claude-opus-5-5", "model": "gpt-5.6-terra"},
+    ])
+    assert upgraded[0]["model"] == RETIRED_MODEL_SUCCESSORS["gpt-5.6-terra"]
+    assert replacements == [("gpt-5.6-terra", "gpt-6.1-terra")]
 
 
 @pytest.mark.parametrize("settings_writer", ["update_settings", "set_port"])

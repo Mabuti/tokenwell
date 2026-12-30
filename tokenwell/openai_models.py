@@ -517,15 +517,15 @@ _CURATED_SELECTABLE: tuple[str, ...] = (
     "gpt-6.1-terra", "gpt-6.1-terra-272k",
 )
 
+RETIRED_MODEL_SUCCESSORS: dict[str, str] = {
+    "gpt-5.6-terra": "gpt-6.1-terra",
+    "gpt-5.6-sol": "gpt-6.2-sol",
+}
+
 
 def model_notes() -> dict[str, str]:
     """Locale keys for selectable model explanations shown by the Dashboard."""
     return dict(_OPENAI_MODEL_NOTE_KEYS)
-
-
-def is_terminal_model(model: str) -> bool:
-    """Whether a selected model must return backend rejection unchanged."""
-    return model.strip().lower() in _CURATED_SELECTABLE
 
 
 def target_is_explicit(requested_claude_model: Optional[str], *, parity=None,
@@ -543,9 +543,9 @@ def target_is_explicit(requested_claude_model: Optional[str], *, parity=None,
     return False
 
 
-# Each retired id sits directly above its same-tier successor. A rejection
-# tries lower rungs first, then wraps to higher tiers. OpenAI retires model ids
-# and the Codex subscription backend refuses some outright
+# Successor mappings live in RETIRED_MODEL_SUCCESSORS above; the ladder below
+# keeps retired ids for compatibility. OpenAI retires model ids and the Codex
+# subscription backend refuses some outright
 # ("The 'gpt-5.6-codex' model is not supported when using Codex with a ChatGPT
 # account"). Rather than hardcode one id per tier and fail hard when it goes
 # away, a rejected model walks down this ladder, so the pool keeps working as
@@ -557,11 +557,11 @@ _MODEL_LADDER: tuple[str, ...] = (
 
 
 def model_ladder(catalogue: Optional[Catalogue] = None) -> list[str]:
-    """The fallback ladder in force, with retired ids above same-tier successors.
+    """The fallback ladder in force, with retired ids kept for compatibility.
 
-    Start from the shipped current lineup so retired rungs keep their
-    same-tier successor directly below them; append any effective target a
-    catalogue adds. Without a catalogue this is exactly _MODEL_LADDER."""
+    Start from the shipped lineup and append any effective target a catalogue
+    adds. RETIRED_MODEL_SUCCESSORS determines the same-tier retry for a retired
+    id. Without a catalogue this is exactly _MODEL_LADDER."""
     cat = _catalogue_or_current(catalogue)
     if cat is None or not cat.anthropic:
         return list(_MODEL_LADDER)
@@ -586,9 +586,8 @@ def fallback_models(model: str, catalogue: Optional[Catalogue] = None, *,
     if normalized in _CURATED_SELECTABLE and not allow_terminal:
         return []
     ladder = model_ladder(catalogue)
-    retired_successors = {"gpt-5.6-terra": "gpt-6.1-terra", "gpt-5.6-sol": "gpt-6.2-sol"}
-    retired = set(retired_successors)
-    retired_successor = retired_successors.get(normalized)
+    retired = set(RETIRED_MODEL_SUCCESSORS)
+    retired_successor = RETIRED_MODEL_SUCCESSORS.get(normalized)
     if retired_successor:
         normalized = retired_successor
     ladder_index = next((index for index, rung in enumerate(ladder)

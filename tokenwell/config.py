@@ -799,7 +799,7 @@ def load_pool() -> Pool:
     tier_after, tier_changes, tier_skipped = _upgrade_claude_tier_rows(parity_after)
     if tier_after != parity_after:
         parity_after = tier_after
-    if parity_after != parity_before:
+    if parity_after != parity_before or tier_skipped:
         with CONFIG_LOCK:
             latest = json.loads(CONFIG_FILE.read_text())
             latest_settings = latest.setdefault("settings", {})
@@ -809,13 +809,18 @@ def load_pool() -> Pool:
             if latest_after != latest_before:
                 latest_settings["model_parity"] = latest_after
                 _write_config(latest)
+            if latest_replacements or latest_tier_changes or latest_tier_skipped:
                 from . import activity
-                changes = [f"{old} → {new}" for old, new in latest_replacements + latest_tier_changes]
-                skipped = [f"{predecessors} (left unchanged: successor already saved or multiple predecessor ids)"
-                           for predecessors in latest_tier_skipped]
-                details = "; ".join(filter(None, [", ".join(changes),
-                                                  "skipped " + ", ".join(skipped) if skipped else ""]))
-                activity.record("config", f"Updated saved model settings: {details}")
+                if latest_replacements:
+                    changes = ", ".join(f"{old} → {new}" for old, new in latest_replacements)
+                    activity.record("config", f"Updated saved GPT targets: {changes}")
+                if latest_tier_changes or latest_tier_skipped:
+                    changes = [f"{old} → {new}" for old, new in latest_tier_changes]
+                    skipped = [f"{predecessors} (left unchanged: successor already saved or multiple predecessor ids)"
+                               for predecessors in latest_tier_skipped]
+                    details = "; ".join(filter(None, [", ".join(changes),
+                                                      "skipped " + ", ".join(skipped) if skipped else ""]))
+                    activity.record("config", f"Updated saved Claude tier ids: {details}")
             settings_data["model_parity"] = latest_after
             replacements = latest_replacements
     old_profiles = data.get("profiles", [])
@@ -1037,24 +1042,25 @@ def upgrade_reasoning_effort(effort):
 
 def _upgrade_retired_codex_models(raw):
     """Replace retired Terra/Sol ids with their same-tier GPT-6 successors."""
-    successors = {"gpt-5.6-terra": "gpt-6.1-terra", "gpt-5.6-sol": "gpt-6.2-sol"}
+    from .openai_models import RETIRED_MODEL_SUCCESSORS
+
     replacements = []
     if isinstance(raw, list):
         upgraded = []
         for row in raw:
-            if isinstance(row, dict) and row.get("model") in successors:
+            if isinstance(row, dict) and row.get("model") in RETIRED_MODEL_SUCCESSORS:
                 old = row["model"]
-                row = {**row, "model": successors[old]}
-                replacements.append((old, successors[old]))
+                row = {**row, "model": RETIRED_MODEL_SUCCESSORS[old]}
+                replacements.append((old, RETIRED_MODEL_SUCCESSORS[old]))
             upgraded.append(row)
         return upgraded, replacements
     if isinstance(raw, dict):
         upgraded = {}
         for key, row in raw.items():
-            if isinstance(row, dict) and row.get("model") in successors:
+            if isinstance(row, dict) and row.get("model") in RETIRED_MODEL_SUCCESSORS:
                 old = row["model"]
-                row = {**row, "model": successors[old]}
-                replacements.append((old, successors[old]))
+                row = {**row, "model": RETIRED_MODEL_SUCCESSORS[old]}
+                replacements.append((old, RETIRED_MODEL_SUCCESSORS[old]))
             upgraded[key] = row
         return upgraded, replacements
     return raw, replacements

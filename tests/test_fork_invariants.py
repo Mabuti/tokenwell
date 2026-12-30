@@ -362,8 +362,9 @@ def test_no_duplicate_adr_numbers():
 # ---------------------------------------------------------------------------
 
 def test_model_tier_ids_1m_suffix_only_on_opus_and_sonnet():
-    """WHY: a bare model id makes Claude Code send no `context-1m` beta
-    header, so the session caps at 200k context instead of 1M. FABLE and
+    """WHY: Claude Code 2.1.358 sends no `context-1m` beta, even for the
+    `[1m]` picker ids; those slots stay because owner chose them based on
+    earlier measured behaviour. FABLE and
     HAIKU are deliberately bare because the installed binary (2.1.281) has
     no `[1m]` variant for either tier — `claude-fable-5[1m]` exists only
     inside a legacy migration path (`tengu_legacy_opus_migration`) and is a

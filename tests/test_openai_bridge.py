@@ -131,11 +131,8 @@ def _sent_model(conn) -> str:
     return json.loads(conn.requests[0]["body"])["model"]
 
 
-def test_a_rejected_model_falls_back_to_the_next_one(monkeypatch):
-    conns = _install_fake_connections(monkeypatch, [
-        _model_error("The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account."),
-        _ok(),
-    ])
+def test_explicit_retired_sol_target_uses_same_tier_successor(monkeypatch):
+    conns = _install_fake_connections(monkeypatch, [_ok()])
     body = json.dumps({"model": "claude-fable-5", "messages": [{"role": "user", "content": "hi"}]}).encode()
     parity = [{"claude_model": "claude-fable-5", "model": "gpt-5.6-sol", "effort": "medium"}]
 
@@ -143,21 +140,11 @@ def test_a_rejected_model_falls_back_to_the_next_one(monkeypatch):
     list(result.body_chunks)
 
     assert result.status == 200
-    assert _sent_model(conns[0]) == "gpt-5.6-sol"       # saved retired target
-    assert _sent_model(conns[1]) == "gpt-6.2-sol"       # same-tier successor
+    assert [_sent_model(conn) for conn in conns] == ["gpt-6.2-sol"]  # same-tier successor
 
 
 def test_rejected_retired_terra_retries_supported_successor_not_luna(monkeypatch):
-    conns = _install_fake_connections(monkeypatch, [
-        FakeHTTPResponse(400, {}, json.dumps({"error": {
-            "type": "model_not_found",
-            "code": "model_not_found",
-            "param": "model",
-            "message": "The 'gpt-5.6-terra' model is not supported when using Codex with a ChatGPT account.",
-            "subreason": "model_not_in_accessible_catalog",
-        }}).encode()),
-        _ok(),
-    ])
+    conns = _install_fake_connections(monkeypatch, [_ok()])
     parity = [
         {"claude_model": "claude-sonnet-5", "model": "gpt-5.6-terra", "effort": "medium"},
     ]
@@ -167,8 +154,7 @@ def test_rejected_retired_terra_retries_supported_successor_not_luna(monkeypatch
     list(result.body_chunks)
 
     assert result.status == 200
-    assert _sent_model(conns[0]) == "gpt-5.6-terra"
-    assert _sent_model(conns[1]) == "gpt-6.1-terra"
+    assert [_sent_model(conn) for conn in conns] == ["gpt-6.1-terra"]
 
 
 def test_rejected_curated_default_terra_walks_ladder_but_explicit_row_fails_closed(monkeypatch):
@@ -186,6 +172,29 @@ def test_rejected_curated_default_terra_walks_ladder_but_explicit_row_fails_clos
     list(result.body_chunks)
     assert len(conns) == 1
     assert _sent_model(conns[0]) == "gpt-6.2-sol"
+
+
+@pytest.mark.parametrize("model", ["gpt-6-sol", "gpt-6-luna", "gpt-6-astra"])
+def test_explicit_noncurated_ladder_model_fails_closed(monkeypatch, model):
+    conns = _install_fake_connections(monkeypatch, [_model_error("model is not supported")])
+    body = json.dumps({"model": "claude-opus-5-6", "messages": []}).encode()
+    result = run(_subscription_profile(), _cred(), body, parity=[
+        {"claude_model": "claude-opus-5-6", "model": model, "effort": "high"}])
+    list(result.body_chunks)
+
+    assert result.status == 400
+    assert len(conns) == 1
+    assert _sent_model(conns[0]) == model
+
+
+def test_explicit_retired_override_tries_its_same_tier_successor(monkeypatch):
+    conns = _install_fake_connections(monkeypatch, [_ok()])
+    body = json.dumps({"model": "claude-opus-5-6", "messages": []}).encode()
+    result = run(_subscription_profile(codex_model="gpt-5.6-sol"), _cred(), body)
+    list(result.body_chunks)
+
+    assert result.status == 200
+    assert [_sent_model(conn) for conn in conns] == ["gpt-6.2-sol"]
 
 
 def test_follow_row_with_user_chosen_curated_model_fails_closed(monkeypatch):
@@ -223,10 +232,10 @@ def test_follow_row_matching_curated_default_walks_ladder(monkeypatch):
 
 def test_a_working_substitution_is_reused_on_the_next_request(monkeypatch):
     conns = _install_fake_connections(monkeypatch, [
-        _model_error("The model `gpt-5.6-sol` does not exist."), _ok(), _ok(),
+        _model_error("The model `gpt-6.2-sol` does not exist."), _ok(), _ok(),
     ])
     body = json.dumps({"model": "claude-fable-5", "messages": [{"role": "user", "content": "hi"}]}).encode()
-    parity = [{"claude_model": "claude-fable-5", "model": "gpt-5.6-sol", "effort": "medium"}]
+    parity = [{"claude_model": "claude-fable-5", "model": "gpt-6.2-sol", "effort": "medium"}]
 
     list(run(_subscription_profile(), _cred(), body, parity=parity).body_chunks)
     list(run(_subscription_profile(), _cred(), body, parity=parity).body_chunks)
@@ -235,7 +244,7 @@ def test_a_working_substitution_is_reused_on_the_next_request(monkeypatch):
     # already known to be rejected (sol) rather than pay for that failure
     # again — going straight to the learned working substitute.
     assert len(conns) == 3
-    assert _sent_model(conns[2]) == "gpt-6.2-sol"
+    assert _sent_model(conns[2]) == "gpt-6.1-terra"
 
 
 def test_a_non_model_error_is_returned_without_retrying(monkeypatch):
@@ -252,9 +261,8 @@ def test_a_non_model_error_is_returned_without_retrying(monkeypatch):
     assert b"temperature" in chunks
 
 
-def test_when_every_model_is_rejected_the_last_error_is_returned(monkeypatch):
+def test_explicit_retired_saved_target_stops_after_same_tier_successor(monkeypatch):
     rejection = "model is not supported"
-    # A retired saved Terra target walks every live ladder rung and returns final rejection.
     conns = _install_fake_connections(monkeypatch, [_model_error(rejection) for _ in range(8)])
     body = json.dumps({"model": "claude-opus-5", "messages": [{"role": "user", "content": "hi"}]}).encode()
     parity = [{"claude_model": "claude-opus-5", "model": "gpt-5.6-terra", "effort": "high"}]
@@ -263,14 +271,14 @@ def test_when_every_model_is_rejected_the_last_error_is_returned(monkeypatch):
     chunks = b"".join(result.body_chunks)
 
     assert result.status == 400
-    assert len(conns) == 8
+    assert len(conns) == 1
+    assert [_sent_model(conn) for conn in conns] == ["gpt-6.1-terra"]
     assert b"not supported" in chunks
 
 
-def test_a_retired_profile_override_still_falls_back(monkeypatch):
-    # A pinned model that gets retired must not take the Profile down with it.
+def test_an_explicit_nonretired_profile_override_fails_closed(monkeypatch):
     conns = _install_fake_connections(monkeypatch, [
-        _model_error("The model `gpt-4o-legacy` has been deprecated."), _ok(),
+        _model_error("The model `gpt-4o-legacy` has been deprecated."),
     ])
     profile = _subscription_profile(codex_model="gpt-4o-legacy")
     body = json.dumps({"model": "claude-opus-5", "messages": [{"role": "user", "content": "hi"}]}).encode()
@@ -278,10 +286,9 @@ def test_a_retired_profile_override_still_falls_back(monkeypatch):
     result = run(profile, _cred(), body)
     list(result.body_chunks)
 
-    assert result.status == 200
+    assert result.status == 400
     assert _sent_model(conns[0]) == "gpt-4o-legacy"
-    # An off-ladder override falls back to the whole ladder, top rung first.
-    assert _sent_model(conns[1]) in ("gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna")
+    assert len(conns) == 1
 
 
 def test_run_sends_the_real_confirmed_subscription_endpoint_and_headers(monkeypatch):
@@ -1065,7 +1072,7 @@ def test_bridge_passes_requested_effort_to_parity_target(monkeypatch, effort):
     result = run(_subscription_profile(), _cred(), json.dumps(body).encode(), parity=rows)
     list(result.body_chunks)
     sent = json.loads(conns[0].requests[0]["body"])
-    assert sent["model"] == ("gpt-6-astra" if effort == "max" else "gpt-5.6-sol")
+    assert sent["model"] == ("gpt-6-astra" if effort == "max" else "gpt-6.2-sol")
     assert sent["reasoning"]["effort"] == (effort or "medium")
 
 

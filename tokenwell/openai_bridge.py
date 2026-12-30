@@ -35,7 +35,8 @@ from . import openai_translate
 from .openai_translate import user_turn_index
 from .config import Profile
 from .gpt_windows import upstream_slug
-from .openai_models import fallback_models, is_terminal_model, map_model, requested_effort, target_is_explicit
+from .openai_models import (RETIRED_MODEL_SUCCESSORS, fallback_models, map_model,
+                            requested_effort, target_is_explicit)
 from . import wire_formats
 
 CHATGPT_BACKEND_URL = "https://chatgpt.com/backend-api/codex/responses"
@@ -559,10 +560,8 @@ def run(profile: Profile, stored_credential: str, body: bytes,
     parts = _backend_parts(profile, is_subscription, fmt.endpoint_path)
     upstream_model = upstream_slug(target.model)
 
-    # Start from this backend's known working substitute, then walk the ladder
-    # after rejection. Only explicitly saved or overridden selectable models
-    # fail closed; defaults, retired saved targets, and nonselectable overrides
-    # may walk the ladder.
+    # Explicit targets fail closed, except retired ids, which resolve directly
+    # to their mapped same-tier successor. Defaults walk the fallback ladder.
     # Gated with the ladder, not before it: the memo is a process-global dict
     # keyed by model name alone, so a substitution learned against the Codex
     # backend would otherwise be applied to a same-named model on a completely
@@ -570,16 +569,19 @@ def run(profile: Profile, stored_credential: str, body: bytes,
     explicit_target = target_is_explicit(
         anthropic_body.get("model"), parity=parity, override_model=profile.codex_model,
         requested_effort=requested_effort(anthropic_body))
-    first_choice = (upstream_model if (not fmt.uses_model_ladder or
-                                       (explicit_target and is_terminal_model(upstream_model)))
+    retired_successor = RETIRED_MODEL_SUCCESSORS.get(upstream_model.strip().lower())
+    retired_target = retired_successor is not None
+    first_choice = (retired_successor if fmt.uses_model_ladder and explicit_target and retired_target
+                    else upstream_model if (not fmt.uses_model_ladder or explicit_target)
                     else _substitute_model(upstream_model))
     candidates = [first_choice]
     if fmt.uses_model_ladder:
         # Scoped to formats served by the Codex backend, whose lineup the
         # ladder describes. A local server serves arbitrary model names, so
         # substituting a Codex model for a rejected one would be nonsense.
-        candidates += [m for m in fallback_models(first_choice, allow_terminal=not explicit_target)
-                       if m not in candidates]
+        if not explicit_target:
+            candidates += [m for m in fallback_models(first_choice, allow_terminal=True)
+                           if m not in candidates]
 
     # Only agent turns (requests offering tools) belong to the conversation.
     # Claude Code's side calls — the auto-mode safety classifier, titles —
