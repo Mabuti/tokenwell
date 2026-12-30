@@ -377,7 +377,36 @@ def test_tier_migration_moves_base_and_effort_override_rows_as_one_group(tmp_pat
     assert [row["claude_model"] for row in saved] == ["claude-opus-5-6", "claude-opus-5-6"]
 
 
-def test_skipped_tier_activity_names_saved_predecessors(tmp_path, monkeypatch):
+@pytest.mark.parametrize("rows", [
+    [
+        {"claude_model": "claude-opus-5-5", "model": "gpt-6.1-terra"},
+        {"claude_model": "claude-opus-5-6", "model": "gpt-6.2-sol"},
+    ],
+    [
+        {"claude_model": "claude-opus-5-5", "model": "gpt-6.1-terra"},
+        {"claude_model": "claude-opus-5-5-20250101", "model": "gpt-6.2-sol"},
+    ],
+])
+def test_skip_only_tier_migration_is_silent_and_does_not_write(tmp_path, monkeypatch, rows):
+    import tokenwell.activity as activity
+    import tokenwell.config as config
+
+    monkeypatch.setattr(config, "APP_DIR", tmp_path)
+    cfg_file = tmp_path / "config.json"
+    monkeypatch.setattr(config, "CONFIG_FILE", cfg_file)
+    cfg_file.write_text(json.dumps({"profiles": [], "settings": {"model_parity": rows}}))
+    original = cfg_file.read_bytes()
+    events = []
+    monkeypatch.setattr(activity, "record", lambda kind, message: events.append((kind, message)))
+
+    config.load_pool()
+    config.load_pool()
+
+    assert not [event for event in events if event[0] == "config"]
+    assert cfg_file.read_bytes() == original
+
+
+def test_tier_migration_records_changes_and_skip_reasons_once(tmp_path, monkeypatch):
     import tokenwell.activity as activity
     import tokenwell.config as config
 
@@ -385,21 +414,25 @@ def test_skipped_tier_activity_names_saved_predecessors(tmp_path, monkeypatch):
     cfg_file = tmp_path / "config.json"
     monkeypatch.setattr(config, "CONFIG_FILE", cfg_file)
     cfg_file.write_text(json.dumps({"profiles": [], "settings": {"model_parity": [
-        {"claude_model": "claude-opus-5-5", "model": "gpt-5.6-terra", "effort": "high"},
-        {"claude_model": "claude-opus-5-5-20250101", "model": "gpt-6.2-sol", "effort": "low"},
+        {"claude_model": "claude-fable-5-1", "model": "gpt-5.6-terra"},
+        {"claude_model": "claude-opus-5-5", "model": "gpt-6.2-sol"},
+        {"claude_model": "claude-opus-5-6", "model": "gpt-6.1-terra"},
+        {"claude_model": "claude-sonnet-5", "model": "gpt-6.1-terra"},
+        {"claude_model": "claude-sonnet-5-20250101", "model": "gpt-6.2-sol"},
     ]}}))
     events = []
     monkeypatch.setattr(activity, "record", lambda kind, message: events.append((kind, message)))
 
     config.load_pool()
-
     messages = [message for kind, message in events if kind == "config"]
-    assert len(messages) == 2
-    assert messages[0].startswith("Updated saved GPT targets:")
+    assert len(messages) == 1
+    assert "claude-fable-5-1 → claude-fable-5-2" in messages[0]
+    assert "claude-opus-5-5 (left unchanged: successor already saved)" in messages[0]
+    assert "claude-sonnet-5, claude-sonnet-5-20250101 (left unchanged: several saved ids)" in messages[0]
     assert "gpt-5.6-terra → gpt-6.1-terra" in messages[0]
-    assert messages[1].startswith("Updated saved Claude tier ids:")
-    assert "claude-opus-5-5" in messages[1]
-    assert "claude-opus-5-5-20250101" in messages[1]
+
+    config.load_pool()
+    assert len([event for event in events if event[0] == "config"]) == 1
 
 
 def test_retired_model_successors_are_shared_with_config_migration():

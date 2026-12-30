@@ -192,16 +192,15 @@ def test_load_migrates_retired_saved_models_once_and_records_one_event(tmp_path,
     saved = json.loads(config_file.read_text())["settings"]["model_parity"]
     assert saved == expected
     assert [r["model"] for r in pool.settings.model_parity[:4]] == [r["model"] for r in expected]
-    assert len(events) == 2
+    assert len(events) == 1
     assert all(category == "config" for category, _ in events)
-    assert events[0][1].startswith("Updated saved GPT targets:")
+    assert events[0][1].startswith("Updated saved model settings:")
     assert "gpt-5.6-terra → gpt-6.1-terra" in events[0][1]
     assert "gpt-5.6-sol → gpt-6.2-sol" in events[0][1]
-    assert events[1][1].startswith("Updated saved Claude tier ids:")
-    assert "claude-opus-5-5 → claude-opus-5-6" in events[1][1]
+    assert "claude-opus-5-5 → claude-opus-5-6" in events[0][1]
 
     config.load_pool()
-    assert len(events) == 2
+    assert len(events) == 1
 
 
 def test_retired_model_migration_uses_locked_guarded_write(tmp_path, monkeypatch):

@@ -461,6 +461,11 @@ not copy it to the Claude side or inject a Claude effort.
   Existing files with absent parity, `{}`, or `[]` resolve to concrete curated rows
   at read time, with no rewrite and no following of incoming effort: one fixed effort
   per family head. Existing explicit rows retain their behavior.
+  On load, saved settings are rewritten once: retired GPT targets become their
+  successors, and rows for the previous Claude tier ids (`claude-fable-5-1`,
+  `claude-opus-5-5`, `claude-sonnet-5`, and `claude-haiku-4-5`) move to the new
+  tier ids. A tier stays unchanged if its successor row already exists or its
+  predecessor was saved under multiple ids, avoiding a collision.
   **Import:** missing, `null`, `{}`, or `[]` parity on a new machine writes fixed
   curated efforts. Explicit empty/null parity also writes fixed curated efforts on
   an existing config. An import without the key
@@ -1173,7 +1178,7 @@ the old `CapacityWidget.app`, the name it had before, keeping your saved positio
   **oldest pin age**, and remains counted while silent until the client disconnects or the body
   is closed/finalized, or the transport raises.
   Under that, the model and project of its latest request (a Codex account
-  shows the Claude model it translated, e.g. `opus-5 → gpt-5.6-terra`).
+  shows the Claude model it translated, e.g. `opus-5 → gpt-6.1-terra`).
 - Right-click (or Control-click) a profile to **Take over**, to **Enable** or **Disable** it, or
   to choose whether its percentage shows the **5-hour** or the **weekly** window (**Percentage
   shows**). The choice is remembered per profile; a window the provider does not report is greyed

@@ -543,8 +543,9 @@ def target_is_explicit(requested_claude_model: Optional[str], *, parity=None,
     return False
 
 
-# Successor mappings live in RETIRED_MODEL_SUCCESSORS above; the ladder below
-# keeps retired ids for compatibility. OpenAI retires model ids and the Codex
+# Order ranks fallback targets from strongest to lightest. Retired ids stay in
+# the tuple as compatibility starting points that map to successors; they are
+# never retried. OpenAI retires model ids and the Codex
 # subscription backend refuses some outright
 # ("The 'gpt-5.6-codex' model is not supported when using Codex with a ChatGPT
 # account"). Rather than hardcode one id per tier and fail hard when it goes

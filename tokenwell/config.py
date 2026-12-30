@@ -799,7 +799,7 @@ def load_pool() -> Pool:
     tier_after, tier_changes, tier_skipped = _upgrade_claude_tier_rows(parity_after)
     if tier_after != parity_after:
         parity_after = tier_after
-    if parity_after != parity_before or tier_skipped:
+    if parity_after != parity_before:
         with CONFIG_LOCK:
             latest = json.loads(CONFIG_FILE.read_text())
             latest_settings = latest.setdefault("settings", {})
@@ -809,18 +809,21 @@ def load_pool() -> Pool:
             if latest_after != latest_before:
                 latest_settings["model_parity"] = latest_after
                 _write_config(latest)
-            if latest_replacements or latest_tier_changes or latest_tier_skipped:
+            if latest_after != latest_before:
                 from . import activity
+                details = []
                 if latest_replacements:
                     changes = ", ".join(f"{old} → {new}" for old, new in latest_replacements)
-                    activity.record("config", f"Updated saved GPT targets: {changes}")
-                if latest_tier_changes or latest_tier_skipped:
-                    changes = [f"{old} → {new}" for old, new in latest_tier_changes]
-                    skipped = [f"{predecessors} (left unchanged: successor already saved or multiple predecessor ids)"
-                               for predecessors in latest_tier_skipped]
-                    details = "; ".join(filter(None, [", ".join(changes),
-                                                      "skipped " + ", ".join(skipped) if skipped else ""]))
-                    activity.record("config", f"Updated saved Claude tier ids: {details}")
+                    details.append(f"GPT targets: {changes}")
+                if latest_tier_changes:
+                    changes = ", ".join(f"{old} → {new}" for old, new in latest_tier_changes)
+                    details.append(f"Claude tier ids: {changes}")
+                if latest_tier_skipped:
+                    skipped = ", ".join(
+                        f"{predecessors} (left unchanged: {reason})"
+                        for predecessors, reason in latest_tier_skipped)
+                    details.append(f"skipped Claude tiers: {skipped}")
+                activity.record("config", "Updated saved model settings: " + "; ".join(details))
             settings_data["model_parity"] = latest_after
             replacements = latest_replacements
     old_profiles = data.get("profiles", [])
@@ -1092,7 +1095,8 @@ def _upgrade_claude_tier_rows(raw):
             continue
         successor_present = any(value and base_id(value) == successor for value in ids)
         if successor_present or len(old_ids) != 1:
-            skipped.append(", ".join(sorted(old_ids)))
+            reason = "successor already saved" if successor_present else "several saved ids"
+            skipped.append((", ".join(sorted(old_ids)), reason))
             continue
         old = next(iter(old_ids))
         replacements[old] = successor
